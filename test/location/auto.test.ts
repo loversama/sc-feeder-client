@@ -6,6 +6,7 @@ import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../share
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
 import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
+import { inTown } from '../../electron/modules/location/in-town';
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
 
@@ -1000,4 +1001,88 @@ test('auto: Tab and I in a ship\'s seat open nothing', async () => {
     await g.a.tick();
     assert.equal(g.f.sent.length, 1, String(vk));
   }
+});
+
+test('town: a station or city with an armistice zone, not an outpost that has one', () => {
+  const where = (...ids: string[]) => ({ armistice: true, path: ids.map((id) => ({ id, name: id })) });
+  assert.equal(inTown(where('Stanton', 'Hurston', 'Lorville')), true);
+  assert.equal(inTown(where('Stanton', 'Port Tressler')), true);
+  assert.equal(inTown(where('Nyx', 'Delamar', 'Levski')), true);
+  assert.equal(inTown(where('Nyx', 'Nyx I')), false);
+  assert.equal(inTown(where('Nyx', 'Nyx I', 'test_outpost_001')), false);
+  assert.equal(inTown({ ...where('Stanton', 'Lorville'), armistice: false }), false);
+  assert.equal(inTown(null), false);
+});
+
+test('auto: after a jump or with no position a flying ship is not held to a minute, also while a route waits', async () => {
+  for (const after of [{ arrivedAt: T + 25_000, position: null }, { position: null }]) {
+    const g = auto({ kind: 'flying', fixAt: T - 120_000 });
+    g.a.playerRead();
+    await g.a.tick();
+    assert.equal(g.f.sent.length, 1);
+    g.state.now += 40_000;
+    g.deps.routeSince = () => T + 30_000;
+    const was = g.deps.situation;
+    g.deps.situation = (now) => ({ ...was(now)!, fixAt: T + 1000, ...after });
+    await g.a.tick();
+    assert.equal(g.f.sent.length, 2, `${JSON.stringify(after)} ${g.lines.join('|')}`);
+  }
+});
+
+test('auto: after a try without an answer the next one comes 10 s later, and the route box can tell', async () => {
+  const g = auto({ kind: 'standing', answer: null });
+  await g.a.tick();
+  assert.equal(g.a.silent, true);
+  const run = async (ms: number) => {
+    for (let t = 0; t < ms; t += 500) {
+      g.state.now += 500;
+      await g.a.tick();
+    }
+  };
+  const asked = g.state.now;
+  while (g.f.sent.length < 2 && g.state.now < asked + 30_000) await run(500);
+  assert.ok(g.state.now - asked >= 10_000 && g.state.now - asked <= 12_000, `${g.state.now - asked}`);
+});
+
+/** A ship just out of a jump, slowing 6 m/s every second on one course; `kick(at)` = it turns that long. */
+function arrived() {
+  const g = auto({ kind: 'flying', fixAt: T - 120_000 });
+  g.a.playerRead();
+  g.state.arrivedAt = T;
+  const turn = { on: false };
+  g.deps.moment = () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false, ship: { heading: turn.on ? 90 : 10, speed: 400 - (6 * (g.state.now - T)) / 1000, climb: 0, radar: null, gear: '', landed: false } });
+  /** Ticks every 100 ms; returns when a try began, ms after the jump. */
+  const run = async (ms: number, during?: (t: number) => void) => {
+    const began: number[] = [];
+    for (let t = 0; t < ms; t += 100) {
+      g.state.now += 100;
+      during?.(g.state.now - T);
+      const before = g.lines.length;
+      const at = g.state.now - T;
+      await g.a.tick();
+      if (g.lines.slice(before).some((l) => l.startsWith('asked'))) began.push(at);
+    }
+    return began;
+  };
+  return { g, turn, run };
+}
+
+test('auto: just out of a jump an even slowing is calm', async () => {
+  const { g, run } = arrived();
+  const began = await run(5000);
+  assert.equal(began.length, 1, g.lines.join('|'));
+  assert.ok(began[0] <= 1500, `${began[0]}`);
+});
+
+test('auto: just out of a jump a try the ship breaks off is made again after 3 s of calm, twice at most, then the rest', async () => {
+  const { g, turn, run } = arrived();
+  const send = g.deps.keys.send;
+  // every time the chat opens, the ship turns
+  g.deps.keys.send = (scan, up) => {
+    turn.on = true;
+    return send(scan, up);
+  };
+  const began = await run(25_000, () => (turn.on = false));
+  assert.equal(began.length, 3, `${began} ${g.lines.join('|')}`);
+  for (const gap of [began[1] - began[0], began[2] - began[1]]) assert.ok(gap >= 3000 && gap <= 5000, `${gap}`);
 });

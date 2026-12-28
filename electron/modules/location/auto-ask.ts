@@ -4,7 +4,7 @@
  */
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { badMoment, KeyWatch, MENU_KEYS, MENU_WAIT_MS, QUIET_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
-import { BROKEN_AGAIN_MS, BROKEN_IN_A_ROW, BROKEN_REST_MS, busyWith, alwaysCounts, DUE_QUIET_MS, DUE_STEADY_MS, isDue, keyKind, overLimit, STUCK_MS, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
+import { BROKEN_AGAIN_MS, BROKEN_IN_A_ROW, BROKEN_REST_MS, busyWith, alwaysCounts, DUE_QUIET_MS, DUE_STEADY_MS, isDue, keyKind, overLimit, STUCK_MS, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, STEADY_MS, stillEven, unchanged, type ShipSample } from '../../../shared/location/good-moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
 
@@ -43,7 +43,9 @@ export const SUMMARY_MS = 60_000;
 /** After a try without an answer the chat might be open: this long, no new one once the player types. */
 export const UNSURE_MS = 10_000;
 /** A try without an answer is made again after this, twice, before the usual gaps count. */
-export const NO_ANSWER_RETRY_MS = 20_000;
+export const NO_ANSWER_RETRY_MS = UNSURE_MS;
+/** Just out of a jump: a try the ship itself broke off is made again after 3 s of calm flight, this often per arrival. */
+export const SWAYED_AGAIN = 2;
 /** One broken-off try in this long is all the short pause may cost: after one, the usual pause until it is over. */
 export const BROKEN_WINDOW_MS = 600_000;
 /** A line the player began (Enter, then letters) is theirs this long after the last letter. */
@@ -214,6 +216,12 @@ export class AutoAsk {
   #lastPressAt: number | null = null;
   #steadyShort = new Steady(DUE_STEADY_MS);
   #isSteadyShort = false;
+  /** Just out of a jump an even change of speed is calm too: for the first try, and after one the ship broke off. */
+  #even = new Steady(DUE_STEADY_MS, true);
+  #isEven = false;
+  #settled = new Steady(STEADY_MS, true);
+  #isSettled = false;
+  #swayed: { arrival: number; times: number } | null = null;
   /** Since when a reading has been due; null = none is. */
   #dueSince: number | null = null;
   #dueTick = 0;
@@ -335,6 +343,11 @@ export class AutoAsk {
     const at = new Date(this.#d.now()).toTimeString().slice(0, 8);
     this.#history.push(`${at} ${line.includes('clipboard') ? line.replace(/ \(.*$/, '') : line}`);
     if (this.#history.length > HISTORY) this.#history.shift();
+  }
+
+  /** The last try brought nothing, and the reading it was for is still wanted. */
+  get silent(): boolean {
+    return this.#owed && this.#last?.result === 'no answer';
   }
 
   /** The last two tries brought nothing: the player is shown how to ask by hand, until something answers. */
@@ -521,6 +534,8 @@ export class AutoAsk {
     if (stick || turned || (inFront && !d.keys.mouseHeld?.() && d.keys.anyHeld([...MENU_KEYS, ...this.#stuck]))) this.#watch.flying();
     this.#isSteady = this.#steady.next(seen.ship, now);
     this.#isSteadyShort = this.#steadyShort.next(seen.ship, now);
+    this.#isEven = this.#even.next(seen.ship, now);
+    this.#isSettled = this.#settled.next(seen.ship, now);
     this.#isSteadyLong = this.#steadyLong.next(seen.ship, now);
     if (inFront && seen.ship && seen.ship.speed >= 1 && d.keys.down(VK_LBUTTON)) this.#lastShotAt = now;
     if (this.#brokenAt !== null && seen.menu) {
@@ -609,7 +624,10 @@ export class AutoAsk {
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);
     // the player's own key is their own choice of moment
-    const busy = once ? null : busyWith({ now, aboard: !onFoot, ship: seen.ship, steady: hurry && situation.situation !== 'space' && overLimit(situation.position) ? this.#isSteadyShort : this.#isSteady, away: situation.situation === 'space' ? { arrivedAt: situation.arrivedAt, steadyLong: this.#isSteadyLong, lastInputAt: this.#lastKeyAt } : undefined, turret: seen.turret, gunInHand: seen.gunInHand, lastFightAt: seen.lastFightAt, lastShotAt: this.#lastShotAt });
+    const justOut = landedAt !== null && now - landedAt < ARRIVAL_MS && (situation.fixAt === null || situation.fixAt < landedAt);
+    const swayed = justOut && this.#swayed?.arrival === landedAt ? this.#swayed!.times : 0;
+    const steady = justOut ? (swayed ? this.#isSettled : this.#isEven) : hurry && situation.situation !== 'space' && overLimit(situation.position) ? this.#isSteadyShort : this.#isSteady;
+    const busy = once ? null : busyWith({ now, aboard: !onFoot, ship: seen.ship, steady, away: situation.situation === 'space' ? { arrivedAt: situation.arrivedAt, steadyLong: this.#isSteadyLong, lastInputAt: this.#lastKeyAt } : undefined, turret: seen.turret, gunInHand: seen.gunInHand, lastFightAt: seen.lastFightAt, lastShotAt: this.#lastShotAt });
     if (busy) return this.#wait(busy);
     // looked at last: reading the clipboard is only worth it when everything else is right
     const saved = d.saveClipboard();
@@ -636,7 +654,7 @@ export class AutoAsk {
     this.#tries.push(now);
     if (onFoot) this.#lastFootAskAt = now;
     try {
-      const result = await this.#ask(saved, once ? undefined : seen.ship);
+      const result = await this.#ask(saved, once ? undefined : seen.ship, justOut ? this.#even.rate : null);
       if (result === 'early') {
         // the game answered, with the place from before the jump: again in a moment
         this.#lastAskAt = before;
@@ -651,7 +669,15 @@ export class AutoAsk {
         this.#quick = true;
         this.#silentAt = d.now();
         this.#broken = 0;
-      } else if (result === 'interrupted' || result === 'away') {
+      } else if (result === 'swayed' && justOut && swayed < SWAYED_AGAIN) {
+        // the ship, not the player: no rest, but 3 s of calm flight first
+        this.#swayed = { arrival: landedAt!, times: swayed + 1 };
+        this.#settled.next(undefined, 0);
+        this.#isSettled = false;
+        this.#count.broken++;
+        this.#owed = true;
+        this.#lastAskAt = before;
+      } else if (result === 'interrupted' || result === 'swayed' || result === 'away') {
         this.#quick = false;
         this.#lastBrokenAt = d.now();
         // the player broke it off: left alone for 20 s, after three in a row for two minutes
@@ -679,9 +705,11 @@ export class AutoAsk {
   }
 
   /** The earliest time the next try of its own may be made. */
-  #soonest(reason: AskReason, s: Pick<AskInput, 'situation'>): number {
+  #soonest(reason: AskReason, s: Pick<AskInput, 'situation' | 'position' | 'arrivedAt' | 'fixAt'>): number {
     // after a broken try only the rest counts
     if (this.#broken > 0 || this.#quick) return 0;
+    // no position, or none since a jump ended: never held back by the flying gap, whatever the reason is called
+    if (!s.position || (s.arrivedAt !== null && s.fixAt !== null && s.arrivedAt > s.fixAt)) return 0;
     if (s.situation === 'foot') return this.#lastFootAskAt === null ? 0 : this.#lastFootAskAt + FOOT_AT_MOST_MS;
     const flying = s.situation === 'flying' || s.situation === 'space';
     return flying && reason !== 'arrived' && this.#lastAskAt !== null ? this.#lastAskAt + FLYING_EVERY_MS : 0;
@@ -805,7 +833,8 @@ export class AutoAsk {
     this.#blocked = null;
   }
 
-  async #ask(saved: Saved, from?: ShipSample): Promise<'interrupted' | 'away' | 'early' | 'silent' | void> {
+  /** `rate`: just out of a jump, the ship may go on speeding up or slowing at this; null = it may not. */
+  async #ask(saved: Saved, from?: ShipSample, rate: number | null = null): Promise<'interrupted' | 'swayed' | 'away' | 'early' | 'silent' | void> {
     const d = this.#d;
     const restore = () => {
       if (saved.restore() === false) this.note('the clipboard did not come back as it was');
@@ -815,7 +844,7 @@ export class AutoAsk {
     // the ship changing what it does while we type is the player at a stick we can't see
     const moved = () => {
       const ship = from && d.moment(d.now()).ship;
-      return !!ship && !unchanged(from, ship);
+      return !!ship && (rate === null ? !unchanged(from, ship) : !stillEven(from, rate, ship, d.now() - began));
     };
     // a key that doesn't count must not break the try off either
     const stuck = this.#stuck;
@@ -839,7 +868,7 @@ export class AutoAsk {
       this.#last = { at: d.now(), result: 'not sent' };
       if (result === 'interrupted' || result === 'away') {
         this.note(result === 'away' ? 'interrupted, the game is not in front: nothing more pressed, the chat may be open' : `interrupted (${by || 'a key, another window or a copy'}), not sent`);
-        return result;
+        return result === 'interrupted' && by === 'steering' ? 'swayed' : result;
       }
       this.#stopped = true;
       this.note(result === 'layout' ? 'stopped: no paste key on this keyboard layout' : 'stopped: the key presses were refused');

@@ -187,18 +187,26 @@ export function initTelemetry(): void {
   });
   // The sharing settings decide whether the star map gets this player's position: read them when the game streams,
   // and again every ten minutes (a change on the website applies without a restart).
-  let sharingReadAt = 0;
+  // A read that failed is tried again soon: until one has worked no position is sent.
+  let sharingDue = 0;
+  let sharingFailed = false;
+  const readSharing = async (offer: boolean) => {
+    sharingDue = Date.now() + 10 * 60_000;
+    const r = await getSharing();
+    const failed = !r.ok && r.reason !== 'unsupported';
+    if (failed) {
+      sharingDue = Date.now() + 30_000;
+      if (!sharingFailed) logger.warn(MODULE_NAME, `Sharing settings not read (${r.ok ? '' : r.reason}), trying again every 30 s`);
+    }
+    if (offer || (sharingFailed && r.ok)) maybeOfferMapShare(r.ok ? r.sharing : null);
+    sharingFailed = failed;
+  };
   service.on('status', (status: string) => {
-    if (status !== 'streaming' || Date.now() - sharingReadAt < 10 * 60_000) return;
-    sharingReadAt = Date.now();
-    void getSharing().then((r) => maybeOfferMapShare(r.ok ? r.sharing : null));
+    if (status === 'streaming' && Date.now() >= sharingDue) void readSharing(true);
   });
   const sharingTimer = setInterval(() => {
-    if (service?.status === 'streaming' && Date.now() - sharingReadAt >= 10 * 60_000) {
-      sharingReadAt = Date.now();
-      void getSharing();
-    }
-  }, 60_000);
+    if (service?.status === 'streaming' && Date.now() >= sharingDue) void readSharing(false);
+  }, 10_000);
   sharingTimer.unref?.();
   service.on('status', (status: string, prev: string) => {
     logger.info(MODULE_NAME, `Telemetry status ${prev} → ${status}`);
