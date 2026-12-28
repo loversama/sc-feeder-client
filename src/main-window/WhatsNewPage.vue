@@ -101,15 +101,15 @@ h1 { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01
 .go:focus-visible { outline: 2px solid #0b0b0e; outline-offset: -5px; }
 header .go { padding-inline: 28px; }
 
-.grid { flex: 1 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); gap: 12px; }
-article { display: flex; flex-direction: column; min-width: 0; background: var(--th-panel, #131317); border: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); }
+.grid { flex: 1 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; gap: 12px; }
+article { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; background: var(--th-panel, #131317); border: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); }
 .hero { grid-column: span 2; grid-row: span 2; }
 .also { grid-column: span var(--rest); }
-/* As high as its width asks for, higher where its row has room: a picture is never cut flat. */
-.pic { flex: 1 0 auto; aspect-ratio: 2.5; min-height: 0; contain: size; display: flex; gap: 1px; overflow: hidden; background: var(--th-panel, #0e1016); }
+/* As high as its width asks for, higher where its row has room: a picture is never cut flat, nor so high that its sides go. */
+.pic { flex: 1 0 auto; aspect-ratio: 2.5; min-height: 0; max-height: 49cqw; contain: size; display: flex; gap: 1px; overflow: hidden; background: var(--th-panel, #0e1016); }
 .pic img { flex: 1; width: 0; min-width: 0; height: 100%; object-fit: cover; }
-.pic.top img { object-position: 0 0; }
-.hero .pic { aspect-ratio: 3.1; }
+.pic.top img { object-position: 50% 0; }
+.hero .pic { aspect-ratio: 3.1; max-height: none; }
 .hero .pic img { object-position: 0 0; }
 .words { flex: none; padding: 10px 14px 12px; }
 h2 { margin-bottom: 2px; font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--th-strong, #fff); }

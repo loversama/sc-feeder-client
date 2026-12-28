@@ -174,9 +174,9 @@ test('the ship as the boards show it; on foot down or dead; unknown left out', (
 
 test('each part goes by its own switch: the jump by the position, the rest by the telemetry', () => {
   const trip = { stage: 'travelling', distance: 1_234_567, progress: 0.42 };
-  const line = { bodyId: 'nyx-i', from: { lat: 1, lon: 2, height: 3 }, to: [{ name: 'Test Place', lat: 4, lon: 5, height: 6 }], marker: false, near: false, progress: 0.4, alt: null };
+  const line = { bodyId: 'nyx-i', from: { lat: 1, lon: 2, height: 3 }, to: [{ name: 'Test Place', lat: 4, lon: 5, height: 6, strength: 0.96 }], marker: false, near: false, progress: 0.4, alt: null };
   const both = liveNow(facts({ trip, line }))!;
-  assert.deepEqual(both.jump, { stage: 'travelling', left: 1_230_000, progress: 0.4, body: 'nyx-i', marker: false, near: false, from: { lat: 1, lon: 2, height: 3 }, to: [{ name: 'Test Place', lat: 4, lon: 5, height: 6 }] });
+  assert.deepEqual(both.jump, { stage: 'travelling', left: 1_230_000, progress: 0.4, body: 'nyx-i', marker: false, near: false, from: { lat: 1, lon: 2, height: 3 }, to: [{ name: 'Test Place', lat: 4, lon: 5, height: 6, strength: 0.96 }] });
   assert.deepEqual(Object.keys(liveNow(facts({ trip, line, position: false }))!), ['ship']);
   assert.deepEqual(Object.keys(liveNow(facts({ trip, line, telemetry: false }))!), ['jump']);
 });

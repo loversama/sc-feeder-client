@@ -17,10 +17,11 @@ export type KnownTarget = Point & { name: string; bodyId: string; by: 'game' | '
 export type Target = Point & { name: string; bodyId: string; space: boolean };
 /**
  * One place, the two it could be (the better fit first), one place or an orbital marker (`marker`), or, of three and
- * more close together, "near" the best of them (`near`: how far the others lie from it, metres).
+ * more close together, "near" the one in their middle (`near`: how far the farthest lies from `at`, their middle, metres).
+ * `strength`: how likely each target is, 0..1, on the same order.
  */
-export type Prediction = { targets: Target[]; marker: boolean; near?: number; from: Point; length: number };
-/** Three and more this close to the best one are one spot to go near. */
+export type Prediction = { targets: Target[]; strength: number[]; marker: boolean; near?: number; at?: Point; from: Point; length: number };
+/** Three and more this close to their middle are one spot to go near. */
 export const CLUSTER_M = 15_000;
 
 export const MAX_START_ERROR = 10_000;
@@ -36,6 +37,14 @@ export const OFF_COURSE_DEG = 6;
 const OM_RADII: [number, number] = [1.2, 1.8];
 /** Near the far side of the body every direction leads there: nothing is said of a place past this angle. */
 const MAX_AROUND = rad(150);
+/** How far the readings are off: of the length, the compass in degrees, and the unknown height of the arc. */
+const SIGMA_LENGTH = 0.01, SIGMA_HEADING = 1, SIGMA_ARC_M = 10_000;
+/** That it is somewhere not listed counts like a place this many sigmas off; an orbital marker like this much of a perfect fit. */
+const ELSEWHERE = Math.exp(-0.5 * 2.5 ** 2), MARKER_WEIGHT = 0.3;
+/** Of three and more, two are named when they hold this much together. */
+export const TWO_LEAD = 0.8;
+/** After the jump the player is put at one of two when it holds this much, else between them. */
+export const ONE_LEADS = 0.75;
 const OM_POINTS = [[90, 0], [-90, 0], [0, 0], [0, 90], [0, 180], [0, -90]].map(([lat, lon]) => ({ lat, lon }));
 
 type Shape = { lat: number; lon: number; /** the lengths a jump there can have */ min: number; max: number };
@@ -111,7 +120,11 @@ export function couldBe({ start, length, heading, progress = 0 }: PredictInput):
 
 type LatLon = { lat: number; lon: number };
 /** Everything this jump could still be, from the position before it. `sure`: the places that fit without allowing for its error. */
-type Open = { places: Target[]; markers: LatLon[]; sure: Target[]; from: Point; length: number };
+type Open = {
+  places: Target[]; markers: LatLon[]; sure: Target[]; from: Point; length: number;
+  /** the start's ±, the newest compass reading and how far along the jump it was taken */
+  error: number; heading: number; progress: number;
+};
 
 function openFor(input: PredictInput): Open | null {
   const { start, length, heading, progress = 0, known } = input;
@@ -122,7 +135,7 @@ function openFor(input: PredictInput): Open | null {
   if (known) {
     const space = known.height > ARC_M[1];
     const t: Target = { name: known.name, bodyId: known.bodyId, lat: known.lat, lon: known.lon, height: known.height, space };
-    if (known.bodyId === body.id && !farSide(t) && fits(shape(body, from, t, space), start, length, heading, progress, true)) return { places: [t], markers: [], sure: [t], from, length };
+    if (known.bodyId === body.id && !farSide(t) && fits(shape(body, from, t, space), start, length, heading, progress, true)) return { places: [t], markers: [], sure: [t], from, length, error: start.error, heading, progress };
     // the game's own word: where the jump does not agree with it, nothing else is claimed
     if (known.by === 'game') return null;
   }
@@ -133,18 +146,56 @@ function openFor(input: PredictInput): Open | null {
     const [min, max] = OM_RADII.map((k) => straight(body, from, om, body.radius * k));
     return fits({ ...om, min, max }, start, length, heading, progress, true);
   });
-  return { places, markers, sure: places.filter((t) => fits(shape(body, from, t, t.space), start, length, heading, progress, false)), from, length };
+  return { places, markers, sure: places.filter((t) => fits(shape(body, from, t, t.space), start, length, heading, progress, false)), from, length, error: start.error, heading, progress };
 }
 
-/** What can be said while this much is open: at three or more only "near", and only for a close cluster; never a marker alone. */
-function claim({ places, markers, sure, from, length }: Open): Prediction | null {
-  if (!places.length || !places.some((t) => sure.includes(t))) return null;
-  if (places.length + markers.length > 2) {
-    const best = places[0]!, radius = bodyById(best.bodyId)!.radius;
-    const spread = Math.max(...places.map((t) => groundDistance(best, t, radius)));
-    return markers.length || places.length < 3 || spread > CLUSTER_M || places.some((t) => t.space) ? null : { targets: [best], marker: false, near: spread, from, length };
+/** How likely each open place is: from how well the length and the compass agree with it. */
+function likelihoods({ places, markers, from, length, error, heading, progress }: Open): number[] {
+  const sigmaHeading = Math.hypot(SIGMA_HEADING, deg(Math.atan2(error, Math.max(1, (1 - progress) * length))));
+  const each = places.map((t) => {
+    const radius = bodyById(t.bodyId)!.radius, angle = t.space ? 0 : groundDistance(from, t, 1);
+    const usual = t.space ? straight(bodyById(t.bodyId)!, from, t, radius + t.height) : angle * (radius + ARC_USUAL_M);
+    const zl = (length - usual) / Math.hypot(SIGMA_LENGTH * length, angle * SIGMA_ARC_M, error);
+    const zh = wrap180(courseAt(from, t, progress) - heading) / sigmaHeading;
+    return Math.exp(-0.5 * (zl * zl + zh * zh));
+  });
+  const all = each.reduce((a, b) => a + b, ELSEWHERE + markers.length * MARKER_WEIGHT);
+  return each.map((l) => l / all);
+}
+
+/** The middle of places on one body. */
+function middle(places: Target[]): LatLon {
+  let x = 0, y = 0, z = 0;
+  for (const p of places) {
+    const lat = rad(p.lat), lon = rad(p.lon);
+    x += Math.cos(lat) * Math.cos(lon);
+    y += Math.cos(lat) * Math.sin(lon);
+    z += Math.sin(lat);
   }
-  return { targets: places, marker: markers.length > 0, from, length };
+  return { lat: deg(Math.atan2(z, Math.hypot(x, y))), lon: deg(Math.atan2(y, x)) };
+}
+
+/**
+ * What can be said while this much is open. At three or more: the two likeliest when they clearly lead, else "near" and
+ * only for a close cluster; never a marker alone.
+ */
+function claim(open: Open): Prediction | null {
+  const { places, markers, sure, from, length } = open;
+  if (!places.length || !places.some((t) => sure.includes(t))) return null;
+  const shares = likelihoods(open);
+  const of = (targets: Target[], more: Partial<Prediction> = {}): Prediction => ({ targets, strength: targets.map((t) => shares[places.indexOf(t)]!), marker: false, from, length, ...more });
+  if (places.length + markers.length <= 2) return of(places, { marker: markers.length > 0 });
+  const best = [...places].sort((a, b) => shares[places.indexOf(b)]! - shares[places.indexOf(a)]!).slice(0, 2);
+  if (best.length === 2 && best.some((t) => sure.includes(t)) && shares[places.indexOf(best[0]!)]! + shares[places.indexOf(best[1]!)]! >= TWO_LEAD) {
+    return of(places.filter((t) => best.includes(t)));
+  }
+  if (markers.length || places.length < 3 || places.some((t) => t.space)) return null;
+  const radius = bodyById(places[0]!.bodyId)!.radius, mid = middle(places);
+  const away = places.map((t) => groundDistance(mid, t, radius)), spread = Math.max(...away);
+  if (spread > CLUSTER_M) return null;
+  const central = places[away.indexOf(Math.min(...away))]!;
+  const all = shares.reduce((a, b) => a + b, 0);
+  return { targets: [central], strength: [all], marker: false, near: spread, at: { ...mid, height: central.height }, from, length };
 }
 
 /** Where this jump goes, as far as the first look tells. */
@@ -179,7 +230,7 @@ export type JumpReading = {
   position: JumpStart | null;
   known?: KnownTarget | null;
 };
-export type JumpEnd = Point & { name: string };
+export type JumpEnd = Point & { name: string; /** how likely, 0..1 */ strength: number };
 /** The jump under way: one end, or the two it could be. `alt`: its height as the game says it. */
 export type JumpLine = { bodyId: string; from: Point; to: JumpEnd[]; marker: boolean; near: boolean; progress: number; alt: number | null };
 /** The end of a jump: what it could have been, and where the player now is; no spot where that cannot be said. */
@@ -192,12 +243,16 @@ const KEEP_DEG = 2;
 
 const height = (altitude: number | null | undefined): number | null => (typeof altitude === 'number' && altitude >= 0 && altitude < 200_000 ? altitude : null);
 
-function arrival({ targets, marker, near }: Prediction, altitude: number | null | undefined): Arrival {
+function arrival(said: Prediction, altitude: number | null | undefined): Arrival {
+  const { marker, near, at, strength } = said;
+  // of two, the one that clearly leads is where the player is taken to be
+  const lead = said.targets.length === 2 ? strength.findIndex((s) => s >= ONE_LEADS) : -1;
+  const targets = lead < 0 ? said.targets : [said.targets[lead]!];
   const [a, b] = targets as [Target, Target?];
   const out = { names: targets.map((t) => t.name), marker, near: near !== undefined, bodyId: a.bodyId };
   const seen = !targets.some((t) => t.space) && (height(altitude) ?? Infinity) < ARC_M[1] ? height(altitude) : null;
   if (marker) return { ...out, spot: null };
-  if (!b) return { ...out, spot: { lat: a.lat, lon: a.lon, height: seen ?? a.height, error: ARRIVAL_ERROR + (near ?? 0) } };
+  if (!b) return { ...out, spot: { lat: (at ?? a).lat, lon: (at ?? a).lon, height: seen ?? a.height, error: ARRIVAL_ERROR + (near ?? 0) } };
   const apart = groundDistance(a, b, bodyById(a.bodyId)!.radius + (a.height + b.height) / 2);
   const spot = apart > BETWEEN_MAX || a.space !== b.space ? null : { ...pointAlong(a, b, 0.5), height: seen ?? (a.height + b.height) / 2, error: ARRIVAL_ERROR + apart / 2 };
   return { ...out, spot };
@@ -236,10 +291,12 @@ export class JumpWatch {
       const stays = (to: LatLon) => off(to) <= OFF_COURSE_DEG && !(off(to) > DROP_DEG && best <= KEEP_DEG);
       open.places = open.places.filter(stays);
       open.markers = open.markers.filter(stays);
+      open.heading = r.heading;
+      open.progress = jump.progress;
     }
     const said = claim(open);
     if (!said) return { line: null, arrived: null };
-    const to = said.targets.map(({ name, lat, lon, height }) => ({ name, lat, lon, height }));
+    const to = said.targets.map(({ name, lat, lon, height }, i) => ({ name, ...(said.at ?? { lat, lon, height }), strength: Math.round(said.strength[i]! * 100) / 100 }));
     return { line: { bodyId: said.targets[0]!.bodyId, from: said.from, to, marker: said.marker, near: said.near !== undefined, progress: jump.progress, alt: height(r.altitude) }, arrived: null };
   }
 }
