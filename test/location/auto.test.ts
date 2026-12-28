@@ -865,3 +865,23 @@ test('log: the minute line counts the gaps between keys', async () => {
   }
   assert.ok(g.lines.some((l) => l.endsWith('gaps of 250/400/600/1500 ms: 4/3/2/1')), g.lines.join('|'));
 });
+
+test('auto: while the position is read another way nothing is typed, and typing goes on where it was', async () => {
+  const { a, f, state, deps } = auto({ kind: 'space' });
+  let elsewhere = false;
+  deps.elsewhere = () => elsewhere;
+  state.kind = 'standing';
+  await a.tick();
+  assert.equal(f.sent.length, 1);
+  elsewhere = true;
+  state.kind = 'space';
+  a.askOnce();
+  for (let i = 0; i < 5; i++) {
+    await a.tick();
+    state.now += 60_000;
+  }
+  assert.equal(f.sent.length, 1, "not on its own and not by the player's key");
+  assert.equal(a.willAsk('space', null), false);
+  elsewhere = false;
+  assert.equal(a.willAsk('space', state.now - 200_000), true, 'the chat is still known to work: in flight too');
+});

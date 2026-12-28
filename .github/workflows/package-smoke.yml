@@ -142,6 +142,13 @@ jobs:
         if: matrix.os == 'windows-latest'
         run: npm run test:clipboard
 
+      # copies a window of its own off this machine's screen, so only here
+      - name: The position text read off the screen, with real Windows calls
+        if: matrix.os == 'windows-latest'
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          npm run test:hud-grab
+
       - name: Parser + telemetry tests
         if: matrix.os == 'ubuntu-latest'
         run: npm run test:themes && npm run test:whats-new && npm run test:updates && npm run test:parser && npm run test:log-pace && npm run test:page-api && npm run test:linux && npm run test:bodycam && npm run test:feed && npm run test:login && npm run test:telemetry && npm run test:site-scope && npm run test:settings-store && npm run test:window-places && npm run test:places && npm run test:gear && npm run test:telemetry-page && npm run test:overlay && npm run test:cams && npm run test:location && npm run test:log-backups

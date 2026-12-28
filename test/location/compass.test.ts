@@ -300,6 +300,22 @@ test('no compass without a heading: two seconds before it shows, three before it
   assert.equal(gate.next(nose, 10_000), null, 'and two seconds again');
 });
 
+test('the camera\'s direction, read off the screen: on foot and where the ship gives none', () => {
+  const h = new Heading();
+  const at = (view: number | null, nose: number | null, aboard: boolean, now: number) => h.next({ aboard, nose, view, reading: null, now });
+  assert.deepEqual(at(80, null, false, 0), { strip: 'nose', heading: 80, seen: true }, 'on foot');
+  assert.deepEqual(at(null, null, false, 1000), { strip: 'none', heading: 0 }, 'not read: as before');
+  assert.deepEqual(at(80, 200, true, 2000), { strip: 'nose', heading: 200 }, 'in a ship the nose comes first');
+  assert.deepEqual(at(80, null, true, 9000), { strip: 'nose', heading: 200 }, 'a moment without it');
+  assert.deepEqual(at(80, null, true, 13_000), { strip: 'nose', heading: 80, seen: true });
+  const state = { ...compassState({ strip: 'nose', heading: 80, seen: true }, null, null, [], 0), seen: true };
+  assert.ok(new StripGate().next(state, 0) === null);
+  const calm = new Calm();
+  calm.next(state, 0);
+  const next = calm.next({ ...state, heading: 120 }, 100);
+  assert.ok(next.heading > 80 && next.heading < 120, 'glides between two looks');
+});
+
 test('own markers: placed from the account list, within a million miles, three at most, after goals', () => {
   const body = bodyById('daymar')!;
   const spot = (lat: number, lon: number) => ({ system: body.system, body: 'daymar', lat, lon });
