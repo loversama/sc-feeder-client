@@ -85,6 +85,8 @@
     & :is(.ticks, .tick-major, .grid, .chevron) { display: none; }
     /* a healthy side in salmon with a white number; low and critical numbers keep their own colour */
     & g.side { --tl-shield: #fc8562; }
+    /* down: the whole field in a deep red */
+    & g.side.down { color: #e3101f; }
     & .labels text:not(.down, [style*='--tl-warn'], [style*='--tl-bad']) { fill: var(--th-strong) !important; }
   }
 

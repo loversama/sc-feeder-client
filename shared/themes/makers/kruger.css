@@ -21,16 +21,20 @@
     & .th-mark { visibility: hidden; }
     & .th-title { position: relative; color: var(--th-on-acc); letter-spacing: 0.06em; border: 0 solid transparent;
       border-image: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M9.500 1H87.500L74 27H1V9.500Z' fill='#0a1112' stroke='$acc2' stroke-width='1.5'/><path d='M11 4H82L72 24H4V11Z' fill='$acc'/></svg>`) 13 30 13 24 fill / 13px 30px 13px 24px / 9px 21px 8px 25px stretch; }
-    & .th-pattern { height: 9px; margin: 0 0 0 16px; opacity: 1; -webkit-mask-image: none; mask-image: none; background: linear-gradient(var(--ivory), var(--ivory)) 1px 50% / 100% 1.5px no-repeat; }
-    & .th-tag { color: var(--th-dim); }
+    /* the line comes out of the plate and runs on under whatever stands at the right: into the plate of the tag, or into the frame */
+    & .th-pattern { position: relative; height: 9px; margin: 0 0 0 16px; opacity: 1; -webkit-mask-image: none; mask-image: none; background: none;
+      &::after { content: ''; position: absolute; left: var(--from, -12px); right: 0; top: 6px; height: 1.5px; background: var(--ivory); }
+      &:is(:last-child, :has(+ .th-tag:last-child))::after { right: -600px; } }
+    & .th-tag { color: var(--th-text); letter-spacing: 0.1em; }
+    & .th-tag:last-child { position: relative; overflow: visible; border: 0 solid transparent; border-image: var(--plate, svg(`<svg viewBox='0 0 60 28' width='60' height='28'><path d='M15 0H60V25H0Z' fill='#1b2728'/></svg>`)) 0 20 0 18 fill / 0 20px 0 18px / 8px 14px 6px 17px stretch; }
   }
-  @container p (min-width: 480px) {
-    & .tl .tl-panel .th-head .th-pattern { background: repeating-linear-gradient(115deg, var(--th-line) 0 2px, transparent 2px 7px) 4px 0 / 42px 100% no-repeat, linear-gradient(var(--ivory), var(--ivory)) 54px 50% / 100% 1.5px no-repeat; }
-  }
+  /* some panels have strokes between plate and line, where the line stays longer than they are */
+  @container p (min-width: 400px) { & .tl .th-panel:is([aria-label='Flight assists'], [aria-label='Ship systems']) .th-pattern { --from: 34px; background: repeating-linear-gradient(115deg, var(--th-line) 0 2.5px, transparent 2.5px 7px) -8px 0 / 40px 100% no-repeat; } }
+  @container p (min-width: 480px) { & .tl .th-panel[aria-label='Timeline'] .th-pattern { --from: 34px; background: repeating-linear-gradient(115deg, var(--th-line) 0 2.5px, transparent 2.5px 7px) -8px 0 / 40px 100% no-repeat; } }
   /* in alarm the whole title piece changes, and the word that says what is wrong is a red block */
   & .tl .th-panel.t-bad .th-head .th-title { color: var(--th-on-alarm); border-image-source: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M9.500 1H87.500L74 27H1V9.500Z' fill='#0a1112' stroke='$acc2' stroke-width='1.5'/><path d='M11 4H82L72 24H4V11Z' fill='$alarm'/></svg>`); }
   & .tl .th-panel.t-warn .th-head .th-title { color: var(--tl-warn); border-image-source: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M9.500 1H87.500L74 27H1V9.500Z' fill='#0a1112' stroke='#fbbf24' stroke-width='1.5'/><path d='M11 4H82L72 24H4V11Z' fill='#2a2208'/></svg>`); }
-  & .tl .th-panel.t-bad .th-head .th-tag { background: var(--th-alarm); color: var(--th-on-alarm); font-weight: 800; box-shadow: 0 0 0 4px var(--th-alarm); }
+  & .tl .th-panel.t-bad .th-head .th-tag { color: var(--th-on-alarm); font-weight: 800; --plate: svg(`<svg viewBox='0 0 60 28' width='60' height='28'><path d='M15 0H60V25H0Z' fill='$alarm'/></svg>`); &:not(:last-child) { background: var(--th-alarm); box-shadow: 0 0 0 4px var(--th-alarm); } }
   & .tl .th-panel.t-warn .th-head .th-tag { color: var(--tl-warn); }
   & .tl .tl-sub { color: var(--th-dim); }
   & .tl .sec > header { & > i { background: repeating-linear-gradient(90deg, var(--ivory) 0 1.5px, transparent 1.5px 5px); opacity: 0.6; } & .ln { background: var(--ivory); opacity: 0.55; } }
@@ -81,19 +85,17 @@
   & .tl .hero .bg .area { display: block; opacity: 0.24; }
   & .tl .hero .bg .line { stroke-width: 2; }
 
-  /* ---- ring: the letters run between two ivory rings, louvres and one long line beside it ---- */
+  /* ---- ring: the letters stand in the gaps of one ivory ring (dials.ts); the dial's ground reaches out to it ---- */
   & .tl .scope .bezel { stroke: var(--ivory); stroke-width: 1.3; }
+  & .tl .scope:not(.compact) .bezel { stroke: var(--tl-bg); stroke-width: 17; }
   & .tl .scope .inner { stroke: var(--th-line); stroke-width: 1; }
   & .tl .scope .ticks { stroke: color-mix(in srgb, var(--ivory) 60%, transparent); }
   & .tl .scope .tick-major, & .tl .scope .chevron { stroke: none; fill: var(--ivory); }
   & .tl .scope .tick-major { stroke: var(--ivory); stroke-width: 1.2; }
   & .tl .scope .bg-stop { stop-opacity: 0.2; }
   & .tl .scope .bg-stop + .bg-stop { stop-opacity: 0; }
-  & .tl .scope:not(.compact) .still { background: svg(`<svg viewBox='-17 -17 234 234' fill='none'><circle cx='100' cy='100' r='116' stroke='$acc2' stroke-width='1.5'/></svg>`) center / 100% 100% no-repeat; }
-  /* four sides apart from each other, each in its own thin case that stays when the side is down */
-  & .tl .sw .scope-box { position: relative; }
-  & .tl .sw .dial { z-index: 1; }
-  & .tl .sw .scope-box::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: louvres() center / auto min(100cqw, 100cqh) no-repeat; }
+  /* the long lines through the panel are drawn by PanelLines.vue */
+  & .tl .sw { position: relative; isolation: isolate; }
 
   /* ================= kill feed ================= */
   & body, & .kill-feed-container { background: radial-gradient(ellipse at 45% 10%, rgba(38, 92, 74, 0.24), transparent 60%), var(--th-bg); }
