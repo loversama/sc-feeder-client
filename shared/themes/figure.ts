@@ -70,18 +70,6 @@ export const isWarm = (accent: string) => {
 /** How much of the accent's strength a warm theme's person keeps while somebody is hurt. */
 const HURT_KEEPS = 0.22;
 
-/**
- * Chosen by eye, so that the warm looks differ from each other: hue (OKLab degrees), strength (of Default's, part by
- * part) and lighter (+) or darker (-).
- */
-const HEALTHY: Record<string, { hue: number; strength: number; light: number }> = {
-  argo: { hue: 62, strength: 0.95, light: 0 }, // orange-ochre
-  drake: { hue: 72, strength: 0.66, light: -0.07 }, // amber-brown
-  esperia: { hue: 33, strength: 0.9, light: -0.03 }, // red
-  vanduul: { hue: 12, strength: 0.42, light: 0.02 }, // bone rose
-  greys: { hue: 92, strength: 0.36, light: 0.03 }, // sand
-  banu: { hue: 122, strength: 0.8, light: 0 }, // lime
-};
 /** Three greens close together: apart by lightness and strength. */
 const APART: Record<string, { strength: number; light: number }> = {
   kruger: { strength: 1.1, light: -0.06 },
@@ -96,12 +84,17 @@ export function figureColours(id: string, hurt = false): FigureColours {
   const from = lch(hex(DEFAULT_THEME.color.acc));
   const to = lch(hex(theme.color.acc));
   const warm = isWarm(theme.color.acc);
-  const own = warm ? HEALTHY[theme.id] : undefined;
   const apart = APART[theme.id];
   const plain = Math.min(1.15, to[1] / from[1]);
-  const strength = warm && hurt ? plain * HURT_KEEPS : own ? own.strength : plain * (apart?.strength ?? (warm ? 0.75 : 1));
-  const hue = own && !hurt ? (own.hue * Math.PI) / 180 : to[2];
-  const light = warm && hurt ? 0 : (own?.light ?? apart?.light ?? 0);
+  let strength = plain * (apart?.strength ?? (warm ? 0.75 : 1));
+  let [light, hue] = [apart?.light ?? 0, to[2]];
+  if (warm && hurt) strength = plain * HURT_KEEPS;
+  else if (theme.figure) {
+    // the armour is exactly the theme's own figure colour; every other part moves with it
+    const own = lch(hex(theme.figure));
+    const armour = lch(DEFAULT_PARTS.armour);
+    [strength, light, hue] = [own[1] / armour[1], own[0] - armour[0], own[2]];
+  }
   const turn = (c: Rgb): Rgb => {
     const [L, C, h] = lch(c);
     return fromLch(L + light, C * strength, hue + (h - from[2]));

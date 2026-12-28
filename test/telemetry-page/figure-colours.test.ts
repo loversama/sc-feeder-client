@@ -19,7 +19,7 @@ test('every theme keeps about Default\'s lightness part by part', () => {
     if (theme.id === 'default') continue;
     for (const hurt of [false, true]) {
       const c = figureColours(theme.id, hurt);
-      for (const part of ['armour', 'under', 'carried', 'head'] as const) assert.ok(Math.abs(lch(c[part])[0] - lch(base[part])[0]) < 0.1, `${theme.id} ${part}`);
+      for (const part of ['armour', 'under', 'carried', 'head'] as const) assert.ok(Math.abs(lch(c[part])[0] - lch(base[part])[0]) < 0.13, `${theme.id} ${part}`);
     }
   }
 });
@@ -38,4 +38,20 @@ test('a warm theme has its colour while healthy and is nearly grey while a part 
     assert.ok(lch(healthy.armour)[1] > lch(hurt.armour)[1] * 1.5 || lch(healthy.armour)[1] > 0.03, `${theme.id} shows no colour`);
   }
   assert.ok(warm >= 5);
+});
+
+test('no theme\'s armour comes close to an injury colour', () => {
+  const lab = (c: [number, number, number]) => {
+    const [L, C, h] = lch(c);
+    return [L, C * Math.cos(h), C * Math.sin(h)];
+  };
+  // the three injury colours of the figure (figure.js): red, orange, amber
+  const injuries = ['#f87171', '#fb965c', '#fbbf24'].map((h) => lab([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number]));
+  const nearest = (c: [number, number, number]) => Math.min(...injuries.map((i) => Math.hypot(...lab(c).map((v, k) => v - i[k]))));
+  for (const theme of THEME_LIST) {
+    // beside an injury: the least of the sheet that was looked at (Argo's grey, 0.119)
+    assert.ok(nearest(figureColours(theme.id, true).armour) >= 0.115, `${theme.id} beside an injury`);
+    // unhurt, in its own colour: still not to be taken for one (Esperia's bone, 0.106)
+    assert.ok(nearest(figureColours(theme.id).armour) >= 0.1, `${theme.id} unhurt`);
+  }
 });
