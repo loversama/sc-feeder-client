@@ -60,11 +60,15 @@
   & .tl .hero .bg { -webkit-mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; mask-composite: intersect; }
 
   /* ---- ring: a surveyor's circle, each side five square blocks ---- */
+  & .tl .scope .face { stroke-dasharray: 22.4 2.6; }
   & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 1.6; }
   & .tl .scope .inner { stroke: none; }
+  & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: none; opacity: 0.8; }
+  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 5; }
+  & .tl .scope .tick-major { stroke: var(--th-acc); }
   & .tl .scope .chevron { fill: var(--th-acc); }
   @container (min-width: 300px) { & .tl .scope:has(.arm) .compass { background: degrees() center / 100% 100%; } }
-  & .tl .scope :is(.grid, .ticks, .tick-major) { display: none; }
+  & .tl .scope > svg:last-of-type { background: svg(`<svg viewBox='-17 -17 234 234' stroke='$line' stroke-width='1'><path d='M124 76L147 53M124 124L147 147M76 124L53 147M76 76L53 53'/></svg>`) center / 100% 100% no-repeat; }
 
   /* ---- kill feed: solid green bands ---- */
   & :is(.sentence, .title) { font-family: var(--th-face-text); }

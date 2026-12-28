@@ -125,33 +125,6 @@ const banu: Dial = {
   at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 55 : 68.5),
 };
 
-/* ---- Anvil: a measuring instrument. Fine scale, crosshair, a small ship, ten blocks to a side ---- */
-const anvil: Dial = {
-  ship: 0.72,
-  still: [
-    { d: rays([45, 135, 225, 315], 50, 83), ink: 'line', w: 1 },
-    { d: arc(0, 360, 50), ink: 'soft', w: 0.8 },
-    { d: arc(0, 360, 86), ink: 'line', w: 1.4 },
-  ],
-  turn: [
-    { d: rays(spread(0, 5, 72).filter((d) => d % 15), 88.5, 92), ink: 'line', w: 0.9 },
-    { d: rays(spread(0, 15, 24), 88.5, 95.5), ink: 'acc', w: 1.1 },
-  ],
-  side: (i, n, level) => {
-    const count = n === 1 ? 36 : Math.round(40 / n), [a, b] = reach(i, n, 12), step = (b - a) / count;
-    // at least one block while the side holds
-    const lit = level > 0 ? Math.max(1, Math.round((level / 100) * count)) : 0;
-    const fromEnd = n > 1 && i >= n / 4 && i < (3 * n) / 4;
-    const block = (k: number) => band(a + k * step + 0.9, a + (k + 1) * step - 0.9, 75, 82.5);
-    const all = Array.from({ length: count }, (_, k) => k), on = (k: number) => (fromEnd ? count - 1 - k : k) < lit;
-    return [
-      { d: all.filter((k) => !on(k)).map(block).join(''), ink: 'side', o: 0.22 },
-      { d: all.filter(on).map(block).join(''), ink: 'side' },
-    ];
-  },
-  at: (i, n) => point((i * 360) / n, 64),
-};
-
 /* ---- shared by the makers below ---- */
 const RIGHT = [0, 90, 180, 270], BETWEEN = [45, 135, 225, 315];
 /** A side shorter than its quarter: at most `half` degrees to each end. */
@@ -459,5 +432,5 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { aopoa, banu, anvil, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { aopoa, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;
