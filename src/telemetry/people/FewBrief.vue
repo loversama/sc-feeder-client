@@ -93,7 +93,7 @@ const tone = computed(() => (props.tones.includes('bad') ? 'bad' : props.tones.i
 </script>
 
 <template>
-  <TlPanel :title="title" :tag="tags[0]" :tone="tone" flush>
+  <TlPanel class="brief-card" :title="title" :tag="tags[0]" :tone="tone" flush>
     <div class="brief" :class="{ walks: !ship }">
       <div class="top" :class="{ beside: filmed && tile.mates.length === 1, dark: !filmed }">
         <div v-if="filmed" class="cams">
@@ -159,7 +159,7 @@ const tone = computed(() => (props.tones.includes('bad') ? 'bad' : props.tones.i
         <CamsBody :key="person.row.id" :who="person.person.id" :gear="person.extra?.gear" :left="person.extra?.lastShip" :live="person.extra?.live" :now="now" />
       </div>
 
-      <div v-if="events.length" class="log">
+      <div v-if="events.length" class="lines">
         <div class="hold"><FewCtx :mate="tile.mates[0]" :tile="tile" :doing="doing ?? CALM" :events="events" :now="now"><TimelineWidget /></FewCtx></div>
       </div>
 
@@ -174,7 +174,7 @@ const tone = computed(() => (props.tones.includes('bad') ? 'bad' : props.tones.i
 <style scoped>
 .brief { height: 100%; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: clip; padding-top: 1px; }
 dl, dd, ul, p { margin: 0; padding: 0; list-style: none; }
-.brief > :not(.top):not(.log):not(.body) { flex: none; margin-inline: 8px; }
+.brief > :not(.top):not(.lines):not(.body) { flex: none; margin-inline: 8px; }
 .top { flex: 2 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .top > :not(.cams) { flex: none; margin-inline: 8px; }
 /* the picture takes what the readings leave */
@@ -204,7 +204,7 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
 .what b { font-size: 13px; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .what em { font-style: normal; font-size: 10px; color: var(--tl-faint); white-space: nowrap; overflow: hidden; }
 .total { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 6px; }
-.total b { text-align: right; font-size: 15px; }
+.total b { justify-self: end; font-size: 15px; }
 .total .tl-bar { grid-column: 1 / -1; }
 .sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
 .sides li, .seats { display: flex; justify-content: space-between; gap: 4px; font-size: 11px; }
@@ -240,14 +240,14 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
 .body :deep(ul) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 8px; font-size: 11px; }
 .body.dead :deep(.fig) { filter: grayscale(1) brightness(0.62) sepia(1) hue-rotate(-52deg) saturate(3.6); } .body.lost :deep(.fig) { filter: grayscale(1) brightness(0.62); }
 /* the timeline has whatever is left, and only shows where that is a few lines */
-.log { flex: 1 1 0; min-height: 0; container: log / size; display: flex; flex-direction: column; }
-.log .hold { flex: 1; min-height: 0; }
+.lines { flex: 1 1 0; min-height: 0; container: lines / size; display: flex; flex-direction: column; }
+.lines .hold { flex: 1; min-height: 0; }
 /* one card, one header bar: the filters head the timeline, and it has no frame of its own */
-.log :deep(header) { display: none; }
-.log :deep(.tl-panel), .log :deep(.in) { clip-path: none; border: 0; }
-.log :deep(.seg.row) { display: flex; border-top: 1px solid var(--tl-line-soft); }
-@container w (max-height: 84px) { .log :deep(.seg.row) { display: none; } .log :deep(.list) { border-top: 1px solid var(--tl-line-soft); } }
-@container log (max-height: 39px) { .log .hold { display: none; } }
+.lines :deep(header) { display: none; }
+.lines :deep(.tl-panel), .lines :deep(.in) { clip-path: none; border: 0; }
+.lines :deep(.seg.row) { display: flex; border-top: 1px solid var(--tl-line-soft); }
+@container w (max-height: 84px) { .lines :deep(.seg.row) { display: none; } .lines :deep(.list) { border-top: 1px solid var(--tl-line-soft); } }
+@container lines (max-height: 39px) { .lines .hold { display: none; } }
 .end { margin-top: auto !important; display: flex; align-items: center; gap: 12px; }
 .end > :last-child { flex: 1; min-width: 0; padding-inline: 0; }
 .job { max-width: 40%; min-width: 0; display: flex; flex-direction: column; } .job small { font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-faint); } .job b { font-size: 12px; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -296,11 +296,11 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
   .brief > .top .people { flex: none; margin-inline: 8px; }
   .brief > :not(.top):not(.end) { grid-column: 2; }
   .brief > .body { flex: none; grid-row: 1 / 10; }
-  .brief > .log { grid-row: 9; align-self: stretch; }
+  .brief > .lines { grid-row: 9; align-self: stretch; }
   /* on foot the body has the right side, the timeline stands under the picture and vitals */
   .brief.walks { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .brief.walks > .top { grid-row: 1; }
-  .brief.walks > .log { grid-column: 1; grid-row: 2; }
+  .brief.walks > .lines { grid-column: 1; grid-row: 2; }
   .brief.walks > .body { grid-row: 1 / 3; }
   .brief.walks > .end { grid-row: 3; }
   .brief > .end { grid-column: 1 / -1; grid-row: 10; }

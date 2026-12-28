@@ -189,7 +189,10 @@ onBeforeUnmount(() => watcher?.disconnect());
   .columns .totals { --up: clamp(0px, (100cqh - 290px) / 2, 70px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; height: calc(var(--rows, 123px) + clamp(8px, 3cqh, 16px) + var(--up)); margin-top: calc(-1 * var(--up)); }
   .columns .total { grid-template-rows: auto auto minmax(0, 1fr); align-content: stretch; }
   .columns .total .tl-v { font-size: 24px; }
-  .columns .full, .columns .how { display: none; }
+  .columns .full { display: none; }
+  /* how the shield stands: under its column, where a ship with a single shield has no sides */
+  .columns .total { position: relative; }
+  .columns .how { position: absolute; top: calc(100% + 5px); left: 0; margin: 0; }
   .columns .total .tl-bar { height: auto; max-height: none; margin-top: 4px; -webkit-mask-image: none; mask-image: none; }
   .columns .total .tl-bar :deep(i), .uprights .sides .tl-bar :deep(i) { transform: scaleY(var(--p, 0)); transform-origin: 50% 100%; }
   /* the four sides upright in the box of their four rows */

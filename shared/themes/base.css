@@ -46,6 +46,10 @@
   /* one way to write a state: Down, Off, Empty in capitals, as on the ring */
   & :is(.sides .tl-v, .bar p b, .total > .tl-v, .cms .tl-v) { text-transform: uppercase; }
 }
+/* a timeline inside a card has no frame or ground of its own, as in Default */
+:root[data-theme='@id'] .tl .tl-panel .tl-panel.tl-panel, :root[data-theme='@id'] .tl .tl-panel .tl-panel.tl-panel > .th-in { background: none; clip-path: none; box-shadow: none; outline: 0; &::before, &::after { content: none; } }
+/* a card a quarter of a small window wide: the name stays whole beside its word */
+@container p (max-width: 260px) { :root[data-theme='@id'] .tl .brief-card > .th-in > .th-head :is(.th-title, .th-tag) { letter-spacing: 0; } }
 /* on a small dial the red block moves into the empty side of the ring, off the ship */
 @container (max-width: 250px) {
   :root[data-theme='@id'] .tl .labels .at2.down { transform: translateY(6px); }

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 // shared/update-state.ts
+var STALLED_MS = 5 * 6e4;
 function nextUpdateStatus(s, e) {
   const { checkedAt, version } = s;
   switch (e.kind) {
@@ -13,10 +14,16 @@ function nextUpdateStatus(s, e) {
       return s.state === "downloading" || s.state === "ready" ? s : { state: "latest", checkedAt: e.at };
     case "found":
       if (s.state === "ready" && version === e.version) return { ...s, checkedAt: e.at };
-      if (s.state === "downloading" && version === e.version) return { ...s, checkedAt: e.at };
-      return e.autoDownload ? { state: "downloading", version: e.version, percent: 0, checkedAt: e.at } : { state: "available", version: e.version, checkedAt: e.at };
-    case "progress":
-      return { state: "downloading", version, percent: Math.max(0, Math.min(100, Math.round(e.percent) || 0)), checkedAt };
+      if (s.state === "downloading" && version === e.version) {
+        return e.at - (s.movedAt ?? e.at) < STALLED_MS ? { ...s, checkedAt: e.at } : { state: "available", version, checkedAt: e.at };
+      }
+      return e.autoDownload ? { state: "downloading", version: e.version, percent: 0, checkedAt: e.at, movedAt: e.at } : { state: "available", version: e.version, checkedAt: e.at };
+    case "progress": {
+      const percent = Math.max(0, Math.min(100, Math.round(e.percent) || 0));
+      return { state: "downloading", version, percent, checkedAt, movedAt: e.at };
+    }
+    case "install-failed":
+      return { state: "failed", version, checkedAt, install: true };
     case "downloaded":
       return { state: "ready", version: e.version, checkedAt };
     case "error":
@@ -51,7 +58,7 @@ var run = (...e) => e.reduce(nextUpdateStatus, { state: "idle" });
 var found = { kind: "found", version: "1.2.0", at: 5, autoDownload: true };
 test("nothing newer", () => assert.deepEqual(run({ kind: "check" }, { kind: "none", at: 5 }), { state: "latest", checkedAt: 5 }));
 test("found, downloaded, ready", () => {
-  assert.deepEqual(run({ kind: "check" }, found), { state: "downloading", version: "1.2.0", percent: 0, checkedAt: 5 });
+  assert.deepEqual(run({ kind: "check" }, found), { state: "downloading", version: "1.2.0", percent: 0, checkedAt: 5, movedAt: 5 });
   assert.equal(run(found, { kind: "progress", percent: 41.7 }).percent, 42);
   assert.deepEqual(run(found, { kind: "downloaded", version: "1.2.0" }), { state: "ready", version: "1.2.0", checkedAt: 5 });
 });

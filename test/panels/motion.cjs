@@ -14,6 +14,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOOLS = `
   window.tab = (name) => [...document.querySelectorAll('.rail button')].find((b) => b.textContent.trim() === name).click();
   window.wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // over when nothing moves any more: a busy machine starts late
+  window.rest = async () => { await wait(250); for (let i = 0; i < 60 && (moving().length || old()); i++) await wait(50); };
   window.host = () => document.querySelector('.wg-host');
   window.panels = () => Object.fromEntries([...document.querySelectorAll('.wg > [data-id]')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.id, [r.x, r.y, r.width, r.height].map((n) => Math.round(n)).join()]; }));
   window.old = () => document.querySelectorAll('.th-shutter').length;
@@ -52,7 +54,7 @@ app.whenReady().then(async () => {
       check(`${theme}, ${name}: complete at once, over within 250 ms, then still`, now.page === then.page && now.words > 20 && now.ends.every((e) => e <= 250) && (name === 'Org' || now.ends.length > 1) && !then.ends.length && !then.old, { now, then });
       check(`${theme}, ${name}: only transform and opacity, no scrollbar comes or goes`, now.moves.every((m) => m === 'transform' || m === 'opacity') && now.bar === then.bar, { now, then });
     }
-    const quick = await run(`(async () => { const most = []; for (const n of ['Crew', 'Log', 'On foot', 'Org', 'Crew', 'Pilot', 'Log', 'Pilot', 'Crew']) { tab(n); await wait(35); most.push(old()); } await wait(400); return { most, end: panels(), ...look() }; })()`);
+    const quick = await run(`(async () => { const most = []; for (const n of ['Crew', 'Log', 'On foot', 'Org', 'Crew', 'Pilot', 'Log', 'Pilot', 'Crew']) { tab(n); await wait(35); most.push(old()); } await rest(); return { most, end: panels(), ...look() }; })()`);
     check(`${theme}: nine quick clicks end on the last page, with nothing left over`, JSON.stringify(quick.end) === JSON.stringify(rest.Crew) && !quick.old && !quick.ends.length && Math.max(...quick.most) <= 40, quick);
   }
 

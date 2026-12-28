@@ -75,4 +75,6 @@
   & .story:is(.win, .loss) { border-left-color: var(--tone); }
   & .story:not(.win, .loss) { background: #13191d; box-shadow: inset 0 0 0 1px var(--th-line-soft); & .mark { color: var(--gold); } }
   & :is(.activity-item .row):not(.t-bad, .t-good) { --c: var(--gold); }
+  /* the small party's cards, four beside each other: a gun's kind stays beside its name */
+  @container w (max-width: 279px) { & .tl .brief .guns b { font-size: 11.5px; } }
 }

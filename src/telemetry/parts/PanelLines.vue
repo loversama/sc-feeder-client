@@ -32,7 +32,7 @@ onBeforeUnmount(() => watcher?.disconnect());
 </script>
 
 <template>
-  <svg ref="svg" class="panel-lines" :style="place" aria-hidden="true">
+  <svg ref="svg" class="panel-lines" data-own :style="place" aria-hidden="true">
     <template v-if="lines"><path :d="lines.hatch" class="hatching" :style="{ strokeWidth: lines.pitch * 0.45 }" /><path :d="lines.line" class="long" /></template>
   </svg>
 </template>
