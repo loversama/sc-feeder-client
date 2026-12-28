@@ -28,6 +28,7 @@ import { initOverlay, destroyOverlay } from './telemetry/overlay-window';
 import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-window';
 import { initLocation, stopLocation } from './location/location-manager';
 import { initCompass, destroyCompass } from './location/compass-window';
+import { initPlaceTitle } from './title/place-title';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { startMemoryWatch } from './memory-watch';
@@ -498,6 +499,7 @@ async function onReady() {
     initPartyOverlay();
     initLocation();
     initCompass();
+    initPlaceTitle();
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to initialise party overlay:', error);
   }
