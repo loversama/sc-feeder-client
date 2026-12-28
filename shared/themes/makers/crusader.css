@@ -57,9 +57,8 @@
   & .tl .hero .bg .line { stroke-width: 2.2; }
 
   /* ---- ring: two smooth circles, a wing on either side of the outer one, a rail inside every shield side ---- */
-  & .tl .scope .bezel { stroke: var(--th-line); }
-  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 2.6; }
-  & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
+  & .tl .scope .bezel { fill: #0c1d29; stroke: var(--th-line); }
+  & .tl .scope :is(.ticks, .tick-major) { display: none; }
   & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 2 4; }

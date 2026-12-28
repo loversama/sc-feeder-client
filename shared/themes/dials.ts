@@ -247,20 +247,25 @@ const rsi: Dial = {
   at: (i, n) => middle(i, n, 82.5),
 };
 
-/* ---- Crusader: two thin rings, short arcs with a soft light inside ---- */
+/* ---- Crusader: slim lit troughs, the flanks close to the ship, front and rear further out; two short wings on the ring ---- */
 const crusader: Dial = {
-  ship: 0.84,
-  still: [{ d: arc(0, 360, 90), ink: 'line', w: 1 }, { d: BETWEEN.map((d) => arc(d - 9, d + 9, 86)).join(''), ink: 'acc', w: 1.4, o: 0.7 }],
-  turn: [],
+  ship: 0.96,
+  fine: true,
+  still: [
+    { d: arc(0, 360, 95.5), ink: 'soft', w: 0.8 },
+    { d: [90, 270].map((d) => arc(d - 21, d + 21, 101)).join(''), ink: 'line', w: 2.4 },
+  ],
+  turn: [{ d: rays(spread(0, 5, 72).filter((d) => d % 30), 89.5, 92.5), ink: 'line', w: 0.8 }, { d: rays(spread(30, 30, 11).filter((d) => d % 90), 86.5, 92.5), ink: 'acc2', w: 1.2 }],
   side: (i, n, level) => {
-    const all = short(i, n, 32), [c, d] = part(all, i, n, level);
+    const flank = n === 4 && i % 2 === 1, r = flank ? 63 : 81.5, all = short(i, n, flank ? 36 : 28), [c, d] = part(all, i, n, level);
     return [
-      { d: arc(all[0], all[1], 78), ink: 'side', w: 1.4, o: 0.6 },
-      ...(level > 0 ? [{ d: arc(c, d, 78), ink: 'side' as const, w: 13, o: 0.2, round: true as const }, { d: arc(c, d, 78), ink: 'side' as const, w: 5.5, round: true as const }]
-        : [{ d: band(all[0], all[1], 73, 81), ink: 'side' as const, o: 0.35 }]),
+      { d: band(all[0], all[1], r - 7, r), ink: 'side', o: level > 0 ? 0.18 : 0.34 },
+      ...(level > 0 ? [{ d: arc(c, d, r - 3.4), ink: 'side' as const, w: 11, o: 0.16 }, { d: band(c, d, r - 5.6, r - 1.4), ink: 'side' as const }] : []),
+      { d: `${n > 1 ? rays(all, r - 8.5, r) : ''}${arc(all[0], all[1], r)}`, ink: 'side', w: 1.1 },
     ];
   },
-  at: (i, n) => middle(i, n, 65),
+  // the flanks' numbers outside their troughs, front and rear between trough and ship
+  at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 74 : 67.5),
 };
 
 /* ---- MISC: gold arcs outside, four large pointers between the letters, an inner ring with four corners ---- */
