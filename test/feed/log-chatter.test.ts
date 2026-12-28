@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ZoneHistoryManager } from '../../electron/modules/zone-history-manager?real';
 import { seen } from './stubs/app-modules';
 
 process.env.FEED_TEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'voidlog-chatter-'));
@@ -18,4 +19,12 @@ test('an old event writes no line to the log file, a live one writes one', async
   assert.deepEqual(seen.logged, []);
   await processKillEvent(event('live'), false);
   assert.equal(seen.logged.length, 1, seen.logged.join('\n'));
+});
+
+test('a zone that matches nothing is warned about once, not with every event there', async () => {
+  const zones = new ZoneHistoryManager({ maxHistorySize: 5, persistToStorage: false, debugLogging: false });
+  seen.logged.length = 0;
+  const zone = { id: 'x', name: 'x', displayName: 'Nowhere Depot', classification: 'secondary', system: 'unknown', purpose: 'unknown' } as any;
+  for (let i = 0; i < 20; i++) zones.matchSecondaryToPrimary(zone);
+  assert.equal(seen.logged.filter((l) => l.includes('Nowhere Depot')).length, 1, seen.logged.join('\n'));
 });
