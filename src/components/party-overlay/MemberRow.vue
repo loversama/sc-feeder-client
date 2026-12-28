@@ -141,7 +141,7 @@ const fill = computed(() => {
   position: absolute;
   right: 0;
   top: 50%;
-  margin-top: -7px;
+  margin-top: -8px;
 }
 .lbl {
   flex: none;

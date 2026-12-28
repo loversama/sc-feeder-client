@@ -26,7 +26,6 @@ import type { Subject } from '../../../shared/overlay/overlay-effects';
 import { personSubject, shipSubject } from './subjects';
 import { useOverlayFx } from './useOverlayFx';
 import { useMissiles } from './useMissiles';
-import MissileRing from './MissileRing.vue';
 
 /** `hidden`: the window is not on screen, so nothing runs and what comes next are first values. */
 const props = defineProps<{ state: PartyOverlayState; live?: (OverlayLive & { hidden?: boolean }) | null }>();
@@ -151,7 +150,7 @@ const missiles = useMissiles(() => Object.fromEntries((subjects.value ? sections
   sec.rows.flatMap((row) => (row.kind === 'member' ? [row.member] : row.crew).flatMap((m) =>
     m.status === 'ship' && !(row.kind === 'member' ? row.gone : isGone(m))
       ? [[`${sec.key}|${m.userId}`, (m.userId === sec.selfId && props.live?.own ? props.live.own.missile : m.missile) ?? null]]
-      : []))))));
+      : [])))));
 
 const compact = computed(() => props.state.compact || plan.value.compact);
 const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.length);
@@ -170,8 +169,7 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
     <div v-else-if="sec.rows.length" class="list">
       <template v-for="row in sec.rows" :key="row.key">
         <section v-if="row.kind === 'ship'" class="ship" :class="{ collapsed: !row.expanded }">
-          <ShipHead :ship="row.ship" :crew="row.crew.filter((m) => !isGone(m)).length" :names="row.expanded ? '' : row.crew.map((m) => [m.name, sec.wordOf(m.name)?.text.toLowerCase()].filter(Boolean).join(' ')).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" />
-          <MissileRing v-if="!row.expanded && row.crew.some((m) => missiles[`${sec.key}|${m.userId}`])" :calm="calm" class="on-ship" />
+          <ShipHead :ship="row.ship" :crew="row.crew.filter((m) => !isGone(m)).length" :names="row.expanded ? '' : row.crew.map((m) => [m.name, sec.wordOf(m.name)?.text.toLowerCase()].filter(Boolean).join(' ')).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" :missile="!row.expanded && row.crew.some((m) => missiles[`${sec.key}|${m.userId}`])" />
           <div v-if="row.expanded" class="crew">
             <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" :fx="fx[`${sec.key}|${m.userId}`]" :calm="calm" :missile="!!missiles[`${sec.key}|${m.userId}`]" :word="sec.wordOf(m.name)" :gone="!!goneWord(sec, m)" :class="{ leaving: goneWord(sec, m) }" :style="leaving(goneWord(sec, m))" nested />
           </div>
@@ -359,9 +357,6 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 .compact .list {
   gap: 2px;
 }
-/* a ship whose crew is folded away: on the ship itself */
-.ship.collapsed { position: relative; }
-.on-ship { position: absolute; top: 4px; right: 6px; }
 /* one box per ship: the crew stand in it with space between them, no boxes of their own */
 .ship {
   border: 1px solid rgba(255, 255, 255, 0.1);

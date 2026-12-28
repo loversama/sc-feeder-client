@@ -6,7 +6,7 @@
 import { ANNUNCIATORS, ANN_TITLE, IC, lvlTank, type Lamp, type Ship } from './live-model';
 import type { Problem } from './situation';
 
-export const ICON = {
+const ICON = {
   snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5',
   atom: 'M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 3c2.5 0 3.5 4 3.5 9s-1 9-3.500 9-3.500-4-3.500-9 1-9 3.500-9zM3 12c0-2.200 4-3.500 9-3.500s9 1.300 9 3.500-4 3.500-9 3.500-9-1.300-9-3.500z',
   chevrons: 'M5 6l6 6-6 6M13 6l6 6-6 6',
