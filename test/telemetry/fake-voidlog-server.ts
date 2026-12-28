@@ -33,6 +33,8 @@ export class FakeVoidlogServer {
   logChunks: any[] = [];
   /** When true, authenticated sockets stop being accepted (as if the server lost their session). */
   rejectUploads = false;
+  /** What `authenticated` says beside the fact itself; undefined = nothing, as before. */
+  greeting: unknown;
   /** Extra acked events for authenticated sockets (e.g. overlay_subscribe): event → ack value. */
   handlers = new Map<string, (data: any) => unknown>();
   /** Plain HTTP requests (the REST routes a check needs); none = 404. */
@@ -112,7 +114,7 @@ export class FakeVoidlogServer {
       if (!token) this.#send(conn, 'guestToken', { token: makeToken('guest', Date.now() + 3600_000) });
       else if (valid) {
         conn.authed = true;
-        this.#send(conn, 'authenticated');
+        this.#send(conn, 'authenticated', this.greeting);
       }
       // invalid / expired: LogsGateway logs "TOKEN VERIFICATION FAILED" and leaves the socket as is
       return;
