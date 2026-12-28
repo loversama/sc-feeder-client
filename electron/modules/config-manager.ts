@@ -10,6 +10,7 @@ import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../..
 import type { LearnedTurns } from './location/learned-turns';
 import * as logger from './logger'; // Import the logger utility
 import { ProfileCacheFile, type Profiles } from './profile-cache';
+import { delayedWrite } from './delayed-write';
 import { markOverlaySwitchTouched, runPartyOverlaySplit, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
 
 /** Built-in Game.log location, used only until the player's own install is detected or chosen. */
@@ -433,8 +434,12 @@ export const setLocal3dOn = (on: boolean): void => (store as any).set('local3dOn
 export const getLearnedTurns = (): LearnedTurns => ((store as any).get('learnedTurns') ?? {}) as LearnedTurns;
 export const setLearnedTurns = (turns: LearnedTurns): void => (store as any).set('learnedTurns', turns);
 
-export const getLogUploads = (): UploadRecords => store.get('logUploads') ?? {};
-export const setLogUploads = (records: UploadRecords): void => store.set('logUploads', records);
+// The position moves every second while the game writes, and each save writes the whole settings file. A crash loses
+// a few seconds of it: those lines are sent again, and the server stores a line it has already only once.
+const uploads = delayedWrite<UploadRecords>(() => store.get('logUploads') ?? {}, (records) => store.set('logUploads', records));
+export const getLogUploads = uploads.get;
+export const setLogUploads = uploads.set;
+export const flushLogUploads = uploads.flush;
 
 export function setSoundPreferences(preferences: SoundPreferences): void {
     store.set('soundPreferences', preferences);

@@ -38,7 +38,7 @@ import { initGameControl, shutdownGameControl } from './telemetry/game-control-m
 import {
   getOfflineMode,
   getLaunchOnStartup,
-  getGuestModePreference, flushProfileCache
+  getGuestModePreference, flushProfileCache, flushLogUploads
 } from './config-manager';
 import { 
   initializeStartupSystem, 
@@ -588,6 +588,7 @@ async function performCleanup() {
 
     // Disconnect from server connections (always attempt during cleanup)
     disconnectFromServer();
+    flushLogUploads(); // after the connection: its last answers move the position
 
     // Destroy tray icon
     destroyTray();

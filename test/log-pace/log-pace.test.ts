@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { paced, wholeLines } from '../../electron/modules/log-pace';
+import { delayedWrite } from '../../electron/modules/delayed-write';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -26,4 +27,21 @@ test('the first change runs at once, later ones at most once per interval, then 
   p.stop();
   await wait(300);
   assert.equal(runs.length, 3, 'stopped');
+});
+
+test('a value that changes all the time is written once in a while, and at once on quit', async () => {
+  const written: number[] = [];
+  const w = delayedWrite(() => 0, (v: number) => written.push(v), 100);
+  assert.equal(w.get(), 0);
+  for (let i = 1; i <= 50; i++) w.set(i);
+  assert.equal(w.get(), 50, 'the newest is what is read, saved or not');
+  assert.deepEqual(written, []);
+  await wait(250);
+  assert.deepEqual(written, [50]);
+  w.set(51);
+  w.flush();
+  assert.deepEqual(written, [50, 51]);
+  w.flush();
+  await wait(250);
+  assert.deepEqual(written, [50, 51], 'nothing left to write');
 });
