@@ -329,7 +329,7 @@ export class ServerLink extends EventEmitter {
         this.#reauth('authentication timeout');
       }), this.#o.authTimeoutMs);
     }));
-    s.on('authenticated', mine((data?: { logAck?: boolean; motion?: { perSecond?: number; ship?: boolean; jump?: boolean } }) => {
+    s.on('authenticated', mine((data?: { logAck?: boolean; motion?: { perSecond?: number; ship?: boolean; jump?: boolean }; live?: unknown }) => {
       if (this.#authTimer) clearTimeout(this.#authTimer);
       this.#authTimer = null;
       this.authenticated = true;
@@ -345,7 +345,10 @@ export class ServerLink extends EventEmitter {
       this.#o.log('info', `Authenticated (${s.id})`);
       this.#setStatus('connected');
       this.#startHeartbeat(s);
-      this.emit('authenticated');
+      this.emit('authenticated', data?.live);
+    }));
+    s.on('live', mine((data: unknown) => {
+      if (this.authenticated) this.emit('live', data);
     }));
     s.on('guestToken', mine((data: { token?: string }) => {
       if (!data?.token) return;

@@ -11,3 +11,8 @@ export const BASE = 'cds_undersuit_01_02_02';
 export const BUILDER = 3;
 /** What a piece was built from, or could not be built from: the game files and the builder. '' when unknown. */
 export const stampId = (files, builder = BUILDER) => (files ? `${files}|b${builder}` : '');
+/**
+ * The stamp a built piece of this class carries. A handheld one built before weapon skins got their own colours has
+ * the one without the mark: it is looked at once more, and built again only if what it takes from the game differs.
+ */
+export const pieceStamp = (stamp, cls) => (stamp && !WORN.has(slotOf(cls)) && slotOf(cls) !== 'backpack' ? `${stamp}|w1` : stamp);
