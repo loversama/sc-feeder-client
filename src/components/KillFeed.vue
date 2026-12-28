@@ -20,9 +20,8 @@ import '../../shared/themes/fonts.css';
 import FeedRow from './feed/FeedRow.vue';
 import { newestFirst, olderThan, timeOf, trimLive } from '../../shared/feed-window';
 import StoryEntry from './feed/StoryEntry.vue';
-import { bumpStory, eventStory } from './feed/from-event';
+import { feedStories } from './feed/stories';
 import { feedTime } from './feed/feed-time';
-import { keptPer } from './feed/kept';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -642,14 +641,7 @@ const storyOptions = {
   isNpc: (id: string) => isEntityNpc(id),
 };
 const openChoices = new Map<string, boolean>();
-// An event's story is made once, and again when a name it may use has changed.
-const storyOf = computed(() => {
-  void [entityResolutionCache.value, entityDisplayCache.value, npcStatusCache.value, myHandle.value];
-  return {
-    bump: keptPer((e: KillEvent) => bumpStory(e, storyOptions)),
-    other: keptPer((e: KillEvent) => eventStory(e, storyOptions)),
-  };
-});
+const storyOf = feedStories(storyOptions, () => [entityResolutionCache.value, entityDisplayCache.value, npcStatusCache.value]);
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
