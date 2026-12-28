@@ -90,10 +90,11 @@ export function showPlaceTitle(host: HTMLElement, p: PlaceTitle, look: Drawn, th
   const caption = look === 'caption' || movie;
   const rows = rowsOf(p.name, caption ? 24 : 16);
   const box = el('pt-box');
-  if (!movie) box.append(el('pt-shade'));
   const name = nameOf(rows);
   const under = nameOf(rows);
   under.classList.add('pt-glow');
+  // these two faces have one thin weight only
+  if (!movie && ['michroma', 'bruno-ace'].includes(theme.face.title)) name.classList.add('pt-thin');
   const where = [p.body, p.system].filter((x) => x && x !== p.name).join(movie ? ', ' : ' · ');
   const sub = el('pt-sub');
   if (where) sub.append(el('pt-where', where));
