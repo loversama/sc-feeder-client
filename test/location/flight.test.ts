@@ -340,21 +340,22 @@ test('a city\u2019s name never beats a good reading: 3 to 7 km over New Babbage 
   }
 });
 
-test('put at a city with nothing read: the height over its ground is the ship\u2019s own', () => {
+test('put at a city with nothing read: the height is the game\u2019s altitude, never under the ground, and stays on foot', () => {
   const { o, s, run } = service('stanton'), city = siteNamed(['New Babbage'], 'stanton')!;
-  o.motion = { ...flight, speed: 20, climb: -20, above: 114, altitude: 1586 };
+  // high after a jump: the radar only repeats the altitude
+  o.motion = { ...flight, speed: 200, above: 2180, altitude: 2180 };
   o.names = ['Stanton', 'microTech', 'New Babbage'];
   run(1);
   assert.equal(s.carried!.readAt, null);
-  for (const [above, altitude] of [[114, 1586], [51, 1523], [12, 1473]] as const) {
+  for (const [above, altitude] of [[819, 819], [12, 82]] as const) {
     o.motion = { ...o.motion, above, altitude };
     run(1);
-    assert.ok(Math.abs(s.position()!.height - city.height - above) < 1, `${s.position()!.height - city.height} at ${above}`);
+    assert.equal(s.position()!.height, altitude);
   }
-  // a radar that only repeats the altitude says nothing of the ground
-  o.motion = { ...o.motion, above: 1573, altitude: 1573, climb: 0 };
-  run(1);
-  assert.ok(Math.abs(s.position()!.height - city.height - 112) < 1, `${s.position()!.height - city.height}`);
+  o.motion = { aboard: false, heading: null, speed: null, climb: null, altitude: null, landed: false, quantum: false };
+  run(5);
+  assert.equal(s.position()!.height, 82);
+  assert.ok(city.height < 82);
 });
 
 test('a jump to a named place puts the ship there at once, a station in orbit too, seen as a jump or not', () => {
