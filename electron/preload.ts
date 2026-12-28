@@ -853,7 +853,11 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   subscribe: (visible: boolean) => ipcRenderer.send('telemetry-page:subscribe', visible === true),
   unsubscribe: () => ipcRenderer.send('telemetry-page:unsubscribe'),
   onFrame: (cb: (f: unknown) => void) => {
-    const l = (_e: IpcRendererEvent, f: unknown) => cb(f);
+    const l = (_e: IpcRendererEvent, f: unknown) => {
+      // had: the next one may be sent (page-feed.ts)
+      ipcRenderer.send('telemetry-page:frame-seen');
+      cb(f);
+    };
     ipcRenderer.on('telemetry-page:frame', l);
     return () => ipcRenderer.removeListener('telemetry-page:frame', l);
   },

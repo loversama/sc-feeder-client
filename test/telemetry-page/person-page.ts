@@ -314,3 +314,26 @@ test("in somebody's own row on the Crew view their camera's picture stands, not 
     p.done();
   }
 });
+
+test('the docked page rests while its content is in a window of its own, and shows somebody opened from the feed', async () => {
+  const api = g.window.voidlogTelemetry;
+  const was = api.popoutState;
+  let subscribed: boolean[] = [];
+  api.popoutState = async () => ({ open: true, onTop: false });
+  api.subscribe = (v: boolean) => void subscribed.push(v);
+  api.unsubscribe = () => void subscribed.push(false);
+  try {
+    const resting = await mount('pilot', false);
+    assert.match(textOf(resting.root), /open in its own window/);
+    assert.doesNotMatch(textOf(resting.root), /MINE-PLACE|Flight/);
+    assert.equal(subscribed.at(-1), false, 'no more updates are asked for');
+    resting.done();
+    const theirs = await page('pilot', true, frame(ship));
+    assert.match(theirs, /Test_Ava/);
+    assert.doesNotMatch(theirs, /open in its own window/);
+  } finally {
+    api.popoutState = was;
+    delete api.subscribe;
+    delete api.unsubscribe;
+  }
+});

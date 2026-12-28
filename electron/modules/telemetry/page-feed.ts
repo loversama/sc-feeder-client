@@ -20,6 +20,8 @@ export const TREND_MAX = 900;
 const TREND_SEND_MS = 5000;
 /** Unchanged data is still re-sent this often while streaming, so the page can tell "quiet" from "stuck". */
 const HEARTBEAT_MS = 2000;
+/** A frame not confirmed for this long counts as lost: one more goes. */
+export const UNSEEN_MS = 10_000;
 
 /** The parts of TelemetryService the feed needs. */
 export type FeedSource = {
@@ -42,7 +44,8 @@ export type PageFeedOptions = {
   now?: () => number;
 };
 
-type Subscriber = { send: (f: TelemetryPageFrame) => void; visible: boolean; eventsRev: string; trendAt: number; lastSentAt: number };
+/** `confirms`: says when it has had a frame (seen()); until then nothing more is queued for it. */
+type Subscriber = { send: (f: TelemetryPageFrame) => void; visible: boolean; eventsRev: string; trendAt: number; lastSentAt: number; confirms: boolean; unseen: boolean; owed: boolean };
 
 export class TelemetryPageFeed {
   #o: Required<PageFeedOptions>;
@@ -89,12 +92,18 @@ export class TelemetryPageFeed {
   }
 
   /** A window opened the page (or changed visibility). A visible one gets a full update at once. */
-  subscribe(id: number, send: Subscriber['send'], visible: boolean): void {
+  subscribe(id: number, send: Subscriber['send'], visible: boolean, confirms = false): void {
     const cur = this.#subs.get(id);
-    const sub: Subscriber = { send, visible, eventsRev: '', trendAt: 0, lastSentAt: 0 };
+    const sub: Subscriber = { send, visible, eventsRev: '', trendAt: 0, lastSentAt: 0, confirms, unseen: false, owed: false };
     this.#subs.set(id, sub);
     if (visible && !cur?.visible) this.#push(sub, this.#o.now());
     this.#sync();
+  }
+
+  /** The page has had the last frame. */
+  seen(id: number): void {
+    const s = this.#subs.get(id);
+    if (s) s.unseen = false;
   }
 
   unsubscribe(id: number): void {
@@ -138,7 +147,9 @@ export class TelemetryPageFeed {
     this.#dirty = false;
     for (const s of this.#subs.values()) {
       if (!s.visible) continue;
-      if (dirty || now - s.lastSentAt >= HEARTBEAT_MS) this.#push(s, now);
+      // a page that is behind gets no queue: what changed meanwhile goes as one frame, made when it is ready
+      if (s.unseen && now - s.lastSentAt < UNSEEN_MS) s.owed ||= dirty;
+      else if (dirty || s.owed || now - s.lastSentAt >= HEARTBEAT_MS) this.#push(s, now);
     }
   }
 
@@ -154,6 +165,8 @@ export class TelemetryPageFeed {
       s.trendAt = now;
     }
     s.lastSentAt = now;
+    s.unseen = s.confirms;
+    s.owed = false;
     this.sent++;
     s.send(f);
   }
