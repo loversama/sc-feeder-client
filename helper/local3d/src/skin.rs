@@ -17,7 +17,11 @@ fn plain_key(words: &str) -> String {
 pub fn tag_of<'a>(class: &str, tags: &[&'a str]) -> Option<&'a str> {
     let parts: Vec<&str> = class.split('_').collect();
     let family = parts.iter().position(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))?;
-    let rest = &parts[family + 1..];
+    let mut rest = &parts[family + 1..];
+    // the one word after the number that is part of a weapon's name, not of a skin's
+    if rest.first() == Some(&"civilian") {
+        rest = &rest[1..];
+    }
     let find = |key: &str| tags.iter().find(|t| plain_key(t) == key).copied();
     (1..=rest.len()).rev().find_map(|n| {
         let words = plain_key(&rest[..n].concat());
@@ -88,6 +92,12 @@ mod tests {
     fn a_skin_of_a_skin_keeps_the_first_ones_colours() {
         assert_eq!(tag_of("maker_rifle_energy_01_white02_tow", &TAGS), Some("White02"));
         assert_eq!(tag_of("maker_rifle_energy_01_tint01_optic_001", &TAGS), Some("Tint01"));
+    }
+
+    #[test]
+    fn the_civilian_model_has_skins_too() {
+        assert_eq!(tag_of("maker_rifle_ballistic_02_civilian_store01", &TAGS), Some("Store01"));
+        assert_eq!(tag_of("maker_rifle_ballistic_02_civilian", &TAGS), None);
     }
 
     #[test]
