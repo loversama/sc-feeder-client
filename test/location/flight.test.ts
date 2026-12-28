@@ -376,3 +376,56 @@ test('a jump to a named place puts the ship there at once, a station in orbit to
     assert.ok(groundDistance(p, station, station.body.radius) <= p.error && Math.abs(p.height - station.height) < 2000, `${seen}: ${groundDistance(p, station, station.body.radius)} m off, ${p.height}`);
   }
 });
+
+test('a jump to a city, down, out, in again and up: every reading counts at once, never back to the middle, never under the ground', () => {
+  const { o, s, run } = service('stanton'), city = siteNamed(['New Babbage'], 'stanton')!;
+  const GROUND = 70, km = (away: number, height: number) => ({ lat: city.lat, lon: city.lon + (away * 1000 * 180) / (Math.PI * city.body.radius * Math.cos((city.lat * Math.PI) / 180)), height });
+  const ship = (speed: number, climb: number, altitude: number): Motion => ({ ...flight, speed, climb, altitude, above: altitude - GROUND, landed: speed === 0 });
+  o.motion = { ...flight, speed: 100_000, quantum: true };
+  run(20);
+  o.names = ['Stanton', 'microTech', 'New Babbage'];
+  let altitude = 5000, read = false;
+  const check = (where: string) => {
+    const p = s.position()!;
+    assert.ok(p.height >= GROUND - 1, `${where}: ${Math.round(p.height)} m, under the ground`);
+    if (read) assert.ok(groundDistance(p, city, city.body.radius) > 1500, `${where}: back at the middle`);
+  };
+  const reading = (away: number, where: string) => {
+    const spot = km(away, altitude);
+    s.take(pointOf(city.body, spot, o.now), o.now);
+    read = true;
+    run(1);
+    const p = s.position()!;
+    assert.ok(groundDistance(p, spot, city.body.radius) < 200 && p.error < 1000, `${where}: ${Math.round(groundDistance(p, spot, city.body.radius))} m off the reading, \u00b1${p.error}`);
+  };
+  // down at 80 m/s, a reading every 30 to 60 s
+  for (let t = 0; altitude > GROUND; t++) {
+    altitude = Math.max(GROUND, altitude - 80);
+    o.motion = ship(80, -80, altitude);
+    run(1);
+    check(`down ${t}`);
+    if (t === 8) reading(14, 'first');
+    if (t === 45) reading(8, 'second');
+  }
+  o.motion = ship(0, 0, GROUND);
+  run(30);
+  check('landed');
+  reading(2, 'landed');
+  // stepped out, somebody gets in, in again
+  o.motion = { aboard: false, heading: null, speed: null, climb: null, altitude: null, landed: false, quantum: false };
+  run(60);
+  check('on foot');
+  reading(2.2, 'on foot');
+  o.motion = ship(0, 0, GROUND);
+  run(30);
+  check('aboard again');
+  // up into space; above 31 km the game says no altitude, climb or heading
+  for (let t = 0; altitude < 60_000; t++) {
+    altitude += 600;
+    o.motion = altitude < 31_000 ? ship(600, 600, altitude) : { ...flight, heading: null, speed: 600, climb: null, altitude: null, above: null, landed: false };
+    run(1);
+    const p = s.position()!;
+    assert.ok(p.height >= GROUND - 1 && groundDistance(p, city, city.body.radius) > 1500, `up ${t}: ${Math.round(p.height)} m, ${Math.round(groundDistance(p, city, city.body.radius))} m from the middle`);
+    if (t % 45 === 30) reading(3 + t / 20, `up ${t}`);
+  }
+});
