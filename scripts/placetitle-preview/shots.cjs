@@ -4,7 +4,7 @@ const [mode, out, only] = process.argv.slice(2);
 const P = {
   title: { name: 'New Babbage', body: 'microTech', system: 'Stanton', localTime: 'Dusk 18:42', kind: 'arrive', look: 'title' },
   caption: { name: 'New Babbage', body: 'microTech', system: 'Stanton', localTime: 'Dusk 18:42', kind: 'arrive', look: 'caption' },
-  jump: { name: 'Crusader', body: 'Crusader', system: 'Stanton', kind: 'jump', look: 'jump' },
+  jump: { name: 'Crusader', body: '', system: 'Stanton', kind: 'jump', look: 'jump' },
 };
 const long = { name: "Samson & Son's Salvage Center", body: 'Wala', system: 'Stanton' };
 const THEMES = ['default', 'drake', 'origin', 'aegis']; const SCENE = { title: 'snow', caption: 'snow', jump: 'cockpit' };
@@ -14,6 +14,8 @@ const THEMES = ['default', 'drake', 'origin', 'aegis']; const SCENE = { title: '
   const open = async (w, h) => { const p = await b.newPage({ viewport: { width: w, height: h } }); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.goto('file://' + path.join(__dirname, 'index.html')); return p; };
   if (mode === 'stills') {
     const jobs = [];
+    for (const l of ['title', 'caption']) for (const s of ['sky', 'space']) for (const t of THEMES) jobs.push([`${s}-${l}-${t}`, 1920, 1080, { p: P[l], theme: t, scene: s }, 3000]);
+    for (const t of THEMES) jobs.push([`snow-jump-${t}`, 1920, 1080, { p: { ...P.jump, name: 'microTech', body: '' }, theme: t, scene: 'snow' }, 3000]);
     for (const l of Object.keys(P)) for (const t of THEMES) jobs.push([`${l}-${t}`, 1920, 1080, { p: P[l], theme: t, scene: SCENE[l] }, 3000]);
     for (const l of Object.keys(P)) for (const t of ['default', 'drake']) jobs.push([`long-${l}-${t}`, 1920, 1080, { p: { ...P[l], ...long }, theme: t, scene: 'space', party: 7 }, 3000]);
     for (const l of Object.keys(P)) for (const s of ['1440', 'wide']) jobs.push([`${s}-${l}`, s === 'wide' ? 3440 : 2560, 1440, { p: P[l], theme: 'default', scene: l === 'jump' ? 'space' : 'cockpit' }, 3000]);
