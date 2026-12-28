@@ -23,7 +23,7 @@ const tokenExp = (t: string) => {
   }
 };
 
-type Conn = { ws: WebSocket; authed: boolean; token?: string; query: URLSearchParams };
+type Conn = { ws: WebSocket; authed: boolean; frontend?: boolean; token?: string; query: URLSearchParams };
 
 export class FakeVoidlogServer {
   port = 0;
@@ -34,7 +34,7 @@ export class FakeVoidlogServer {
   /** When true, authenticated sockets stop being accepted (as if the server lost their session). */
   rejectUploads = false;
   /** Extra acked events for authenticated sockets (e.g. overlay_subscribe): event → ack value. */
-  handlers = new Map<string, (data: any) => unknown>();
+  handlers = new Map<string, (data: any, token?: string) => unknown>();
   /** Plain HTTP requests (the REST routes a check needs); none = 404. */
   onHttp: ((req: http.IncomingMessage, res: http.ServerResponse) => void) | null = null;
   #http: http.Server | null = null;
@@ -88,6 +88,25 @@ export class FakeVoidlogServer {
     conn.ws.send(`42/client,${JSON.stringify(data === undefined ? [event] : [event, data])}`);
   }
 
+  /** The app's second socket (the body cam wall and the Org and Party tabs): connect, and messages answered by `handlers`. */
+  #onFrontend(conn: Conn, type: string, ackId: string, json: string): void {
+    if (type === '0') {
+      conn.token = json ? JSON.parse(json).token : undefined;
+      conn.frontend = true;
+      conn.ws.send(`40/frontend,${JSON.stringify({ sid: `f${++this.#sid}` })}`);
+      return;
+    }
+    if (type !== '2') return;
+    const [event, data] = JSON.parse(json);
+    const handler = this.handlers.get(event);
+    if (handler && ackId) conn.ws.send(`43/frontend,${ackId}${JSON.stringify([handler(data, conn.token)])}`);
+  }
+
+  /** Server push to every second socket. */
+  emitFrontend(event: string, data?: unknown): void {
+    for (const c of this.#conns) if (c.frontend) c.ws.send(`42/frontend,${JSON.stringify(data === undefined ? [event] : [event, data])}`);
+  }
+
   #onPacket(conn: Conn, p: string): void {
     if (p === '3') return; // engine.io pong
     // an event with a binary part (a body cam picture): the header names it, the bytes follow and are not kept
@@ -99,6 +118,8 @@ export class FakeVoidlogServer {
       return;
     }
     if (!p.startsWith('4')) return;
+    const other = /^4(\d)\/frontend,(\d*)(.*)$/s.exec(p);
+    if (other) return this.#onFrontend(conn, other[1], other[2], other[3]);
     const m = p.match(/^4(\d)(?:\/client,)?(\d*)(.*)$/s);
     if (!m) return;
     const [, type, ackId, json] = m;

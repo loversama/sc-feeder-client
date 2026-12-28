@@ -23,15 +23,19 @@ const fakeJs = path.join(root, 'test/telemetry/.out/fake-voidlog-server.mjs');
 execFileSync(path.join(root, 'node_modules/.bin/esbuild'), ['test/telemetry/fake-voidlog-server.ts', '--bundle', '--platform=node', '--format=esm', '--packages=external', `--outfile=${fakeJs}`, '--log-level=warning'], { cwd: root });
 const { FakeVoidlogServer, makeToken } = await import(fakeJs);
 const server = new FakeVoidlogServer();
-const ORGS = { A: ['TESTA', 'TESTC'], B: ['TESTB'] };
+// two orgs each: with one, the tab names none
+const ORGS = { A: ['TESTA', 'TESTC'], B: ['TESTB', 'TESTD'] };
 let party = true;
-const accountOf = (req) => {
+const subOf = (token) => {
   try {
-    return JSON.parse(Buffer.from(String(req.headers.authorization).split('.')[1], 'base64url').toString()).sub;
+    return JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString()).sub;
   } catch {
     return null;
   }
 };
+const accountOf = (req) => subOf(req.headers.authorization);
+// Like the real server's, the refresh token is a token that names the account: the app keeps choices by it.
+const refreshToken = (id) => makeToken(id, Date.now() + 86_400_000);
 const member = (name) => ({ userId: name, name, status: 'foot', health: 100, o2: 100, shipKey: null });
 const roster = (scope, id, names) => ({ scope, id, generatedAt: new Date().toISOString(), ships: [], members: names.map(member) });
 server.onHttp = (req, res) => {
@@ -41,8 +45,9 @@ server.onHttp = (req, res) => {
   req.on('data', (d) => (body += d));
   req.on('end', () => {
     if (url === '/api/auth/refresh') {
-      const who = /ref-([AB])/.exec(body)?.[1];
-      return who ? send(200, { access_token: makeToken(who, Date.now() + 3600_000), refresh_token: `ref-${who}`, user: { id: who, username: `Pilot${who}`, roles: ['user'] } }) : send(401, { message: 'no' });
+      let who = null;
+      try { who = subOf(JSON.parse(body).refreshToken); } catch { /* none */ }
+      return who ? send(200, { access_token: makeToken(who, Date.now() + 3600_000), refresh_token: refreshToken(who), user: { id: who, username: `Pilot${who}`, roles: ['user'] } }) : send(401, { message: 'no' });
     }
     if (url === '/api/auth/logout') return send(200, {});
     if (url === '/api/auth/register-guest') return send(200, { guestToken: makeToken('guest', Date.now() + 3600_000) });
@@ -56,6 +61,11 @@ server.onHttp = (req, res) => {
     return send(404, {});
   });
 };
+// The Party tab asks over the second socket.
+server.handlers.set('subscribe_party_board', (_data, token) => {
+  const who = subOf(token);
+  return party && ORGS[who] ? { ok: true, selfId: who, roster: { id: 'p', members: [member(`Test_Party_${who}`)], ships: [] } } : { ok: false, error: 'no-party' };
+});
 await server.start(5324);
 const pinger = setInterval(() => server.ping(), 20_000);
 
@@ -97,15 +107,24 @@ const shows = async (name, page, has, not = []) => {
   let last = '';
   const ok = await until(name, async () => {
     last = await text(page);
-    return has.every((s) => last.includes(s)) && not.every((s) => !last.includes(s));
+    // names are drawn in capitals, and innerText says them as drawn
+    const seen = last.toUpperCase();
+    return has.every((s) => seen.includes(s.toUpperCase())) && not.every((s) => !seen.includes(s.toUpperCase()));
   }, 25_000).catch(() => false);
   check(name, ok, last);
 };
 
 const feed = await find(/dist\/index\.html/);
-const signIn = (id) => run(feed, `window.logMonitorApi.authStoreTokens(${JSON.stringify({ accessToken: makeToken(id, Date.now() + 3600_000), refreshToken: `ref-${id}`, user: { userId: id, username: `Pilot${id}`, roles: ['user'] } })})`);
+/** A sign-in that did not take makes every later step meaningless: it is checked, not assumed. */
+const signIn = async (id) => {
+  const r = await run(feed, `window.logMonitorApi.authStoreTokens(${JSON.stringify({ accessToken: makeToken(id, Date.now() + 3600_000), refreshToken: refreshToken(id), user: { userId: id, username: `Pilot${id}`, roles: ['user'] } })})`);
+  check(`signed in as ${id}`, r?.success === true, JSON.stringify(r));
+};
 const signOut = () => run(feed, 'window.logMonitorApi.authLogout()');
 
+// The start as a guest clears every sign-in when it is done: signing in before that would be undone.
+await until('the start as a guest', () => log.includes('Guest mode preference set and remembered'));
+await until('the feed page', () => run(feed, '!!window.logMonitorApi?.authStoreTokens && !!window.voidlogTelemetry'));
 await signIn('A');
 await run(feed, 'window.voidlogTelemetry.open(null)');
 const main = await find(/web-content\.html/);
@@ -141,13 +160,15 @@ check('A gets "Hide me" back', (await hidden(main)) === true, await hidden(main)
 await tab(main, 'party', 'telemetry.view');
 await shows('party: the member is there', main, ['Test_Party_A']);
 party = false;
+server.emitFrontend('overlay_party', null);
 await shows('party left: the member is gone', main, [], ['Test_Party_A']);
 party = true;
+server.emitFrontend('overlay_party_available', {});
 await shows('party joined again', main, ['Test_Party_A']);
 
 // --- doubled events ----------------------------------------------------------------------------------
 const death = { id: '11111111-1111-4111-8111-111111111111', type: 'player_kill', timestamp: new Date().toISOString(), data: { killers: ['Test_Bo'], victims: ['Test_Ava'], location: 'Test Outpost', gameMode: 'PU', playerHandle: 'Test_Ava' } };
-const rows = () => run(feed, `document.body.innerText.split('Test_Bo').length - 1`);
+const rows = () => run(feed, `document.body.innerText.toUpperCase().split('TEST_BO').length - 1`);
 server.emitAll('processed_event', death);
 await until('the event', rows, 15_000).catch(() => 0);
 const once = await rows();
