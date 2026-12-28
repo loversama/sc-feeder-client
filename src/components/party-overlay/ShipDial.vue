@@ -12,7 +12,7 @@ import ShipDialFx from './ShipDialFx.vue';
 import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
 import { noPicture, shieldArcs, shieldColor, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
-import { dialOf, holding, LOST, point } from '../../../shared/themes/dials';
+import { dialOf, FADE, holding, LOST, painted, point } from '../../../shared/themes/dials';
 import { themeId } from '../../telemetry/parts/theme-id';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>();
@@ -47,8 +47,12 @@ const LETTERS = [
   <div ref="dial" class="dial" :class="{ critical: hullBad }" :style="{ width: `${size}px`, height: `${size}px` }">
     <svg v-if="own" viewBox="-17 -17 234 234" class="dial-svg own" aria-hidden="true">
       <path v-for="(l, i) in [...own.still, ...own.turn]" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" />
+      <circle v-if="own.ring" cx="100" cy="100" :r="own.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" stroke-dashoffset="-7.5" stroke-width="1.2" />
       <g v-for="(s, i) in sides" :key="`s${i}`" :style="{ color: s.color }">
-        <path v-for="(l, k) in s.lines" :key="k" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" fill-rule="evenodd" />
+        <template v-for="(l, k) in s.lines" :key="k">
+          <radialGradient v-if="l.fade" :id="`${holo}-f${i}`" gradientUnits="userSpaceOnUse" cx="100" cy="100" :r="l.fade"><stop v-for="[o, a] in FADE" :key="o" :offset="o" stop-color="currentColor" :stop-opacity="a" /></radialGradient>
+          <path :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="painted(l, `${holo}-f${i}`, own.under ? 2.5 : 1)" fill-rule="evenodd" />
+        </template>
       </g>
       <text v-for="c in ownLetters" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
@@ -67,7 +71,7 @@ const LETTERS = [
     </svg>
     <div class="ship" :style="own ? { inset: `${50 - 26.5 * own.ship}%` } : undefined">
       <svg v-if="url && !failed" class="holo" viewBox="0 0 124 124" aria-hidden="true">
-        <defs><ShipHoloFilter :id="holo" :fine="own?.fine" :glow="own?.glow" /></defs>
+        <defs><ShipHoloFilter :id="holo" :fine="own?.fine" :glow="own?.glow" :solid="own?.under" /></defs>
         <image :href="url" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 62 62)" :filter="`url(#${holo})`" @error="failed = true; noPicture(url!)" />
       </svg>
       <svg v-else viewBox="0 0 40 40" class="generic" aria-hidden="true">

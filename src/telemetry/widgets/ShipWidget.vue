@@ -16,6 +16,8 @@ import { seatCounts, shipSeats } from '../../../shared/telemetry/seats';
 import { useTelemetry } from '../useTelemetry';
 import { gaugesOf } from '../../../shared/themes/charts';
 import { themeId } from '../parts/theme-id';
+import PanelLines from '../parts/PanelLines.vue';
+import { hasPanelLines } from '../../../shared/themes/panel-lines';
 
 const { ship, row, situation, aboard, hovered, watchCrew } = useTelemetry();
 // who fills the other seats
@@ -75,6 +77,7 @@ onBeforeUnmount(() => watcher?.disconnect());
 <template>
   <TlPanel :title="ship?.name ?? 'Ship'" :class="{ trouble }" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
     <div ref="box" class="sw" :class="{ idle: !ship, nosides: tight > 1, columns: gaugesOf(themeId).columns, uprights: gaugesOf(themeId).uprights }">
+      <PanelLines v-if="hasPanelLines(themeId)" />
       <div class="scope-box">
         <div class="dial">
           <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />

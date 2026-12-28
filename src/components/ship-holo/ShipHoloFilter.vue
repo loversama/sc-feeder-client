@@ -5,7 +5,7 @@
  * `fine`: a dark hull, thin lines and a soft light around it, for makers' dials that ask for it. The light is part of the same
  * filter, so it is painted once with the ship and never while the compass turns.
  */
-defineProps<{ id: string; fine?: boolean; glow?: number }>();
+defineProps<{ id: string; fine?: boolean; glow?: number; solid?: boolean }>();
 </script>
 
 <template>
@@ -26,11 +26,14 @@ defineProps<{ id: string; fine?: boolean; glow?: number }>();
       <feGaussianBlur in="edge" stdDeviation="2.4" result="soft" />
       <feColorMatrix in="soft" type="matrix" :values="`1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${glow ?? 1.15} 0`" result="light" />
     </template>
-    <feMerge><feMergeNode v-if="fine" in="light" /><feMergeNode in="body" /><feMergeNode in="lines" /><feMergeNode in="edge" /></feMerge>
+    <template v-if="solid"><feFlood class="f-hull" result="hullFill" /><feComposite in="hullFill" in2="SourceAlpha" operator="in" result="hull" /></template>
+    <feMerge><feMergeNode v-if="fine" in="light" /><feMergeNode v-if="solid" in="hull" /><feMergeNode in="body" /><feMergeNode in="lines" /><feMergeNode in="edge" /></feMerge>
   </filter>
 </template>
 
 <style scoped>
+/* `solid`: nothing shines through the hull */
+.f-hull { flood-color: var(--tl-bg, var(--th-bg, #0b0b12)); }
 .f-body { flood-color: var(--holo, var(--tl-acc, #8484fc)); }
 .f-line { flood-color: var(--holo-hi, color-mix(in srgb, var(--tl-acc, #8484fc) 45%, #fff)); }
 </style>

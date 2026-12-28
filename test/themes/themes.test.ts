@@ -8,6 +8,7 @@ import { DEFAULT_THEME, GARISH_THEME, THEMES, themeById } from '../../shared/the
 import { THEME_LIST, themeForMaker } from '../../shared/themes/list';
 import { themeCss, themeVars } from '../../shared/themes/build';
 import { dialOf } from '../../shared/themes/dials';
+import { panelLines } from '../../shared/themes/panel-lines';
 import { checkTheme, contrast, distance, rgb } from '../../shared/themes/check';
 
 test('every theme but the garish one passes the colour check', () => {
@@ -173,5 +174,24 @@ test('a dial of its own shows every side at every strength, also without colour'
     assert.ok(far < 110, `${id}: the number of side ${i} stands on the picture`);
     // the compass letters turn: a number may share no circle with them
     assert.ok(Math.abs(far - (dial.letters ?? 107)) > 9, `${id}: no compass letter runs over the number of side ${i}`);
+  }
+});
+
+test('the long lines of a panel reach its edges and keep off the title and the figures', () => {
+  const boxes = {
+    'beside, 1930': { w: 684, h: 538, head: 28, dial: { x: 252, y: 283, size: 476 }, info: { left: 500, top: 140, bottom: 428 } },
+    'beside, close and high': { w: 484, h: 350, head: 28, dial: { x: 161, y: 190, size: 293 }, info: { left: 320, top: 68, bottom: 312 } },
+    'beside, small': { w: 395, h: 200, head: 28, dial: { x: 145, y: 114, size: 146 }, info: { left: 286, top: 66, bottom: 168 } },
+    'beside, no room at all': { w: 484, h: 350, head: 28, dial: { x: 161, y: 190, size: 293 }, info: { left: 308, top: 34, bottom: 346 } },
+    'under the dial': { w: 388, h: 364, head: 28, dial: { x: 194, y: 131, size: 182 }, info: { left: 12, top: 230, bottom: 350 } },
+    'no ship': { w: 388, h: 364, head: 28, dial: { x: 194, y: 190, size: 300 }, info: null },
+  };
+  for (const [name, box] of Object.entries(boxes)) {
+    const { line, hatch, pitch } = panelLines(box);
+    assert.doesNotMatch(line + hatch + pitch, /NaN|undefined|Infinity/, name);
+    assert.equal(line.match(/M0 /g)?.length ?? 0, name === 'beside, no room at all' ? 1 : 2, `${name}: both lines start at the left edge`);
+    const ends = name === 'beside, no room at all' ? /L0 [\d.]+$/ : name.startsWith('beside') ? new RegExp(`H${box.w}M0.* ${box.h}M`) : new RegExp(`H${box.w}M0.*H${box.w}M`);
+    assert.match(line, ends, `${name}: and end in an edge`);
+    for (const [, y] of line.matchAll(/(?:M0|H)[ ]?([\d.]+)/g)) if (Number(y) !== box.w) assert.ok(Number(y) > box.head, `${name}: under the title`);
   }
 });

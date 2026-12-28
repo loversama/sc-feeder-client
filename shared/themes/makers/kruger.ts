@@ -1,6 +1,6 @@
 import type { Theme } from '../types';
 
-/** Kruger: a fine instrument maker. Mint title plates outlined in ivory, a double-ringed dial, louvres, capsules. */
+/** Kruger: a fine instrument maker. Mint title plates outlined in ivory, a dial held by long lines through its panel, capsules. */
 export const KRUGER: Theme = {
   id: 'kruger',
   name: 'Kruger',

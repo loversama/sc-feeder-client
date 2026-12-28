@@ -20,13 +20,6 @@ const degrees = (c) => {
   }
   return `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-width='.7'>${ticks}<circle cx='100' cy='100' r='102.6' stroke-width='.5'/>${words}</svg>`;
 };
-/** Kruger's drawing beside the dial, in the dial's own measure: louvres, and a long line that runs into the outer ring. */
-const louvres = (c, quiet) => {
-  let bars = '';
-  for (let x = -26; x > -150; x -= 5) bars += `<path d='M${x} 66V134' />`;
-  const half = `<g stroke='${quiet}' stroke-width='2.2'>${bars}</g><path d='M-400 46H-62C-30 46 -8 44 18 18M-400 154H-62C-30 154 -8 156 18 182' stroke='${c}' stroke-width='1.5'/>`;
-  return `<svg viewBox='-400 -17 1000 234' width='1000' height='234' fill='none'>${half}<g transform='translate(200 0) scale(-1 1)'>${half}</g></svg>`;
-};
 /** Four brackets on the corners of a box, as background layers: corners(colour, length, thickness). */
 const corners = (_, c, len, w) => ['0 0', '100% 0', '0 100%', '100% 100%'].flatMap((at) => [`linear-gradient(${c}, ${c}) ${at} / ${len} ${w} no-repeat`, `linear-gradient(${c}, ${c}) ${at} / ${w} ${len} no-repeat`]).join(', ');
 /** Aegis' bracket round one shield side, in the dial's own measure. In alarm the empty side is washed red. */
@@ -142,7 +135,6 @@ const draw = (css, { id, color }) => css
   .replace(/stone\(\)/g, () => `svg(\`${stone()}\`)`)
   .replace(/facets\((lit|calm)\)/g, (_, set) => `svg(\`${facets(set)}\`)`)
   .replace(/degrees\(\)/g, () => `svg(\`${degrees(color.acc2)}\`)`)
-  .replace(/louvres\(\)/g, () => `svg(\`${louvres(color.acc2, color.line)}\`)`)
   .replace(/svg\(`([\s\S]*?)`\)/g, (_, s) => {
     const body = s.replace(/\$(\w+)/g, (m, k) => { if (!color[k]) throw new Error(`${id}: no colour ${k}`); return color[k]; }).replace(/\s*\n\s*/g, '');
     return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;

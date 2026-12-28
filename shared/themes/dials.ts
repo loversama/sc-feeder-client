@@ -16,6 +16,8 @@ export interface Line {
   round?: true;
   /** 0 to 1 */
   o?: number;
+  /** light that is full at this radius and gone near the ship */
+  fade?: number;
 }
 export interface Dial {
   /** the ship's size against Default */
@@ -33,7 +35,18 @@ export interface Dial {
   at(i: number, n: number): { x: number; y: number };
   /** where the compass letters run; without it outside everything, at 107 */
   letters?: number;
+  /** a thin line at this radius, broken by the four letters */
+  ring?: number;
+  /** The sides lie under the ship, whose hull lets nothing through. */
+  under?: true;
+  /** Four sides are also named in the dial where it is large enough. */
+  words?: true;
 }
+
+/** The light of a line with `fade`, from the middle out. */
+export const FADE = [[0.3, 0], [0.55, 0.22], [0.8, 0.6], [1, 1]] as const;
+/** The style of one drawn line; `fade` is the id of its light, `wide` makes it wider on a small picture. */
+export const painted = (l: Line, fade: string, wide = 1) => ({ strokeWidth: l.w && l.w * wide, opacity: l.o, strokeLinecap: l.round ? ('round' as const) : undefined, ...(l.fade ? { [l.w ? 'stroke' : 'fill']: `url(#${fade})` } : {}) });
 
 const C = 100;
 const f = (n: number) => Number(n.toFixed(2));
@@ -61,13 +74,25 @@ const filled = (i: number, n: number, gap: number, level: number): [number, numb
   return n > 1 && i >= n / 4 && i < (3 * n) / 4 ? [b - long, b] : [a, a + long];
 };
 
-/* ---- Banu: a still frame with a lookout at every quarter; the letters run inside it; each side a wedge that opens outward ---- */
+/* ---- Banu: a still frame with a lookout at every quarter; the letters run inside it; each side a field of light that spreads from under the ship ---- */
 const LOOKOUT = [0, 90, 180, 270];
 const lookouts = (r: number, tall: number) =>
   `${LOOKOUT.map((p, k) => `${k ? 'L' : 'M'}${at(p - 9, r)}L${at(p - 4, r + tall)}L${at(p + 4, r + tall)}L${at(p + 9, r)}${turnTo(p + 37, r, true)}L${at(p + 40, r + tall / 2)}L${at(p + 50, r + tall / 2)}L${at(p + 53, r)}${turnTo(p + 81, r, true)}`).join('')}Z`;
+/** Where a field stands: front and rear reach further than the flanks. */
+const field = (i: number, n: number) => {
+  const flank = n === 4 && i % 2 === 1, m = n === 1 ? 0 : (i * 360) / n, half = n === 1 ? 180 : n === 4 ? (flank ? 42 : 38) : 180 / n - 5;
+  return { m, a: m - half, b: m + half, r: flank ? 64 : 79 };
+};
+/** A field's outer rim, on from angle a, over the small point at its middle m. The point is always whole: it goes out last. */
+const rimTo = (a: number, b: number, m: number, r: number) => `${m - 4 > a ? turnTo(m - 4, r, true) : ''}L${at(m, r + 6)}L${at(m + 4, r)}${b > m + 4 ? turnTo(b, r, true) : ''}`;
+const rim = (a: number, b: number, m: number, r: number) =>
+  b - a >= 359.9 ? `M${at(m, r + 6)}L${at(m + 4, r)}${turnTo(m + 180, r, true)}${turnTo(m + 356, r, true)}Z` : `M${at(Math.min(a, m - 4), r)}${rimTo(a, b, m, r)}`;
+/** What flashes when a side of a dial like this is hit: the whole field. */
+export const fieldOf = (i: number, n: number) => { const { m, a, b, r } = field(i, n); return { r, d: n === 1 ? `${arc(0, 360, r)}Z` : `M100 100L${at(a, r)}${rimTo(a, b, m, r)}Z` }; };
 const banu: Dial = {
   ship: 0.9,
   fine: true,
+  glow: 0.3,
   letters: 90.5,
   still: [
     { d: lookouts(102.5, 10), ink: 'acc2', w: 1.6 },
@@ -79,21 +104,25 @@ const banu: Dial = {
     { d: rays(spread(0, 15, 24).filter((d) => d % 90 && d % 45), 94, 98), ink: 'soft', w: 1.4 },
     { d: rays([45, 135, 225, 315], 92, 98), ink: 'soft', w: 2.2 },
   ],
+  under: true,
+  words: true,
+  // no gauge: a field that spreads from under the ship. How bright it is shows its strength, the lit part of its rim the exact share
   side: (i, n, level) => {
-    const flank = n === 4 && i % 2 === 1, [inner, outer] = flank ? [28, 68] : [48, 78], all = short(i, n, 41), [a, b] = all, m = (a + b) / 2;
-    const wedge = n === 1 ? band(a, b, inner, outer) : `${arc(a, m - 4, outer)}L${at(m, outer + 5)}L${at(m + 4, outer)}${turnTo(b, outer, true)}${arc(b, a, inner, 'L')}Z`;
-    const r = inner + ((outer - inner) * Math.max(0, Math.min(100, level))) / 100;
+    const { m, a, b, r } = field(i, n), t = Math.max(0, Math.min(100, level)) / 100, half = ((b - a) / 2) * t;
+    const whole = n === 1 ? `${arc(0, 360, r)}Z` : `M100 100L${at(a, r)}${rimTo(a, b, m, r)}Z`;
     return [
-      { d: wedge, ink: 'side', o: level > 0 ? 0.12 : 0.26 },
-      ...(level > 0 ? [{ d: band(a, b, inner, r), ink: 'side' as const, o: 0.42 }, { d: arc(a, b, r - 0.8), ink: 'side' as const, w: 1.8 }] : []),
-      { d: wedge, ink: 'side', w: 1.2 },
+      ...(t > 0 ? [] : [{ d: whole, ink: 'side' as const, o: 0.36 }]),
+      { d: whole, ink: 'side', o: t > 0 ? f(0.06 + 0.64 * t ** 1.2) : 0.2, fade: r },
+      ...(n === 1 ? [] : [{ d: `M100 100L${at(a, r)}M100 100L${at(b, r)}`, ink: 'side' as const, w: 1.2, fade: r }]),
+      { d: rim(a, b, m, r), ink: 'side', w: 1.2, o: t > 0 ? 0.4 : 1 },
+      ...(t > 0 ? [{ d: rim(m - half, m + half, m, r), ink: 'side' as const, w: 2.2 }] : []),
     ];
   },
-  at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 53 : 68.5),
+  at: (i, n) => middle(i, n, n !== 4 ? 68 : [67, 50, 71, 50][i]),
 };
 
 /* ---- shared by the makers below ---- */
-const RIGHT = [0, 90, 180, 270], BETWEEN = [45, 135, 225, 315];
+const BETWEEN = [45, 135, 225, 315];
 /** A side shorter than its quarter: at most `half` degrees to each end. */
 const short = (i: number, n: number, half: number): [number, number] => {
   if (n === 1) return [0, 360];
@@ -368,6 +397,7 @@ const kruger: Dial = {
   glow: 0.72,
   still: [],
   turn: [],
+  ring: 107,
   side: (i, n, level) => {
     const all = short(i, n, 34.8), [c, d] = part(all, i, n, level);
     return [
@@ -378,49 +408,6 @@ const kruger: Dial = {
   },
   at: (i, n) => middle(i, n, 70.5),
 };
-
-/* ---- Gatac: eight sides, plates in layers, bright pieces on the corners ---- */
-const eight = (flat: number) => (deg: number) => flat / Math.cos((((((deg + 22.5) % 45) + 45) % 45) - 22.5) * (Math.PI / 180));
-/** A piece of an eight-sided ring; the corners at 22.5, 67.5 ... stay sharp. */
-const octBand = (a: number, b: number, inner: number, outer: number) => {
-  const corners = spread(-382.5, 45, 26).filter((d) => d > a + 0.01 && d < b - 0.01), degs = [a, ...corners, b], o = eight(outer), i = eight(inner);
-  return `M${degs.map((d) => at(d, o(d))).join('L')}L${[...degs].reverse().map((d) => at(d, i(d))).join('L')}Z`;
-};
-const keystone = (m: number) => `M${at(m - 7.5, eight(77.5)(m - 7.5))}L${at(m, 95)}L${at(m + 7.5, eight(77.5)(m + 7.5))}Z`;
-const gatac: Dial = {
-  ship: 0.95,
-  fine: true,
-  glow: 0.72,
-  still: [
-    { d: octBand(0, 360, 73, 92.5), ink: 'ground' },
-    // closed all round: the layers run on under the keystones and between the sides
-    { d: octBand(0, 360, 76.5, 88), ink: 'line', o: 0.34 },
-    { d: octBand(0, 360, 89.5, 92.5), ink: 'line', o: 0.8 },
-    { d: octBand(0, 360, 73.5, 75), ink: 'line' },
-    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'ground' },
-    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'line', o: 0.55 },
-    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'acc', w: 1 },
-  ],
-  turn: [],
-  side: (i, n, level) => {
-    const all = reach(i, n, 7), m = (all[0] + all[1]) / 2, c = part(all, i, n, level);
-    // two plates to a side, left and right of its keystone; other counts have no keystone of their own
-    const plates = (inner: number, outer: number, from = all[0], to = all[1]) => (n === 4 ? [[all[0], m - 8.4], [m + 8.4, all[1]]] : [all])
-      .map(([a, b]) => (Math.min(b, to) - Math.max(a, from) > 0.2 ? octBand(Math.max(a, from), Math.min(b, to), inner, outer) : '')).join('');
-    const lit = n === 4 ? plates(78.5, 86.5, ...litPart(all, i, level)) : plates(78.5, 86.5, ...c);
-    return [
-      { d: plates(78.5, 86.5), ink: 'side', o: level > 0 ? 0.24 : 0.4 },
-      ...(level > 0 ? [{ d: lit, ink: 'side' as const, w: 5, o: 0.16 }, { d: lit, ink: 'side' as const }] : []),
-      { d: plates(78.5, 86.5), ink: 'side', w: 0.9 },
-    ];
-  },
-  at: (i, n) => middle(i, n, 66.5),
-};
-/** The lit stretch of a side of two plates: the keystone between them doesn't count as strength. */
-function litPart([a, b]: [number, number], i: number, level: number): [number, number] {
-  const m = (a + b) / 2, half = m - 8.4 - a, long = (2 * half * Math.max(0, Math.min(100, level))) / 100, all = long > half ? long + 16.8 : long;
-  return fromBottom(i, 4) ? [b - all, b] : [a, a + all];
-}
 
 /* ---- Esperia: glowing line drawing on dark glass. Slim smooth sides, a second fine contour around each ---- */
 const esperia: Dial = {
@@ -465,12 +452,12 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, esperia, vanduul };
 /**
  * Makers that keep the plain ring: every side stays full and bold, what it has lost is dimmer. The number is how many pieces a side
  * has in that maker's drawing (0: one piece) and how wide the gap between two of them is, in degrees.
  */
-const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0], argo: [0, 0] };
+const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0], argo: [0, 0], gatac: [0, 0] };
 export const LOST = 0.45;
 /** The wedge in which side i of n still holds, as a clip in a dial's units. null: this look doesn't dim, or nothing is lost. `between`: degrees between two sides. */
 export const holding = (theme: string, i: number, n: number, level: number, between = 5): string | null => {

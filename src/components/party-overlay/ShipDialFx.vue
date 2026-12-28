@@ -7,14 +7,17 @@
  * Told apart at a glance: spooling = the ring fills; lining up = arrows, ring full and still; jumping = the arrows
  * run faster and the ring breathes. The way itself is on the bar (ShipHead), not here.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 import type { Fx } from '../../../shared/overlay/overlay-effects';
 import { LOW_HULL } from '../../../shared/overlay/overlay-effects';
 import { shieldArcs } from '../../../shared/overlay/overlay-format';
+import { dialOf, fieldOf } from '../../../shared/themes/dials';
+import { themeId } from '../../telemetry/parts/theme-id';
 import { blink, tint, useReplay } from './useOverlayFx';
 
 const props = defineProps<{ fx: Fx; calm: boolean; faces: number[]; shields: number | null; hull: number | null }>();
 
+const uid = `sc-hit-${useId()}`;
 const stage = computed(() => props.fx.jump?.trip.stage ?? null);
 const nav = computed(() => stage.value === 'idle' || stage.value === 'charging' || stage.value === 'ready' || stage.value === 'aligning');
 /** 0..100 of the ring: the drive's spool, then its calibration (unknown for another player: no fill); full while lining up. */
@@ -37,6 +40,9 @@ const hitArcs = computed(() => {
   return side.faces.flatMap((i) => (all[i] ? [all[i]] : []));
 });
 
+/** Fields that lie under the ship flash as a whole, from their rim inwards. The dial's own measure stands 5% inside its box here. */
+const hitFields = computed(() => (dialOf(themeId.value)?.under && !travelling.value && props.fx.side ? props.fx.side.faces.map((i) => fieldOf(i, props.faces.length || 1)) : []));
+
 const sweep = ref<Element | null>(null);
 const ready = ref<Element | null>(null);
 const side = ref<Element | null>(null);
@@ -49,7 +55,10 @@ useReplay(() => props.fx.ready, ready, (el) => (props.calm ? tint(el, 0.8) : bli
 useReplay(() => props.fx.side?.n, side, (el) => {
   const s = props.fx.side!;
   if (props.calm || !s.blink) tint(el, s.down ? 1 : 0.8);
-  else blink(el, 1, s.down ? 800 : 450, s.down ? 1 : 0.85);
+  else {
+    blink(el, 1, s.down ? 800 : 450, s.down ? 1 : 0.85);
+    for (const p of el.querySelectorAll('.field')) p.animate([{ strokeWidth: '4px' }, { strokeWidth: '164px' }], { duration: s.down ? 500 : 300, easing: 'ease-out' });
+  }
 });
 useReplay(() => props.fx.hull?.n, hit, (el) => {
   const h = props.fx.hull!;
@@ -80,7 +89,11 @@ useReplay(() => props.fx.hull?.n, hit, (el) => {
     </div>
   </Transition>
   <svg v-if="fx.side" ref="side" class="layer once" viewBox="0 0 100 100" aria-hidden="true" data-fx="side">
-    <template v-for="(a, i) in hitArcs" :key="i">
+    <g v-for="(h, i) in hitFields" :key="`f${i}`" transform="translate(2.517 2.517) scale(0.4748)">
+      <clipPath :id="`${uid}-${i}`"><path :d="h.d" /></clipPath>
+      <circle cx="100" cy="100" :r="h.r + 3" class="field" :class="{ down: fx.side.down }" :clip-path="`url(#${uid}-${i})`" />
+    </g>
+    <template v-for="(a, i) in hitFields.length ? [] : hitArcs" :key="i">
       <circle v-if="a.full" cx="50" cy="50" r="40" :class="{ down: fx.side.down }" class="struck" />
       <path v-else :d="a.d!" :class="{ down: fx.side.down }" class="struck" />
     </template>
@@ -118,6 +131,8 @@ circle, path { fill: none; }
 /* arrived or interrupted: gone within half a second */
 .qt-leave-active { transition: opacity 0.45s linear; }
 .qt-leave-to { opacity: 0; }
+.field { stroke: #fff; stroke-width: 164; opacity: 0.8; }
+.field.down { stroke: #ff5d5d; }
 .struck { stroke: #fff; stroke-width: 9; }
 .struck.down { stroke: #ff5d5d; stroke-width: 11; }
 </style>
