@@ -22,6 +22,8 @@ export interface Dial {
   ship: number;
   /** the ship as a dark hull with thin bright lines and a soft light around it */
   fine?: true;
+  /** Strength of the light round a fine drawing; less for a pale ship, or the light covers its lines. Without it 1.15. */
+  glow?: number;
   /** stands still */
   still: Line[];
   /** turns with the compass */
@@ -78,7 +80,7 @@ const banu: Dial = {
     { d: rays([45, 135, 225, 315], 92, 98), ink: 'soft', w: 2.2 },
   ],
   side: (i, n, level) => {
-    const flank = n === 4 && i % 2 === 1, [inner, outer] = flank ? [36, 65] : [56, 78], all = short(i, n, 36), [a, b] = all, m = (a + b) / 2;
+    const flank = n === 4 && i % 2 === 1, [inner, outer] = flank ? [28, 68] : [48, 78], all = short(i, n, 41), [a, b] = all, m = (a + b) / 2;
     const wedge = n === 1 ? band(a, b, inner, outer) : `${arc(a, m - 4, outer)}L${at(m, outer + 5)}L${at(m + 4, outer)}${turnTo(b, outer, true)}${arc(b, a, inner, 'L')}Z`;
     const r = inner + ((outer - inner) * Math.max(0, Math.min(100, level))) / 100;
     return [
@@ -87,7 +89,7 @@ const banu: Dial = {
       { d: wedge, ink: 'side', w: 1.2 },
     ];
   },
-  at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 55 : 68.5),
+  at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 53 : 68.5),
 };
 
 /* ---- shared by the makers below ---- */
@@ -126,6 +128,7 @@ const arrow = (deg: number, from: number, to: number, half: number) => `M${at(de
 const origin: Dial = {
   ship: 0.98,
   fine: true,
+  glow: 0.72,
   still: [],
   turn: [],
   side: (i, n, level) => {
@@ -161,6 +164,7 @@ const aegis: Dial = {
 const crusader: Dial = {
   ship: 0.96,
   fine: true,
+  glow: 0.72,
   still: [
     { d: arc(0, 360, 95.5), ink: 'soft', w: 0.8 },
     { d: [90, 270].map((d) => arc(d - 21, d + 21, 101)).join(''), ink: 'line', w: 2.4 },
@@ -248,6 +252,7 @@ const STEPS = [[0, 0.27, 74, 86], [0.27, 0.73, 78, 90.5], [0.73, 1, 74, 86]] as 
 const co: Dial = {
   ship: 0.94,
   fine: true,
+  glow: 0.72,
   still: [
     { d: spread(0, 7.5, 48).map((d) => arc(d, d + 4.6, 52)).join(''), ink: 'acc2', w: 0.8, o: 0.75 },
     { d: BETWEEN.map((m) => [-1.7, 1.7].map((x) => `M${at(m + x, 77)}L${at(m + x, 85.5)}`).join('')).join(''), ink: 'acc2', w: 1.8 },
@@ -278,6 +283,7 @@ const CORNER = [[194, 6], [194, 194], [6, 194]];
 const greycat: Dial = {
   ship: 0.97,
   fine: true,
+  glow: 0.72,
   still: [
     { d: CORNER.map(([x, y]) => cross(x, y, 6)).join(''), ink: 'line', w: 0.9 },
     { d: [40, 54].flatMap((r) => [cross(100 - r, 100, 3), cross(100 + r, 100, 3)]).join(''), ink: 'line', w: 0.8 },
@@ -311,6 +317,7 @@ const PATCHES: [number, number, number, number, number, number][][] = [
 const greys: Dial = {
   ship: 0.92,
   fine: true,
+  glow: 0.72,
   still: [
     // the gaps held together with wire
     { d: BETWEEN.map((d) => `M${at(d - 4, 79)}L${at(d + 4, 83)}L${at(d - 4, 86)}L${at(d + 4, 89)}`).join(''), ink: 'acc2', w: 1.3 },
@@ -358,6 +365,7 @@ const tumbril: Dial = {
 const kruger: Dial = {
   ship: 0.95,
   fine: true,
+  glow: 0.72,
   still: [],
   turn: [],
   side: (i, n, level) => {
@@ -382,6 +390,7 @@ const keystone = (m: number) => `M${at(m - 7.5, eight(77.5)(m - 7.5))}L${at(m, 9
 const gatac: Dial = {
   ship: 0.95,
   fine: true,
+  glow: 0.72,
   still: [
     { d: octBand(0, 360, 73, 92.5), ink: 'ground' },
     // closed all round: the layers run on under the keystones and between the sides

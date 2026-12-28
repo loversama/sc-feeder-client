@@ -67,7 +67,7 @@ const LETTERS = [
     </svg>
     <div class="ship" :style="own ? { inset: `${50 - 26.5 * own.ship}%` } : undefined">
       <svg v-if="url && !failed" class="holo" viewBox="0 0 124 124" aria-hidden="true">
-        <defs><ShipHoloFilter :id="holo" :fine="own?.fine" /></defs>
+        <defs><ShipHoloFilter :id="holo" :fine="own?.fine" :glow="own?.glow" /></defs>
         <image :href="url" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 62 62)" :filter="`url(#${holo})`" @error="failed = true; noPicture(url!)" />
       </svg>
       <svg v-else viewBox="0 0 40 40" class="generic" aria-hidden="true">

@@ -175,7 +175,7 @@ const ariaLabel = computed(() => {
             painted when the ship, its hull state or the theme changes. -->
     <svg class="layer still" viewBox="-17 -17 234 234">
       <defs>
-        <ShipHoloFilter :id="ids.holo" :fine="dial?.fine" />
+        <ShipHoloFilter :id="ids.holo" :fine="dial?.fine" :glow="dial?.glow" />
         <clipPath :id="ids.clip"><circle :cx="C" :cy="C" r="76" /></clipPath>
         <radialGradient :id="ids.bg">
           <stop offset="0" class="bg-stop" stop-opacity="0.14" />
