@@ -62,13 +62,16 @@
   /* the instruments in champagne: ship, graph, speed, hull and vitals. Frame, keys, titles and full shields stay green */
   & .tl .hero .tl-v:not(.warn, .bad) { color: #fbeccb; }
   & .tl .hero .bg { --tl-acc: var(--th-data); --tl-acc-hi: var(--th-data); --tl-data: var(--th-data); color: var(--th-data); }
-  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #f0d9a0; --holo-hi: #fbeccb; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #8b7a4e; --holo-hi: #f0d9a0; }
+  /* a dark hull with fine bright lines and a soft light around it */
+  & .tl .scope:not(.compact, .critical) .bg-stop { stop-color: #f0d9a0; }
+  & .tl .scope:not(.compact, .critical) .still > g[clip-path] { filter: drop-shadow(0 0 3px rgba(240, 217, 160, 0.45)); }
   & .tl .scope .bezel { fill: #0a1518; }
   & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%; }
   & .tl .hero .bg .line { stroke-width: 2.2; }
 
-  /* ---- ring: MISC's four notches in bright green, arrows in place of the pointers ---- */
-  & .tl .scope .chevron { fill: var(--speed); }
+  /* ---- ring: MISC's four points in bright green, the letters in a band around them ---- */
+  & .tl .scope .chevron { display: none; }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 3 3; opacity: 0.6; }
   & .tl .scope :is(.ticks, .tick-major) { display: none; }

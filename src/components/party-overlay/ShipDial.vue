@@ -33,7 +33,7 @@ const sides = computed(() => {
   const levels = props.faces.length ? props.faces : props.shields === null ? [] : [props.shields];
   return levels.map((level, i) => ({ lines: d.side(i, levels.length, level), color: worn(shieldColor(level)) }));
 });
-const OWN_LETTERS = ['N', 'E', 'S', 'W'].map((l, i) => ({ l, ...point(i * 90, 107) }));
+const ownLetters = computed(() => ['N', 'E', 'S', 'W'].map((l, i) => ({ l, ...point(i * 90, own.value?.letters ?? 107) })));
 const hullBad = computed(() => props.hull !== null && props.hull < 25);
 const LETTERS = [
   { l: 'N', x: 50, y: 2.5 },
@@ -50,7 +50,7 @@ const LETTERS = [
       <g v-for="(s, i) in sides" :key="`s${i}`" :style="{ color: s.color }">
         <path v-for="(l, k) in s.lines" :key="k" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" fill-rule="evenodd" />
       </g>
-      <text v-for="c in OWN_LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
+      <text v-for="c in ownLetters" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
     <svg v-else viewBox="0 0 100 100" class="dial-svg" aria-hidden="true">
       <circle cx="50" cy="50" r="40" class="track" />
@@ -137,6 +137,6 @@ const LETTERS = [
 .own .letter { font-size: 17px; fill: var(--th-dim, #a1a1ae); }
 .dl { fill: none; stroke-linejoin: round; }
 .dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
-.dl.line { stroke: var(--th-line); } .dl.soft { stroke: var(--th-line-soft); } .dl.acc { stroke: var(--th-acc); } .dl.acc2 { stroke: var(--th-acc2); }
+.dl.line { stroke: var(--th-line); } .dl.soft { stroke: var(--th-line-soft); } .dl.acc { stroke: var(--th-acc); } .dl.acc2 { stroke: var(--th-acc2); } .dl.data { stroke: var(--th-data); }
 .df.ground { fill: var(--th-bg); } .df.data { fill: var(--th-data); } .df.line { fill: var(--th-line); } .df.soft { fill: var(--th-line-soft); } .df.acc { fill: var(--th-acc); } .df.acc2 { fill: var(--th-acc2); }
 </style>

@@ -75,6 +75,8 @@ const arc = (from: number, to: number, r: number) => {
 };
 
 const dial = computed(() => dialOf(themeId.value));
+/** A dial whose letters run inside its sides. */
+const lettersTop = computed(() => (dial.value?.letters ? `calc(${((117 - dial.value.letters) / 2.34).toFixed(2)}cqw - 1em)` : undefined));
 const shipSide = computed(() => 124 * (dial.value?.ship ?? 1));
 
 const segments = computed(() => {
@@ -206,7 +208,7 @@ const ariaLabel = computed(() => {
       <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
     </svg>
     <span v-for="(l, i) in hasHeading ? CARDINALS : []" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
-      <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)` }">{{ l }}</b>
+      <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)`, top: lettersTop }">{{ l }}</b>
     </span>
 
     <!-- 3. Nose mark, shield ring and read-outs. -->
@@ -271,7 +273,7 @@ const ariaLabel = computed(() => {
 /* a maker's own dial */
 .dl { fill: none; stroke-linejoin: round; }
 .dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
-.dl.line { stroke: var(--th-line, var(--tl-line)); } .dl.soft { stroke: var(--th-line-soft, var(--tl-line-soft)); } .dl.acc { stroke: var(--tl-acc); } .dl.acc2 { stroke: var(--th-acc2, var(--tl-acc)); }
+.dl.line { stroke: var(--th-line, var(--tl-line)); } .dl.soft { stroke: var(--th-line-soft, var(--tl-line-soft)); } .dl.acc { stroke: var(--tl-acc); } .dl.acc2 { stroke: var(--th-acc2, var(--tl-acc)); } .dl.data { stroke: var(--th-data, var(--tl-acc)); }
 .df.ground { fill: var(--tl-bg); } .df.data { fill: var(--th-data, var(--tl-acc)); } .df.line { fill: var(--th-line, var(--tl-line)); } .df.soft { fill: var(--th-line-soft, var(--tl-line-soft)); } .df.acc { fill: var(--tl-acc); } .df.acc2 { fill: var(--th-acc2, var(--tl-acc)); }
 g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
 

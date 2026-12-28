@@ -27,6 +27,8 @@ export interface Dial {
   side(i: number, n: number, level: number): Line[];
   /** the middle of a side's number */
   at(i: number, n: number): { x: number; y: number };
+  /** where the compass letters run; without it outside everything, at 107 */
+  letters?: number;
 }
 
 const C = 100;
@@ -275,25 +277,34 @@ const misc: Dial = {
   at: (i, n) => middle(i, n, 71),
 };
 
-/* ---- Mirai: speed. Arcs that sit off centre and run ahead of their side, solid arrows, a broad inner ring in four pieces ---- */
+/* ---- Mirai: slim troughs outside, the letters run in a band of light between the scale and a ring with four points ---- */
 const mirai: Dial = {
-  ship: 0.84,
+  ship: 0.95,
+  letters: 89,
   still: [
-    // in the corners, outside the letters that turn
+    // in the corners, outside everything that turns
     { d: BETWEEN.map((d) => arrow(d, 118.5, 129, 3.4)).join(''), ink: 'data' },
-    { d: RIGHT.map((m) => shape(m - 40, m + 40, () => 78, (d) => (Math.abs(d - m) > 32 ? 81 : 84.5), 4)).join(''), ink: 'line', o: 0.55 },
-    { d: RIGHT.map((m) => arc(m - 40, m + 40, 78)).join(''), ink: 'acc', w: 1.4 },
+    { d: band(0, 360, 77, 97.5), ink: 'line', o: 0.17 },
+    { d: arc(0, 360, 97.5), ink: 'line', w: 1.2 },
+    { d: BETWEEN.map((m) => `${arc(m - 40, m - 6, 77)}L${at(m, 85)}${arc(m + 6, m + 40, 77, 'L')}`).join(''), ink: 'acc', w: 1.8 },
+    { d: rays(spread(0, 5, 72).filter((d) => d % 90), 72.5, 75), ink: 'line', w: 0.8, o: 0.8 },
+    { d: rays(BETWEEN, 28, 56), ink: 'line', w: 0.6, o: 0.45 },
+    { d: rays(BETWEEN, 57, 64), ink: 'data', w: 1.3 },
   ],
-  turn: [],
+  // the eastern half of the scale in the second colour, so the turn shows at a glance
+  turn: [
+    { d: rays(spread(185, 5, 35).filter((d) => d % 90), 93.8, 96.8), ink: 'acc', w: 1 },
+    { d: rays(spread(5, 5, 35).filter((d) => d % 90), 93.8, 96.8), ink: 'acc2', w: 1 },
+  ],
   side: (i, n, level) => {
-    const at0 = short(i, n, 27), shift = n === 1 ? 0 : 6, all: [number, number] = [at0[0] + shift, at0[1] + shift], [c, d] = part(all, i, n, level);
+    const all = short(i, n, 32), [c, d] = part(all, i, n, level);
     return [
-      { d: arc(all[0] - (n === 1 ? 0 : 10), all[1], 98.5), ink: 'side', w: 1.2 },
-      { d: band(all[0], all[1], 89, 96), ink: 'side', o: 0.24 },
-      ...(level > 0 ? [{ d: band(c, d, 89, 96), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', o: 0.14 },
+      ...(level > 0 ? [{ d: band(c, d, 102.4, 106.1), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', w: 1.1 },
     ];
   },
-  at: (i, n) => middle(i, n, 68),
+  at: (i, n) => middle(i, n, 66),
 };
 
 /* ---- Consolidated Outland: no ring at all, only strokes and dots ---- */
