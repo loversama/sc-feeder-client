@@ -20,7 +20,7 @@ import { bodyById, placesNear, type NearPlace } from '../../../shared/location/g
 import type { LivePosition } from '../../../shared/location/carry';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
-import { getCarried, getLivePosition, getViewDirection } from './location-manager';
+import { getCarried, getLivePosition, getViewDirection, keysLine } from './location-manager';
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
 import { getRouteView } from './route-manager';
@@ -163,10 +163,11 @@ function tick(): void {
   // minimised or not to be seen: nothing on the screen. Behind another window it stays.
   const game = running ? gameWindow(now) : null;
   let compass: CompassState | null = null;
+  let may = false;
   if (on && streaming) {
     heldAt = now;
     const snap = s.local.snapshot(now);
-    const may = compassMay({ streaming, stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead });
+    may = compassMay({ streaming, stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead });
     if (!may) {
       direction.reset();
       gate.reset();
@@ -199,7 +200,9 @@ function tick(): void {
     // the game is gone: no show of leaving, just gone
     hideAt = running ? now + GOING_MS : 0;
   }
-  if (game?.hidden || (!compass && !route && now >= hideAt)) {
+  // without a route the same line stands by the compass (a route's box has it itself)
+  const note = on && !view && streaming && may ? keysLine(now) : null;
+  if (game?.hidden || (!compass && !route && !note && now >= hideAt)) {
     if (win && !win.isDestroyed() && win.isVisible()) win.hide();
     return;
   }
@@ -216,7 +219,7 @@ function tick(): void {
     last = '';
   } else if (JSON.stringify(to) !== placed) move(win, to);
   // the page scales itself: a window's zoom factor would carry over to every other window of the app
-  const message = { compass, route, less: getPartyOverlaySettings().partyOverlayEffects !== 'on', zoom: to.zoom };
+  const message = { compass, route, note, less: getPartyOverlaySettings().partyOverlayEffects !== 'on', zoom: to.zoom };
   const json = JSON.stringify(message);
   if (json === last || win.webContents.isLoading()) return;
   last = json;

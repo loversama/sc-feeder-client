@@ -11,7 +11,7 @@ import { isGameRunning } from '../game-state';
 import { siteFrame } from '../main-view';
 import { mapWindowContents } from '../map-window';
 import { isMapPage } from '../site-guard';
-import { positionOnItsWay, getLivePosition, getCarried, askForRoute, keysInTheWay, overdueWhy } from './location-manager';
+import { positionOnItsWay, getLivePosition, getCarried, askForRoute, keysInTheWay, keysLine, overdueWhy } from './location-manager';
 import { jumpLine } from './jump-estimate';
 import { jumpWords, type KnownTarget } from '../../../shared/location/jump-target';
 import { cutName } from '../../../shared/location/compass';
@@ -121,7 +121,7 @@ function tick(win: WinKeys | null): void {
   holder.tick(now, running);
   view = i && holder.run ? holder.run.view(i) : null;
   if (view) view.note = keysInTheWay() ? LET_GO : key.waiting ? 'Checking your position' : undefined;
-  if (view) view.why = overdueWhy() || undefined;
+  if (view) view.why = keysLine(Date.now()) ?? (overdueWhy() || undefined);
   // while a jump goes somewhere else than asked, or somewhere that can be worked out, the box says where
   const jump = view?.stage === 'go' ? jumpLine(now) : null;
   if (view && jump) view.say = jumpWords(jump.to.map((t) => cutName(t.name, 28)), jump.marker, jump.near);

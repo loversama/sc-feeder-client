@@ -27,6 +27,8 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
+import { positionLine } from '../../../shared/location/route-words';
+import { keyName } from '../../../shared/location/keys';
 import { initOwnMarkers } from './own-markers';
 import { fromMap, initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
@@ -146,6 +148,16 @@ export function askForRoute(): boolean {
 }
 /** Keys stayed held after it. */
 export const keysInTheWay = (): boolean => !!auto?.letGo;
+
+/** In a ship, when keys have long held a due reading back: how loose the position is, and the key that renews it. */
+export function keysLine(now: number): string | null {
+  const s = getTelemetrySettings();
+  const m = motion(now);
+  return positionLine({
+    keysOverdue: !!auto?.keysOverdue, aboard: !!m?.aboard, quantum: !!m?.quantum, lastFightAt, now,
+    error: getLivePosition()?.error ?? null, key: s.locationFromClipboard ? keyName(s.locationAskKey) : '',
+  });
+}
 
 /** Why a reading due for long is not asked for, in a few words. */
 export const overdueWhy = (): string => auto?.overdue ?? '';

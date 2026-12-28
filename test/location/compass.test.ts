@@ -4,6 +4,7 @@ import { StripGate, Calm, NearPlaces, compassMay, compassState, Heading, peopleO
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import { compassArea, compassBounds } from '../../electron/modules/location/compass-place';
+import { positionLine } from '../../shared/location/route-words';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cutName, distanceText, headingText, joinMarkers, markerFar, place, shortName, ticks, type CompassMarker } from '../../shared/location/compass';
@@ -468,4 +469,11 @@ test('without the screen reading there is nothing on foot, and a ship section th
   assert.deepEqual(run(() => false, 30), []);
   // out of the ship: gone with it; back in a minute or more later: as ever
   assert.deepEqual(run((t) => t < 30 || t >= 100, 110), ['on 2', 'off 34.9', 'on 102']);
+});
+
+test('the line about an old position: in a ship, held back by keys, loose, not in a fight or a jump', () => {
+  const i = { keysOverdue: true, aboard: true, quantum: false, lastFightAt: null, now: 100_000, error: 32_400, key: 'Insert' };
+  assert.equal(positionLine(i), 'Position \u00b132 km \u00b7 INSERT updates it');
+  assert.equal(positionLine({ ...i, key: '' }), 'Position \u00b132 km');
+  for (const not of [{ keysOverdue: false }, { aboard: false }, { quantum: true }, { error: 5000 }, { error: null }, { lastFightAt: 90_000 }]) assert.equal(positionLine({ ...i, ...not }), null, JSON.stringify(not));
 });

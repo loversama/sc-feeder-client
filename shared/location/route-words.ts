@@ -44,6 +44,18 @@ export function farText(m: number): string {
   return m >= 995 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
 }
 
+/** A position is this long due, held back by keys, and this loose, before a word is said about it. */
+export const KEYS_OVERDUE_MS = 60_000;
+export const LOOSE_M = 5000;
+const FIGHT_QUIET_MS = 20_000;
+
+/** In a ship, the line saying that the position is old and how to renew it; null = nothing to say. `key`: the player's own for one reading, '' = none. */
+export function positionLine(i: { keysOverdue: boolean; aboard: boolean; quantum: boolean; lastFightAt: number | null; now: number; error: number | null; key: string }): string | null {
+  if (!i.keysOverdue || !i.aboard || i.quantum || i.error === null || !(i.error > LOOSE_M)) return null;
+  if (i.lastFightAt !== null && i.now - i.lastFightAt < FIGHT_QUIET_MS) return null;
+  return `Position \u00b1${Math.round(i.error / 1000)} km${i.key ? ` \u00b7 ${i.key.toUpperCase()} updates it` : ''}`;
+}
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const timeText = (s: number) => (s < 90 ? `about ${Math.max(10, Math.round(s / 10) * 10)} s` : `about ${Math.round(s / 60)} min`);
 const degrees = (d: number) => `${String(Math.round(d + 360) % 360).padStart(3, '0')}°`;
