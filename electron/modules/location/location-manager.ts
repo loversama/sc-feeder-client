@@ -27,7 +27,8 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
-import { initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
+import { initOwnMarkers } from './own-markers';
+import { fromMap, initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { jumpLine, stepJump } from './jump-estimate';
 import { AfterJump } from '../../../shared/location/after-jump';
@@ -352,6 +353,7 @@ export function initLocation(): void {
   });
   service.start();
   initRoute(winKeys());
+  initOwnMarkers(fromMap);
   // the same switches as the map's place and jumps; who sees it is the server's rules
   sendTimer = setInterval(() => (noteSending(), followJump(Date.now()), moments?.tick(), sender.tick(uploaded(source()), streaming() && sharesPosition(), Date.now(), gone())), 500);
   // the app's own Map page has the player's position from here, without the server

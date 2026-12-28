@@ -55,3 +55,28 @@ export function ownMarkers(answer: unknown, now: number): OwnMarker[] {
   });
   return [...auto, ...kept].filter((m): m is OwnMarker => !!m);
 }
+
+const rows = (x: unknown, most: number): any[] => (Array.isArray(x) ? x.slice(0, most) : []);
+const sharedRow = (id: string, m: any) => placed(id, m?.spot?.name, m?.spot);
+
+/** What `starmap/markers/shared` answers: what others share with the player, placed like the own ones. */
+export function sharedMarkers(answer: unknown): OwnMarker[] {
+  return rows((answer as { shared?: unknown } | null)?.shared, 1000)
+    .map((m) => (typeof m?.ref === 'string' && /^[a-f0-9]{8,38}$/.test(m.ref) ? sharedRow(`s-${m.ref}`, m) : null))
+    .filter((m): m is OwnMarker => !!m);
+}
+
+/**
+ * What the app's own Map page hands over the moment its list changes. Another account's list, or anything that is no
+ * list, is refused; `shared` is left out by a page that does not know it yet.
+ */
+export function handedMarkers(raw: unknown, owner: string): { own: OwnMarker[]; shared?: OwnMarker[] } | null {
+  const a = (raw ?? {}) as { owner?: unknown; markers?: unknown; shared?: unknown };
+  if (!owner || a.owner !== owner || !Array.isArray(a.markers)) return null;
+  const own = rows(a.markers, 200).map((m) => placed(m?.id, m?.spot?.name, m?.spot)).filter((m): m is OwnMarker => !!m);
+  if (!Array.isArray(a.shared)) return { own };
+  const shared = rows(a.shared, 1000)
+    .map((m) => (typeof m?.id === 'string' && /^s-[a-f0-9]{8,38}$/.test(m.id) ? sharedRow(m.id, m) : null))
+    .filter((m): m is OwnMarker => !!m);
+  return { own, shared };
+}
