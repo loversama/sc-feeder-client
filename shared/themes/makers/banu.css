@@ -73,10 +73,10 @@
   & .tl .hero .bg .area { fill: #b4512a; opacity: 0.35; }
 
   /* ---- ring: the frame and the wedges are drawn in dials.ts ---- */
-  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #b85a3f; --holo-hi: #ffb39b; }
-  & .po .dial { --th-shield: #f98a6b; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #c7603f; --holo-hi: #ffac8e; }
+  & .po .dial { --th-shield: #fc8562; }
   /* the bars beside the dial in the same salmon as its sides */
-  & .tl .tl-panel:has(.scope) { --tl-shield: #f98a6b; --tl-data: #f98a6b; --tl-acc: #ffb39b; --tl-acc-hi: #ffd0c0; }
+  & .tl .tl-panel:has(.scope) { --tl-shield: #fc8562; --tl-data: #fc8562; --tl-acc: #ffb39b; --tl-acc-hi: #ffd0c0; }
   & .tl .scope {
     & .bezel { fill: none; stroke: none; }
     & .inner { stroke: none; }
@@ -84,7 +84,7 @@
     & :is(.dl.soft) { stroke: #2f7a68; }
     & :is(.ticks, .tick-major, .grid, .chevron) { display: none; }
     /* a healthy side in salmon with a white number; low and critical numbers keep their own colour */
-    & g.side { --tl-shield: #f98a6b; }
+    & g.side { --tl-shield: #fc8562; }
     & .labels text:not(.down, [style*='--tl-warn'], [style*='--tl-bad']) { fill: var(--th-strong) !important; }
   }
 
