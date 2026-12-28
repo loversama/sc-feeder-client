@@ -4,6 +4,7 @@
  * is given back shortly after the last drawing, so no row holds a live 3D view.
  */
 import type { GearSet, GearBody } from '../../../shared/telemetry/gear-set';
+import { onForget } from './built';
 import type { Figure, Turntable } from './figure.js';
 
 /** The most a picture may measure: a list row's, the large form's, and an armour piece's. */
@@ -28,6 +29,13 @@ let drawer: Figure | null = null;
 let idle = 0;
 let queue: Promise<unknown> = Promise.resolve();
 let stopTurning: (() => void) | null = null;
+
+// a model that arrives may replace one that was pictured: after an update a weapon skin is built again in its own colours
+onForget((classes) => {
+  if (!classes.length) return kept.clear();
+  const built = new Set(classes.map((cls) => cls.toLowerCase()));
+  for (const key of kept.keys()) if (built.has(key.slice(key.lastIndexOf(':') + 1))) kept.delete(key);
+});
 
 /** The shared renderer is let go a while after the last use. */
 function rest(): void {

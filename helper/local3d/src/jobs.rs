@@ -523,11 +523,12 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         let records = self.records.get_or_insert_with(|| EntityIndex::new(db));
         let record = records.find_record(class).ok_or("no entity record")?;
         let tree = resolve_loadout_indexed(records, record);
+        let skin = if tag.is_some_and(|t| !t.is_empty()) { None } else { crate::skin::of(db, record, class) };
         let options = starbreaker_3d::ExportOptions {
             material_mode: starbreaker_3d::MaterialMode::Colors,
             lod_level: 0,
             include_interior: false,
-            geometry_tag: tag.filter(|t| !t.is_empty()).map(|t| t.to_string()),
+            geometry_tag: skin.or_else(|| tag.filter(|t| !t.is_empty()).map(|t| t.to_string())),
             ..Default::default()
         };
         let result = starbreaker_3d::assemble_glb_with_loadout_with_progress(db, self.ctx.archive, record, &tree, &options, None, None, None, None)?;
