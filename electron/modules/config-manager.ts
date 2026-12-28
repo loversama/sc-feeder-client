@@ -7,6 +7,7 @@ import { withAllSounds } from '../../shared/feed-events';
 import { askKeyOnce, pickKey } from '../../shared/location/keys';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
+import type { LearnedTurns } from './location/learned-turns';
 import * as logger from './logger'; // Import the logger utility
 import { ProfileCacheFile, type Profiles } from './profile-cache';
 import { markOverlaySwitchTouched, runPartyOverlaySplit, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
@@ -164,6 +165,7 @@ const schema = {
   gameControlHotkeys: { type: 'object', default: {} as Record<string, string> },
   feedCaughtUp: { type: 'object', default: {} as Record<string, string> }, // account -> up to when the feed has the server's events
   logUploads: { type: 'object', default: {} as UploadRecords }, // how much of each Game.log the server has
+  learnedTurns: { type: 'object', default: {} as LearnedTurns }, // how far a body's turn is off, read off the game's display
   /** The player said yes to 3D built from their own game files. */
   local3dYes: { type: 'boolean', default: false },
   /** 3D on or off, one for the whole app. */
@@ -427,6 +429,9 @@ export const getLocal3dYes = (): boolean => (store as any).get('local3dYes') ===
 export const setLocal3dYes = (yes: boolean): void => (store as any).set('local3dYes', yes);
 export const getLocal3dOn = (): boolean => (store as any).get('local3dOn') === true;
 export const setLocal3dOn = (on: boolean): void => (store as any).set('local3dOn', on);
+
+export const getLearnedTurns = (): LearnedTurns => ((store as any).get('learnedTurns') ?? {}) as LearnedTurns;
+export const setLearnedTurns = (turns: LearnedTurns): void => (store as any).set('learnedTurns', turns);
 
 export const getLogUploads = (): UploadRecords => store.get('logUploads') ?? {};
 export const setLogUploads = (records: UploadRecords): void => store.set('logUploads', records);
