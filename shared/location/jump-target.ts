@@ -12,15 +12,18 @@ import { bearing, bodyById, deg, groundDistance, rad, step, wrap180, type Body }
 export type Point = { lat: number; lon: number; height: number };
 /** The position before the jump; `error` is its ± in metres. */
 export type JumpStart = Point & { bodyId: string | null; error: number };
-/** Named by the route's step or by the game. */
-export type KnownTarget = Point & { name: string; bodyId: string };
+/** Named by the game (then nothing else is looked at) or by the route's step (else the other places still count). */
+export type KnownTarget = Point & { name: string; bodyId: string; by: 'game' | 'route' };
 export type Target = Point & { name: string; bodyId: string; space: boolean };
-export type Prediction = { target: Target; from: Point; length: number };
+/** One place, or the two it could be, the better fit first. */
+export type Prediction = { targets: Target[]; from: Point; length: number };
 
 export const MAX_START_ERROR = 10_000;
 export const MAX_LENGTH = 1_600_000;
 /** The heights a jump round a body is flown at. */
 const ARC_M: [number, number] = [40_000, 100_000];
+/** Where the real flight went: to tell the better of two. */
+const ARC_USUAL_M = 75_000;
 export const LENGTH_SHARE = 0.03;
 export const HEADING_DEG = 4;
 export const OFF_COURSE_DEG = 6;
@@ -81,28 +84,53 @@ export type PredictInput = {
   known?: KnownTarget | null;
 };
 
-/** The one place this jump goes to; null when there is none, or more than one could be meant. */
-export function predictJump({ start, length, heading, progress = 0, known }: PredictInput): Prediction | null {
+/** How far off the reading a place is, in tolerances: the smaller, the better it fits. */
+function misfit(body: Body, from: JumpStart, t: Target, length: number, heading: number, progress: number): number {
+  const usual = t.space ? straight(body, from, t, body.radius + t.height) : groundDistance(from, t, 1) * (body.radius + ARC_USUAL_M);
+  return Math.abs(length - usual) / (length * LENGTH_SHARE) + Math.abs(wrap180(courseAt(from, t, progress) - heading)) / HEADING_DEG;
+}
+
+/** The body a jump can be worked out on, from what is known of it. */
+function usable(start: JumpStart | null, length: number | null): Body | null {
   const body = start?.bodyId ? bodyById(start.bodyId) : null;
-  if (!body || !start || heading === null || !length || !(length > 0) || !(start.error <= MAX_START_ERROR)) return null;
-  if (length > Math.max(MAX_LENGTH, Math.PI * (body.radius + ARC_M[1]))) return null;
+  if (!body || !start || !length || !(length > 0) || !(start.error <= MAX_START_ERROR)) return null;
+  return length > Math.max(MAX_LENGTH, Math.PI * (body.radius + ARC_M[1])) ? null : body;
+}
+
+/** Every listed place this jump could go to, the start's own error allowed for. */
+export function couldBe({ start, length, heading, progress = 0 }: PredictInput): Target[] {
+  const body = usable(start, length);
+  if (!body || !start || heading === null) return [];
+  return places(body).filter((p) => fits(shape(body, start, p, p.space), start, length!, heading, progress, true));
+}
+
+/** Where this jump goes: one place, or two; null when there is none, or three or more could be meant. */
+export function predictJump(input: PredictInput): Prediction | null {
+  const { start, length, heading, progress = 0, known } = input;
+  const body = usable(start, length);
+  if (!body || !start || heading === null || !length) return null;
   const from = { lat: start.lat, lon: start.lon, height: start.height };
-  const claim = (target: Target): Prediction => ({ target, from, length });
-  // A named target is the only one looked at: where the jump does not agree with it, nothing is said.
+  const farSide = (t: Target) => !t.space && groundDistance(from, t, 1) > MAX_AROUND;
   if (known) {
-    if (known.bodyId !== body.id) return null;
     const space = known.height > ARC_M[1];
-    if (!space && groundDistance(from, known, 1) > MAX_AROUND) return null;
-    return fits(shape(body, from, known, space), start, length, heading, progress, true) ? claim({ ...known, space }) : null;
+    const t: Target = { name: known.name, bodyId: known.bodyId, lat: known.lat, lon: known.lon, height: known.height, space };
+    if (known.bodyId === body.id && !farSide(t) && fits(shape(body, from, t, space), start, length, heading, progress, true)) return { targets: [t], from, length };
+    // the game's own word: where the jump does not agree with it, nothing else is claimed
+    if (known.by === 'game') return null;
   }
-  const could = places(body).filter((p) => fits(shape(body, from, p, p.space), start, length, heading, progress, true));
-  if (could.length !== 1 || (!could[0].space && groundDistance(from, could[0], 1) > MAX_AROUND) || !fits(shape(body, from, could[0], could[0].space), start, length, heading, progress, false)) return null;
+  const could = couldBe(input);
+  if (!could.length || could.length > 2 || could.some(farSide) || !could.some((t) => fits(shape(body, from, t, t.space), start, length, heading, progress, false))) return null;
   const marker = OM_POINTS.some((om) => {
     const [min, max] = OM_RADII.map((k) => straight(body, from, om, body.radius * k));
     return fits({ ...om, min, max }, start, length, heading, progress, true);
   });
-  return marker ? null : claim(could[0]);
+  if (marker) return null;
+  const by = (t: Target) => misfit(body, start, t, length, heading, progress);
+  return { targets: could.sort((a, b) => by(a) - by(b)), from, length };
 }
+
+/** What is said of it. */
+export const jumpWords = (names: string[]): string => (names.length === 1 ? `Probably ${names[0]}` : names.join(' or '));
 
 /** A position this far off at the most after the jump, until the real reading (to be measured). */
 export const ARRIVAL_ERROR = 20_000;
@@ -123,8 +151,26 @@ export type JumpReading = {
   position: JumpStart | null;
   known?: KnownTarget | null;
 };
-export type JumpLine = { name: string; bodyId: string; from: Point; to: Point; progress: number };
-export type Arrival = { name: string; bodyId: string; lat: number; lon: number; height: number; error: number };
+export type JumpEnd = Point & { name: string };
+/** The jump under way: one end, or the two it could be. */
+export type JumpLine = { bodyId: string; from: Point; to: JumpEnd[]; progress: number };
+/** The end of a jump: its names, and where the player now is; no spot where the two left are too far apart. */
+export type Arrival = { names: string[]; bodyId: string; spot: (Point & { error: number }) | null };
+/** Two ends farther apart than this give no spot. */
+export const BETWEEN_MAX = 100_000;
+/** With two left, one this far off course goes while the other is this close. */
+const DROP_DEG = HEADING_DEG;
+const KEEP_DEG = 2;
+
+function arrival(targets: Target[], altitude: number | null | undefined): Arrival {
+  const [a, b] = targets as [Target, Target?];
+  const names = targets.map((t) => t.name);
+  const seen = typeof altitude === 'number' && altitude >= 0 && altitude < ARC_M[1] && !targets.some((t) => t.space) ? altitude : null;
+  if (!b) return { names, bodyId: a.bodyId, spot: { lat: a.lat, lon: a.lon, height: seen ?? a.height, error: ARRIVAL_ERROR } };
+  const apart = groundDistance(a, b, bodyById(a.bodyId)!.radius + (a.height + b.height) / 2);
+  const spot = apart > BETWEEN_MAX || a.space !== b.space ? null : { ...pointAlong(a, b, 0.5), height: seen ?? (a.height + b.height) / 2, error: ARRIVAL_ERROR + apart / 2 };
+  return { names, bodyId: a.bodyId, spot };
+}
 
 /** Follows one jump after another: the line while it lasts, and once, at its end, where the player now is. */
 export class JumpWatch {
@@ -136,11 +182,10 @@ export class JumpWatch {
       const jump = this.#jump;
       this.#jump = null;
       if (r.position) this.#start = { at: r.now, position: { ...r.position } };
-      const to = r.stage === 'arrived' ? jump?.prediction?.target : null;
-      if (!to) return { line: null, arrived: null };
+      const targets = r.stage === 'arrived' ? jump?.prediction?.targets : null;
+      if (!targets) return { line: null, arrived: null };
       this.#start = null;
-      const height = typeof r.altitude === 'number' && r.altitude >= 0 && r.altitude < ARC_M[1] && !to.space ? r.altitude : to.height;
-      return { line: null, arrived: { name: to.name, bodyId: to.bodyId, lat: to.lat, lon: to.lon, height, error: ARRIVAL_ERROR } };
+      return { line: null, arrived: arrival(targets, r.altitude) };
     }
     const progress = r.progress;
     // decided once, as soon as there is all it takes: what was unclear then stays unclear
@@ -152,11 +197,18 @@ export class JumpWatch {
     const jump = this.#jump, p = jump?.prediction;
     if (!jump || !p) return { line: null, arrived: null };
     if (progress !== null) jump.progress = progress;
-    if (r.heading !== null && (1 - jump.progress) * p.length > COURSE_FROM_M && Math.abs(wrap180(courseAt(p.from, p.target, jump.progress) - r.heading)) > OFF_COURSE_DEG) {
-      jump.prediction = null;
-      return { line: null, arrived: null };
+    const left = (1 - jump.progress) * p.length;
+    // the compass goes on deciding
+    if (r.heading !== null && left > COURSE_FROM_M) {
+      const near = deg(Math.atan2(this.#start?.position.error ?? 0, left));
+      const off = p.targets.map((t) => Math.abs(wrap180(courseAt(p.from, t, jump.progress) - r.heading!)) - near);
+      const best = Math.min(...off);
+      p.targets = p.targets.filter((_, i) => off[i]! <= OFF_COURSE_DEG && !(off[i]! > DROP_DEG && best <= KEEP_DEG));
+      if (!p.targets.length) {
+        jump.prediction = null;
+        return { line: null, arrived: null };
+      }
     }
-    const { name, bodyId, lat, lon, height } = p.target;
-    return { line: { name, bodyId, from: p.from, to: { lat, lon, height }, progress: jump.progress }, arrived: null };
+    return { line: { bodyId: p.targets[0]!.bodyId, from: p.from, to: p.targets.map(({ name, lat, lon, height }) => ({ name, lat, lon, height })), progress: jump.progress }, arrived: null };
   }
 }
