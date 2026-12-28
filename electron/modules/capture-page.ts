@@ -18,7 +18,9 @@ export function startScript(sourceId: string, fps: number, size: { width: number
       await arrived;`
     : `const v = document.createElement('video'); v.muted = true; v.srcObject = stream; await v.play(); window.__bc.v = v;`;
   return `(async () => {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: ${JSON.stringify(sourceId)}, maxFrameRate: ${Math.round(fps)} } } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: ${JSON.stringify(sourceId)}, maxFrameRate: ${Math.round(fps)} } } })
+        // the kind of refusal is in the name, which would be lost on the way back
+        .catch((e) => { throw new Error(e.name + ': ' + e.message); });
       const c = document.createElement('canvas'); c.width = ${size.width}; c.height = ${size.height};
       window.__bc = { stream, c, ctx: c.getContext('2d'), ended: false, frame: null, at: 0, v: null };
       // The window closed / capture was revoked: never keep sending the last (frozen) frame.
