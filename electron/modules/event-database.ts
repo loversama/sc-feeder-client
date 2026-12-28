@@ -7,6 +7,8 @@ import type { KillEvent } from '../../shared/types';
 import * as logger from './logger';
 import { MATCH_WINDOW_MS, isSameMoment } from '../../shared/feed-events';
 import { withItemName } from './item-names';
+import { MONEY_EVENT_TYPES } from '../../shared/spending-live';
+import { spendingChanged } from './spending-live';
 
 const MODULE_NAME = 'EventDatabase';
 
@@ -89,6 +91,8 @@ export class EventDatabase {
   private isInitialized = false;
 
   // Prepared statements for performance
+  /** Events of one type already read and parsed, newest first; kept up to date by every write below. */
+  private byType = new Map<string, KillEvent[]>();
   private insertEventStmt!: Database.Statement;
   private updateEventStmt!: Database.Statement;
   private getEventByIdStmt!: Database.Statement;
@@ -406,6 +410,7 @@ export class EventDatabase {
 
       if (result.changes > 0) {
         logger.debug(MODULE_NAME, `Inserted event: ${event.id} (source: ${source})`);
+        this.written(event.id, event.eventType);
         
         // The event is stored: a failing cleanup is its own problem, never a failed save.
         try {
@@ -435,6 +440,7 @@ export class EventDatabase {
     this.savesUntilCount = Math.max(-excess, Math.floor(this.MAX_LOCAL_EVENTS / 500));
     if (excess <= 0) return;
     const deleted = this.deleteOldEventsStmt.run(this.startedAt, excess).changes;
+    if (deleted) this.forgetTypes();
     if (deleted) logger.info(MODULE_NAME, `Removed the ${deleted} oldest events (keeping ${this.MAX_LOCAL_EVENTS})`);
   }
 
@@ -565,13 +571,42 @@ export class EventDatabase {
     }
   }
 
-  /** Every event of one type, newest first. */
+  /** A row was saved, hidden or deleted (`type` unknown for the last two): fix the lists kept, then say so. */
+  private written(id: string, type?: string): void {
+    let was = false;
+    for (const list of this.byType.values()) {
+      const i = list.findIndex((e) => e.id === id);
+      if (i === -1) continue;
+      list.splice(i, 1);
+      was = true;
+    }
+    const list = type ? this.byType.get(type) : undefined;
+    if (list && !this.isHidden(id)) {
+      const saved = this.getEventById(id);
+      if (saved) {
+        const at = list.findIndex((e) => Date.parse(e.timestamp) <= Date.parse(saved.timestamp));
+        list.splice(at === -1 ? list.length : at, 0, saved);
+      }
+    }
+    if (was || !type || MONEY_EVENT_TYPES.includes(type)) spendingChanged();
+  }
+
+  private forgetTypes(): void {
+    this.byType.clear();
+    spendingChanged();
+  }
+
+  /** Every event of one type, newest first. The list is the database's own: read it, never change it. */
   getEventsOfType(type: string): KillEvent[] {
     if (!this.isInitialized) return [];
+    const kept = this.byType.get(type);
+    if (kept) return kept;
     const rows = this.db.prepare(`
       SELECT * FROM events WHERE ${EVENT_TYPE} = ? AND hidden = 0 ORDER BY timestamp DESC
     `).all(type) as EventRow[];
-    return rows.map((row) => this.parseEventRow(row));
+    const list = rows.map((row) => this.parseEventRow(row));
+    this.byType.set(type, list);
+    return list;
   }
 
   /**
@@ -610,6 +645,7 @@ export class EventDatabase {
       const result = this.deleteEventByIdStmt.run(id);
       if (result.changes > 0) {
         logger.debug(MODULE_NAME, `Deleted event: ${id}`);
+        this.written(id);
         return true;
       }
       return false;
@@ -633,7 +669,9 @@ export class EventDatabase {
 
   /** Takes a row folded into another out of the feed. Hidden, not deleted: the server may send its id again. */
   hideEvent(id: string): void {
-    if (this.isInitialized) this.db.prepare('UPDATE events SET hidden = 1 WHERE id = ?').run(id);
+    if (!this.isInitialized) return;
+    this.db.prepare('UPDATE events SET hidden = 1 WHERE id = ?').run(id);
+    this.written(id);
   }
 
   /** The stored event that is the same moment as `event` (see isSameMoment), closest in time first. */
@@ -712,6 +750,7 @@ export class EventDatabase {
 
     try {
       this.db.exec('DELETE FROM events');
+      this.forgetTypes();
       logger.info(MODULE_NAME, 'Cleared all events from database');
       return true;
     } catch (error) {
