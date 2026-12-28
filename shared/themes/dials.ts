@@ -83,7 +83,7 @@ const banu: Dial = {
     const r = inner + ((outer - inner) * Math.max(0, Math.min(100, level))) / 100;
     return [
       { d: wedge, ink: 'side', o: level > 0 ? 0.12 : 0.26 },
-      ...(level > 0 ? [{ d: band(a, b, inner, r), ink: 'side' as const, o: 0.3 }, { d: arc(a, b, r - 0.8), ink: 'side' as const, w: 1.6 }] : []),
+      ...(level > 0 ? [{ d: band(a, b, inner, r), ink: 'side' as const, o: 0.42 }, { d: arc(a, b, r - 0.8), ink: 'side' as const, w: 1.8 }] : []),
       { d: wedge, ink: 'side', w: 1.2 },
     ];
   },
@@ -378,36 +378,38 @@ const octBand = (a: number, b: number, inner: number, outer: number) => {
   const corners = spread(-382.5, 45, 26).filter((d) => d > a + 0.01 && d < b - 0.01), degs = [a, ...corners, b], o = eight(outer), i = eight(inner);
   return `M${degs.map((d) => at(d, o(d))).join('L')}L${[...degs].reverse().map((d) => at(d, i(d))).join('L')}Z`;
 };
-const keystone = (m: number) => `M${at(m - 9.5, eight(77.5)(m - 9.5))}L${at(m, 97)}L${at(m + 9.5, eight(77.5)(m + 9.5))}Z`;
+const keystone = (m: number) => `M${at(m - 7.5, eight(77.5)(m - 7.5))}L${at(m, 95)}L${at(m + 7.5, eight(77.5)(m + 7.5))}Z`;
 const gatac: Dial = {
   ship: 0.95,
   fine: true,
   still: [
     { d: octBand(0, 360, 73, 92.5), ink: 'ground' },
-    // the plate between two sides, and the keystone in the middle of each
+    // closed all round: the layers run on under the keystones and between the sides
+    { d: octBand(0, 360, 76.5, 88), ink: 'line', o: 0.34 },
+    { d: octBand(0, 360, 89.5, 92.5), ink: 'line', o: 0.8 },
+    { d: octBand(0, 360, 73.5, 75), ink: 'line' },
+    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'ground' },
     { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'line', o: 0.55 },
     { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'acc', w: 1 },
-    { d: RIGHT.map((m) => octBand(m + 11.5, m + 41.5, 89.5, 92.5) + octBand(m + 48.5, m + 78.5, 89.5, 92.5)).join(''), ink: 'line', o: 0.8 },
-    { d: RIGHT.map((m) => octBand(m + 11.5, m + 41.5, 73.5, 75) + octBand(m + 48.5, m + 78.5, 73.5, 75)).join(''), ink: 'line' },
   ],
   turn: [],
   side: (i, n, level) => {
     const all = reach(i, n, 7), m = (all[0] + all[1]) / 2, c = part(all, i, n, level);
     // two plates to a side, left and right of its keystone; other counts have no keystone of their own
-    const plates = (inner: number, outer: number, from = all[0], to = all[1]) => (n === 4 ? [[all[0], m - 10.5], [m + 10.5, all[1]]] : [all])
+    const plates = (inner: number, outer: number, from = all[0], to = all[1]) => (n === 4 ? [[all[0], m - 8.4], [m + 8.4, all[1]]] : [all])
       .map(([a, b]) => (Math.min(b, to) - Math.max(a, from) > 0.2 ? octBand(Math.max(a, from), Math.min(b, to), inner, outer) : '')).join('');
-    const lit = n === 4 ? plates(78, 87.5, ...litPart(all, i, level)) : plates(78, 87.5, ...c);
+    const lit = n === 4 ? plates(78.5, 86.5, ...litPart(all, i, level)) : plates(78.5, 86.5, ...c);
     return [
-      { d: plates(78, 87.5), ink: 'side', o: level > 0 ? 0.18 : 0.3 },
+      { d: plates(78.5, 86.5), ink: 'side', o: level > 0 ? 0.24 : 0.4 },
       ...(level > 0 ? [{ d: lit, ink: 'side' as const, w: 5, o: 0.16 }, { d: lit, ink: 'side' as const }] : []),
-      { d: plates(78, 87.5), ink: 'side', w: 0.9 },
+      { d: plates(78.5, 86.5), ink: 'side', w: 0.9 },
     ];
   },
   at: (i, n) => middle(i, n, 66.5),
 };
 /** The lit stretch of a side of two plates: the keystone between them doesn't count as strength. */
 function litPart([a, b]: [number, number], i: number, level: number): [number, number] {
-  const m = (a + b) / 2, half = m - 10.5 - a, long = (2 * half * Math.max(0, Math.min(100, level))) / 100, all = long > half ? long + 21 : long;
+  const m = (a + b) / 2, half = m - 8.4 - a, long = (2 * half * Math.max(0, Math.min(100, level))) / 100, all = long > half ? long + 16.8 : long;
   return fromBottom(i, 4) ? [b - all, b] : [a, a + all];
 }
 
@@ -455,4 +457,28 @@ const vanduul: Dial = {
 };
 
 const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+/**
+ * Makers that keep the plain ring: every side stays full and bold, what it has lost is dimmer. The number is how many pieces a side
+ * has in that maker's drawing (0: one piece) and how wide the gap between two of them is, in degrees.
+ */
+const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0] };
+export const LOST = 0.45;
+/** The wedge in which side i of n still holds, as a clip in a dial's units. null: this look doesn't dim, or nothing is lost. `between`: degrees between two sides. */
+export const holding = (theme: string, i: number, n: number, level: number, between = 5): string | null => {
+  const d = DIMMED[theme];
+  if (!d || n < 2 || level <= 0 || level >= 100) return null;
+  const all = reach(i, n, between), [count, gap] = between !== 5 || n !== 4 ? [0, 0] : d, step = (all[1] - all[0] + gap) / (count || 1);
+  let [a, b] = part(all, i, n, level);
+  if (count) {
+    const k = Math.min(count, Math.max(1, Math.round((level * count) / 100)));
+    if (k === count) return null;
+    if (fromBottom(i, n)) a = all[1] - k * step + gap / 2;
+    else b = all[0] + k * step - gap / 2;
+  }
+  // a little past the side's own ends, never past the edge of what holds
+  if (fromBottom(i, n)) b += 2.5;
+  else a -= 2.5;
+  return `M100 100L${spread(0, 1, 5).map((k) => at(a + ((b - a) * k) / 4, 150)).join('L')}Z`;
+};
+
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;

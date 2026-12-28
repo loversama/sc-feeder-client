@@ -20,7 +20,7 @@ import { computed, ref, useId, watch } from 'vue';
 import ShipHoloFilter from '../../components/ship-holo/ShipHoloFilter.vue';
 import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
 import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
-import { dialOf } from '../../../shared/themes/dials';
+import { dialOf, holding, LOST } from '../../../shared/themes/dials';
 import { themeId } from './theme-id';
 import type { ShieldState } from '../../../shared/telemetry/situation';
 import { noPicture, topViewUrl } from '../../../shared/overlay/overlay-format';
@@ -45,7 +45,7 @@ const props = withDefaults(
   { className: null, name: null, typeHint: null, faces: () => [], faceStates: () => [], heading: null, compact: false },
 );
 const uid = useId();
-const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}`, down: `sc-down-${uid}` };
+const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}`, down: `sc-down-${uid}`, lost: `sc-lost-${uid}` };
 
 const C = 100;
 const RING_R = 84;
@@ -92,6 +92,7 @@ const segments = computed(() => {
       color: faceColor(level),
       // n === 1 is drawn as a full circle instead of an arc.
       d: n > 1 && level > 0 ? arc(centre - span / 2 + GAP_DEG / 2, centre + span / 2 - GAP_DEG / 2, RING_R) : null,
+      holds: holding(themeId.value, i, n, level),
       lines: dial.value?.side(i, n, level) ?? null,
       lx: lp.x,
       ly: lp.y,
@@ -222,7 +223,13 @@ const ariaLabel = computed(() => {
       <path v-if="dial && hasHeading" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
       <template v-if="!dial">
         <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
-        <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
+        <template v-for="s in segments" :key="s.i">
+          <path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color, opacity: s.holds ? LOST : undefined }" />
+          <template v-if="s.d && s.holds">
+            <clipPath :id="`${ids.lost}-${s.i}`"><path :d="s.holds" /></clipPath>
+            <g :clip-path="`url(#${ids.lost}-${s.i})`"><path :d="s.d" class="face" :style="{ stroke: s.color }" /></g>
+          </template>
+        </template>
       </template>
       <!-- in a theme DOWN stands on a solid box, as wide as the word in that theme's letters -->
       <defs v-if="themeId">

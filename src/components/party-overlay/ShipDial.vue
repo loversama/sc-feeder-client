@@ -12,7 +12,7 @@ import ShipDialFx from './ShipDialFx.vue';
 import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
 import { noPicture, shieldArcs, shieldColor, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
-import { dialOf, point } from '../../../shared/themes/dials';
+import { dialOf, holding, LOST, point } from '../../../shared/themes/dials';
 import { themeId } from '../../telemetry/parts/theme-id';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>();
@@ -24,7 +24,7 @@ const failed = ref(false);
 const holo = `sc-dial-holo-${useId()}`;
 watch(url, () => (failed.value = false));
 // shields are always down in a jump: old values the data may still carry are not drawn
-const arcs = computed(() => (props.fx?.jump?.trip.stage === 'travelling' ? [] : shieldArcs(props.faces, props.shields, 50, 40, 14)));
+const arcs = computed(() => (props.fx?.jump?.trip.stage === 'travelling' ? [] : shieldArcs(props.faces, props.shields, 50, 40, 14).map((a) => ({ ...a, holds: holding(themeId.value, a.i, a.n, a.level, 14) }))));
 /** A maker's dial of its own (shared/themes/dials.ts), in that drawing's own units; north is up, so what turns stands still here. */
 const own = computed(() => dialOf(themeId.value));
 const sides = computed(() => {
@@ -57,7 +57,11 @@ const LETTERS = [
       <circle cx="50" cy="50" r="34" class="face" :class="{ bad: hullBad }" />
       <template v-for="(a, i) in arcs" :key="i">
         <circle v-if="a.full" cx="50" cy="50" r="40" fill="none" :stroke="worn(a.color)" stroke-width="5" />
-        <path v-else :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" />
+        <path v-else :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" :opacity="a.holds ? LOST : undefined" />
+        <template v-if="a.holds && !a.full">
+          <clipPath :id="`${holo}-${i}`"><path :d="a.holds" transform="scale(0.5)" /></clipPath>
+          <g :clip-path="`url(#${holo}-${i})`"><path :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" /></g>
+        </template>
       </template>
       <text v-for="c in LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
