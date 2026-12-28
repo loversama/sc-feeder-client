@@ -1,0 +1,15 @@
+:root[data-theme='mirai'] {
+  /* ---- bars: long blocks leaning forward in a thin case ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) {
+    position: relative; -webkit-mask: none; mask: none; transform: skewX(-24deg); outline: 1px solid color-mix(in srgb, var(--bar, var(--th-acc)) 45%, var(--th-panel)); outline-offset: 1px;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--th-panel) calc(10% - 2px) 10%); }
+  }
+  & .tl .bar:not(.tl-bar) > i, & .tl .vm .tl-bar { outline-offset: 0; }
+  & .tl .sides .tl-bar { outline: none; }
+  & .tl .hero .bg { --tl-acc: var(--th-data); --tl-acc-hi: var(--th-data); --tl-data: var(--th-data); color: var(--th-data); }
+  & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%; }
+  & .tl .hero .bg .line { stroke-width: 2.2; }
+
+  /* ---- speed: a cut champagne line on lanes ---- */
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.34; } & .to { stop-opacity: 0; } & .line { stroke-width: 2; stroke-linejoin: bevel; } }
+}

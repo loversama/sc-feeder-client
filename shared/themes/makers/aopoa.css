@@ -41,11 +41,6 @@
   & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-strong); background: linear-gradient(180deg, #3b8a84, #235a5a); border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--th-acc-hi); & i { color: inherit; } }
   & .tl .latest { color: var(--gold); }
 
-  /* ---- bars: fine slats in a glass tube ---- */
-  --th-bar-mask: none;
-  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; border-radius: 2px; overflow: hidden;
-    &::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 60%, rgba(0, 0, 0, 0.28)), repeating-linear-gradient(90deg, transparent 0 2.5px, rgba(8, 24, 28, 0.88) 2.5px 4px); } }
-
   /* ---- lamps, rows, cells, guns ---- */
   & .tl .lamp { border-radius: 6px; & b { letter-spacing: 0.02em; } }
   & .tl .lamp:not(.bad, .warn) { color: var(--th-acc-hi); border-color: var(--th-line); background: var(--glass); }
@@ -59,9 +54,6 @@
   & .tl .tl-cells { background: none; border-color: transparent; }
   & .tl .guns > li { border-radius: 6px; box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--gold); background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 50%), linear-gradient(90deg, #245a5b, #11282d 85%); } }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -11px -26px; pointer-events: none; border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='$acc2' stroke-width='1.3'><path d='M1 16V1H16M1 8H8V1M44 1H59V16M52 1V8H59M59 44V59H44M59 52H52V59M16 59H1V44M8 59V52H1'/></svg>`) 18 / 18px / 0 stretch; } }
-
-  & .tl .hero .bg .line { stroke-width: 2; }
-  & .tl .hero .bg .area { opacity: 0.3; }
 
   /* ---- ring: the sides are drawn in dials.ts ---- */
   & .tl .scope {

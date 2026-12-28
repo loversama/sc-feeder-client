@@ -1,0 +1,19 @@
+:root[data-theme='aopoa'] {
+  /* ---- bars: fine slats in a glass tube ---- */
+  --th-bar-mask: none;
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; border-radius: 2px; overflow: hidden;
+    &::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 60%, rgba(0, 0, 0, 0.28)), repeating-linear-gradient(90deg, transparent 0 2.5px, rgba(8, 24, 28, 0.88) 2.5px 4px); } }
+  & .tl .hero .bg .line { stroke-width: 2; }
+  & .tl .hero .bg .area { opacity: 0.3; }
+
+  /* ---- speed: jade glass under a bright edge, a plumb line at the highest reading ---- */
+  & .tl .hero .bg { opacity: 1; background: linear-gradient(var(--th-line-soft), var(--th-line-soft)) 0 100% / 100% 1px no-repeat; }
+  & .tl .tl-spark { & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.9; } & .to { stop-opacity: 0.4; } & .halo { stroke-width: 6; opacity: 0.2; } & .plumb { opacity: 0.6; } & .dot { stroke: var(--th-strong); stroke-width: 7; } }
+  & .tl .hero .bg .line { stroke: var(--th-acc-hi); stroke-width: 2; }
+  /* ---- hull and shields: slats stacked in a glass case ---- */
+  @container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
+    & .tl .columns .total .tl-bar.tl-bar { border: 1.5px solid var(--th-line); border-radius: 6px; padding: 4px; background: #0a191e;
+      &::after { inset: 4px; background: repeating-linear-gradient(0deg, transparent 0 calc(100% / 14 - 2.5px), #0a191e calc(100% / 14 - 2.5px) calc(100% / 14)), linear-gradient(90deg, rgba(255, 255, 255, 0.22), transparent 24% 78%, rgba(0, 0, 0, 0.22)); }
+      &::before { content: ''; position: absolute; inset: 4px; background: color-mix(in srgb, var(--bar) 17%, transparent); } }
+  }
+}

@@ -33,18 +33,6 @@
   & .tl .modes { background: none; border-color: var(--th-line); & > * { background: none; } }
   & .tl .modes > .on, & .tl .ov > .bar button.on, & .tl .seg button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; & i { color: inherit; } }
 
-  /* ---- bars: ten boxes with a filled block in each; where a box would be under 8 px, plain blocks ---- */
-  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) {
-    position: relative; --ln: color-mix(in srgb, var(--bar, var(--th-acc)) 62%, var(--th-panel)); --p0: var(--th-panel);
-    &::after { content: ''; position: absolute; inset: 0; pointer-events: none; background:
-      repeating-linear-gradient(90deg, var(--ln) 0 1px, transparent 1px calc(10% - 3px), var(--ln) calc(10% - 3px) calc(10% - 2px), transparent calc(10% - 2px) 10%),
-      linear-gradient(var(--ln), var(--ln)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--ln), var(--ln)) 0 100% / 100% 1px no-repeat,
-      repeating-linear-gradient(90deg, var(--p0) 0 var(--in, 2px), transparent var(--in, 2px) calc(10% - 2px - var(--in, 2px)), var(--p0) calc(10% - 2px - var(--in, 2px)) 10%),
-      linear-gradient(var(--p0), var(--p0)) 0 1px / 100% 1px no-repeat, linear-gradient(var(--p0), var(--p0)) 0 calc(100% - 1px) / 100% 1px no-repeat; }
-  }
-
-  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i) { --in: 1px; } }
-
   /* ---- lamps, rows ---- */
   & .tl .lamp { font-family: var(--th-face-value); }
   & .tl .lamp:not(.bad, .warn) { border: 1.5px solid var(--th-line); background: none; color: var(--th-title); }
@@ -54,10 +42,6 @@
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -18px; pointer-events: none; border: 4px double var(--th-line); } }
 
   /* ---- speed: square dots over dotted lines, on two axes ---- */
-  & .tl .hero .bg { border-left: 1.5px solid var(--th-line); background: repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 4px) 0 33% / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 4px) 0 66% / 100% 1px no-repeat; }
-  & .tl .hero .bg .area { opacity: 0.8; }
-  & .tl .hero .bg .line { stroke-width: 2.5; }
-  & .tl .hero .bg { -webkit-mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; mask-composite: intersect; }
 
   /* ---- ring: a surveyor's circle, each side five square blocks ---- */
   & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 1.6; }

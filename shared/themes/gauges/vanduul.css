@@ -1,0 +1,11 @@
+:root[data-theme='vanduul'] {
+  /* ---- bars: splinters, thin at the foot and leaning forward ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; -webkit-mask: none; mask: none; transform: skewX(-38deg);
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 3px), var(--th-panel) calc(10% - 3px) 10%); } }
+  & .tl .hero .bg .line { stroke: #d9687f; stroke-width: 2.2; }
+  & .tl .hero .bg .area { fill: #8c2442; opacity: 0.45; }
+
+  /* ---- speed: a scratched outline, nothing under it ---- */
+  & .tl .hero .bg { opacity: 1; & .area { display: none; } & .line { stroke: #ff5a74; stroke-width: 2.6; stroke-linejoin: miter; } }
+  & .tl .sides .tl-bar { transform: skewX(-38deg); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); }
+}

@@ -35,15 +35,6 @@
   & .tl .ov > .bar button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; & i { color: inherit; } }
   & .tl .tl-st.armed > em { color: var(--lime); }
 
-  /* ---- bars: one smooth run from turquoise into lime; the shield sides keep their blocks ---- */
-  --th-bar-mask: none;
-  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) { border-radius: 2px; overflow: hidden; }
-  /* only a healthy bar runs into lime: one with a colour of its own (shields, low, bad) keeps that colour */
-  --run: linear-gradient(90deg, #1fc8e3, #5fe6b0 60%, var(--lime));
-  & .tl .tl-bar:not(.warn, .bad, [style*='--bar']) > i { background: var(--run); }
-  & .tl .bar.ok:not(.tl-bar, .face) > i > s:not([style*='background']) { background: var(--run); }
-  & .tl .sides .tl-bar { border-radius: 0; -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
-
   /* ---- lamps, rows: each its own rounded box ---- */
   & .tl .lamp { border-radius: 4px; }
   & .tl .lamp:not(.bad, .warn) { border-color: var(--th-line); background: var(--th-raise); color: var(--th-acc-hi); }
@@ -54,9 +45,6 @@
   & .tl .guns > li { border-radius: 3px; }
   & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #0f4d56, #131b20 80%); }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -20px; pointer-events: none; border: solid var(--th-acc); border-width: 0 3px; } }
-
-  & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 44px 100%; }
-  & .tl .hero .bg .line { stroke-width: 2; }
 
   /* ---- ring: lime scale and lime dashes, each side three flat pieces ---- */
   & .tl .scope .chevron { fill: var(--lime); }

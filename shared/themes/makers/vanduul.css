@@ -49,10 +49,6 @@
   & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-strong); background: #8a1d3e; box-shadow: none; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); & i { color: inherit; } }
   & .tl .latest { color: var(--th-strong); }
 
-  /* ---- bars: splinters, thin at the foot and leaning forward ---- */
-  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; -webkit-mask: none; mask: none; transform: skewX(-38deg);
-    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 3px), var(--th-panel) calc(10% - 3px) 10%); } }
-
   /* ---- lamps, rows, cells, guns ---- */
   & .tl .lamp:not(.bad, .warn) { color: var(--th-acc-hi); border: 0 solid transparent; background: none; border-image: var(--plate) 13 fill / 13px / 0 stretch; }
   & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: var(--plate-off); }
@@ -64,9 +60,6 @@
   & .tl .tl-cells > * { background: linear-gradient(100deg, #3d1223, #1c0a12 85%); box-shadow: none; clip-path: polygon(0 1px, calc(100% - 2px) 1px, calc(100% - 9px) calc(100% - 1px), 0 calc(100% - 1px)); }
   & .tl .guns > li { box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--th-acc); background: svg(`<svg viewBox='0 0 400 100' width='400' height='100' preserveAspectRatio='none'><path d='M0 0H250Q150 36 120 100H0Z' fill='#5c1a30'/><path d='M262 0H330Q190 40 134 100Q160 38 262 0Z' fill='#3e1221'/></svg>`) 0 0 / 100% 100% no-repeat; } }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: 0 -62px; pointer-events: none; background: svg(`<svg viewBox='0 0 50 16' width='50' height='16' fill='$acc2'><path d='M50 8L0 2L36 8L0 14Z'/></svg>`) 0 50% / 50px 16px no-repeat, svg(`<svg viewBox='0 0 50 16' width='50' height='16' fill='$acc2'><path d='M0 8L50 2L14 8L50 14Z'/></svg>`) 100% 50% / 50px 16px no-repeat; } }
-
-  & .tl .hero .bg .line { stroke: #d9687f; stroke-width: 2.2; }
-  & .tl .hero .bg .area { fill: #8c2442; opacity: 0.45; }
 
   /* ---- ring: four spikes through the rim, four daggers in the gaps ---- */
   & .tl .scope:not(.critical) { --holo: #dd8294; --holo-hi: #ffe9ea; }

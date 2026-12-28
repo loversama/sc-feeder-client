@@ -1,0 +1,12 @@
+:root[data-theme='tumbril'] {
+  /* ---- bars: blocks between two rails ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; -webkit-mask: none; mask: none; box-shadow: 0 -2px 0 -1px #5c8397, 0 2px 0 -1px #5c8397;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), var(--th-panel) calc(5% - 1.5px) 5%), linear-gradient(var(--th-panel), var(--th-panel)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--th-panel), var(--th-panel)) 0 100% / 100% 1px no-repeat; } }
+  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i)::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), var(--th-panel) calc(10% - 1.5px) 10%), linear-gradient(var(--th-panel), var(--th-panel)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--th-panel), var(--th-panel)) 0 100% / 100% 1px no-repeat; } }
+  & .tl .hero .bg { border: 1px solid var(--th-line); background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 40px 100%; }
+  & .tl .hero .bg .line { stroke-width: 2.2; }
+
+  /* ---- speed: a jagged blue line in a framed grid ---- */
+  & .tl .hero { --spark-from: 3.3; }
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.4; } & .to { stop-opacity: 0.08; } & .line { stroke-width: 2; stroke-linejoin: miter; } & .dot { stroke-width: 7; } }
+}

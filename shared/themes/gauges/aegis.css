@@ -1,0 +1,12 @@
+:root[data-theme='aegis'] {
+  /* ---- bars: fine ticks; the shield sides keep their ten blocks ---- */
+  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px);
+  & .tl .sides .tl-bar { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+  & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 48px 100%; }
+  & .tl .hero .bg { opacity: 0.95; }
+  & .tl .hero .bg .line { stroke-width: 1.8; }
+
+  /* ---- speed: two lines on a grid, the lower one the lowest reading of every five seconds ---- */
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.62; } & .to { stop-opacity: 0.06; } & .line { stroke-width: 1.4; stroke-linejoin: miter; } & .floor { stroke: var(--th-acc-hi); stroke-width: 1.2; opacity: 0.7; } }
+  & .tl .sides .tl-bar { -webkit-mask-image: var(--th-bar-mask); mask-image: var(--th-bar-mask); }
+}

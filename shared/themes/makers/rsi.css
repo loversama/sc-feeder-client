@@ -43,9 +43,6 @@
   & .tl .modes > .on { color: var(--th-strong); background: linear-gradient(var(--th-acc), var(--th-acc)) 0 100% / 100% 3px no-repeat, var(--th-raise); box-shadow: none; }
   & .tl .ov > .bar button.on { color: var(--th-strong); background: linear-gradient(var(--th-acc), var(--th-acc)) 0 100% / 100% 3px no-repeat, var(--th-raise); box-shadow: none; }
 
-  /* ---- bars: a fine comb ---- */
-  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 4px);
-
   /* ---- lamps, bands, cells with a bar at their side ---- */
   & .tl .lamp:not(.bad, .warn) { border-color: transparent; background: none; color: var(--th-text); border-image: var(--key) 12 fill / 12px / 0 stretch; }
   & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: var(--key-off); }
@@ -56,10 +53,6 @@
   & .tl .tl-cells > * { background: linear-gradient(var(--th-acc2), var(--th-acc2)) 0 50% / 3px calc(100% - 10px) no-repeat; }
   & .tl .guns > li { background: linear-gradient(90deg, var(--th-raise), #15122a); border-left-color: var(--th-line); &:is(.ready, .powered) { border-left-color: var(--th-acc); } }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::after { content: ''; position: absolute; left: -24px; right: -24px; bottom: -13px; height: 7px; pointer-events: none; background: var(--ruler); } }
-
-  & .tl .hero .bg { border-inline: 1px solid var(--th-line); background: var(--ruler), linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 30px 100%; }
-  & .tl .hero .bg .line { stroke-width: 1.8; }
-  & .tl .hero .bg .area { opacity: 0.14; }
 
   /* ---- ring: no outer line, a fine scale, long cross hairs; every side a thin arc in its own tray ---- */
   & .tl .scope .chevron { fill: var(--th-acc-hi); }

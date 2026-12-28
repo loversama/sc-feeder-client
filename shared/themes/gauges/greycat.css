@@ -1,0 +1,11 @@
+:root[data-theme='greycat'] {
+  /* ---- bars: a coarse comb ---- */
+  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 7px);
+  & .tl .sides .tl-bar { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); }
+  & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 36px 100%; border-right: 1px solid var(--th-line-soft); }
+  & .tl .hero .bg .line { stroke-width: 2; }
+  & .tl .hero .bg .area { opacity: 0.12; }
+
+  /* ---- speed: a small instrument, thin line, foot scale ---- */
+  & .tl .hero .bg { opacity: 1; max-height: 120px; border: 1px solid var(--th-line-soft); & .area { opacity: 0.07; } & .line { stroke: var(--th-strong); stroke-width: 1.5; } }
+}

@@ -43,16 +43,6 @@
   & .tl .modes { background: none; border-color: var(--th-line); & > * { background: none; } }
   & .tl .modes > .on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: inset 0 2px 0 var(--th-panel), inset 0 -2px 0 var(--th-panel); }
 
-  /* ---- bars: ten ivory blocks in an ivory case ---- */
-  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) {
-    position: relative; -webkit-mask: none; mask: none; border-radius: 1px; outline: 1px solid color-mix(in srgb, var(--ivory) 62%, transparent); outline-offset: 1px;
-    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--th-panel) calc(10% - 2px) 10%); }
-  }
-  /* people's bars stand close under their numbers: the case lies on the bar itself */
-  & .tl .bar:not(.tl-bar) > i, & .tl .vm .tl-bar { outline-offset: 0; }
-  & .tl .sides .tl-bar, & .tl .bar.face > i { outline-color: var(--th-line); }
-  & .tl .tl-bar.bad { outline-color: color-mix(in srgb, var(--th-alarm) 70%, transparent); }
-
   /* ---- lamps: capsules with a second line ---- */
   & .tl .lamp { border-radius: 99px; border-color: var(--th-faint); background: linear-gradient(180deg, #2a3533, #141c1b); box-shadow: inset 0 0 0 2px var(--th-panel); color: var(--th-text); }
   & .tl .lamp:is(.off, .unknown) { background: none; color: var(--th-faint); border-color: var(--th-line); }
@@ -77,9 +67,6 @@
     background: repeating-linear-gradient(90deg, var(--ivory) 0 2px, transparent 2px 5px) 6px 50% / 24px 60% no-repeat, repeating-linear-gradient(90deg, var(--ivory) 0 2px, transparent 2px 5px) calc(100% - 6px) 50% / 24px 60% no-repeat; opacity: 0.6; } }
 
   /* ---- speed on squared paper ---- */
-  & .tl .hero .bg { opacity: 0.95; background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 22px 22px; }
-  & .tl .hero .bg .area { display: block; opacity: 0.24; }
-  & .tl .hero .bg .line { stroke-width: 2; }
 
   /* ---- ring: the letters run between two ivory rings, louvres and one long line beside it ---- */
   & .tl .scope .bezel { stroke: var(--ivory); stroke-width: 1.3; }

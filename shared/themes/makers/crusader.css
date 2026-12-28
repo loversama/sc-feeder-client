@@ -39,10 +39,6 @@
   & .tl .ov > .bar button.on { color: var(--th-on-acc); box-shadow: none; background: linear-gradient(180deg, #d3effd, #8fd2f2); & i { color: inherit; } }
   & .tl .latest { background: var(--th-line-soft); color: var(--th-strong); }
 
-  /* ---- bars: slanted blades, brighter towards the end ---- */
-  --th-bar-mask: repeating-linear-gradient(115deg, #000 0 4.6px, transparent 4.6px 6.4px);
-  & .tl .tl-bar > i { background: linear-gradient(90deg, color-mix(in srgb, var(--bar) 62%, var(--th-panel)), var(--bar) 85%); }
-
   /* ---- lamps, rows, cells: raised and rounded ---- */
   & .tl .lamp { border-radius: 5px; }
   & .tl .lamp:not(.bad, .warn) { border-color: var(--th-line); background: linear-gradient(180deg, #1f3747, #182b39); color: var(--th-text); }
@@ -52,9 +48,6 @@
   & .tl :is(.tl-cells, .tl-rows) > * { background: #172a37; }
   & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(100deg, #265069, #1a3140 75%); }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -30px; pointer-events: none; background: linear-gradient(115deg, transparent 0 8px, var(--th-acc) 8px 11px, transparent 11px) 0 0 / 50% 100% no-repeat, linear-gradient(295deg, transparent 0 8px, var(--th-acc) 8px 11px, transparent 11px) 100% 0 / 50% 100% no-repeat; } }
-
-  & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 60px 100%; }
-  & .tl .hero .bg .line { stroke-width: 2.2; }
 
   /* ---- ring: two smooth circles, a wing on either side of the outer one, a rail inside every shield side ---- */
   & .tl .scope .bezel { stroke: var(--th-line); }

@@ -1,0 +1,25 @@
+:root[data-theme='anvil'] {
+  /* ---- bars: ten boxes with a filled block in each; where a box would be under 8 px, plain blocks ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) {
+    position: relative; --ln: color-mix(in srgb, var(--bar, var(--th-acc)) 62%, var(--th-panel)); --p0: var(--th-panel);
+    &::after { content: ''; position: absolute; inset: 0; pointer-events: none; background:
+      repeating-linear-gradient(90deg, var(--ln) 0 1px, transparent 1px calc(10% - 3px), var(--ln) calc(10% - 3px) calc(10% - 2px), transparent calc(10% - 2px) 10%),
+      linear-gradient(var(--ln), var(--ln)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--ln), var(--ln)) 0 100% / 100% 1px no-repeat,
+      repeating-linear-gradient(90deg, var(--p0) 0 var(--in, 2px), transparent var(--in, 2px) calc(10% - 2px - var(--in, 2px)), var(--p0) calc(10% - 2px - var(--in, 2px)) 10%),
+      linear-gradient(var(--p0), var(--p0)) 0 1px / 100% 1px no-repeat, linear-gradient(var(--p0), var(--p0)) 0 calc(100% - 1px) / 100% 1px no-repeat; }
+  }
+  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i) { --in: 1px; } }
+  & .tl .hero .bg { border-left: 1.5px solid var(--th-line); background: repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 4px) 0 33% / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 4px) 0 66% / 100% 1px no-repeat; }
+  & .tl .hero .bg .area { opacity: 0.8; }
+  & .tl .hero .bg .line { stroke-width: 2.5; }
+  & .tl .hero .bg { -webkit-mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; mask-composite: intersect; }
+
+  /* ---- speed: columns of small blocks on two axes, one line across ---- */
+  & .tl .hero .bg { opacity: 1; border-left: 0; background: linear-gradient(var(--th-line), var(--th-line)) 0 0 / 1.5px 100% no-repeat, linear-gradient(var(--th-line), var(--th-line)) 0 100% / 100% 1.5px no-repeat, repeating-linear-gradient(90deg, var(--th-line) 0 2px, transparent 2px 6px) 0 50% / 100% 1px no-repeat; -webkit-mask: repeating-linear-gradient(0deg, #000 0 4px, transparent 4px 5.5px); mask: repeating-linear-gradient(0deg, #000 0 4px, transparent 4px 5.5px); }
+  & .tl .tl-spark { & .area { opacity: 0.75; } & .from { stop-opacity: 1; } & .to { stop-opacity: 0.45; } }
+  & .tl .hero .bg .area { opacity: 1; fill: var(--fade); }
+  /* ---- hull and shields: tall columns of blocks, the empty ones dim ---- */
+  @container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
+    & .tl .columns .total .tl-bar.tl-bar { background: color-mix(in srgb, var(--bar) 26%, var(--th-panel)); &::after { background: repeating-linear-gradient(0deg, transparent 0 calc(100% / 14 - 3px), var(--th-panel) calc(100% / 14 - 3px) calc(100% / 14)); } }
+  }
+}
