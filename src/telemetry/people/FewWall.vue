@@ -15,6 +15,7 @@ import SystemsWidget from '../widgets/SystemsWidget.vue';
 import TimelineWidget from '../widgets/TimelineWidget.vue';
 import VitalsWidget from '../widgets/VitalsWidget.vue';
 import WeaponsWidget from '../widgets/WeaponsWidget.vue';
+import FewBrief from './FewBrief.vue';
 import FewCtx from './FewCtx.vue';
 import { fewPage, type Kind, type Unit } from './few';
 import { flightSource, type Speeds } from './flight-of';
@@ -70,6 +71,8 @@ const units = computed<Unit[]>(() =>
 );
 const page = computed(() => fewPage(units.value, props.width, props.height, camera.value));
 const blocks = computed(() => page.value.blocks.map((b) => ({ ...b, tile: props.tiles[b.unit], mate: props.tiles[b.unit].mates[b.n] })));
+/** The window is too low for their panels one under the other: one packed card each, so that nothing scrolls. Not in a window too narrow for them side by side. */
+const brief = computed(() => props.height >= 380 && page.value.height > props.height + 1 && props.width / props.tiles.length >= 300);
 const style = (b: { x: number; y: number; w: number; h: number }) => ({ left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
 
 // the heart's history, for the line in Vitals
@@ -106,7 +109,14 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
 </script>
 
 <template>
-  <div class="few" data-test="wall-few" :style="{ height: `${page.height}px` }">
+  <div v-if="brief" class="few cards" data-test="wall-few" :style="{ height: `${height}px` }">
+    <div v-for="(t, unit) in tiles" :key="t.id" class="card" :data-unit="unit">
+      <FewBrief :tile="t" :cams="cams" :camera="camera" :filmed="camera && t.mates.some((m) => filmed(m.row.id))" :doing="doing.get(t.id)" :trip="tripOf(t)" :events="eventsOf(t)" :now="now"
+        :place="placeOf(t)" :last="newestText(t.mates.map((m) => m.row.id), notes, now)" :contract="contractOf(t)?.name ?? ''" :air="air(t.mates[0])"
+        :tags="t.mates.map((m) => tag(m, t))" :tones="t.mates.map((m) => tone(m, t))" @open="emit('open', $event)" @point="emit('point', $event)" />
+    </div>
+  </div>
+  <div v-else class="few" data-test="wall-few" :style="{ height: `${page.height}px` }">
     <div v-for="b in blocks" :key="`${b.tile.id}:${b.kind}:${b.kind === 'cam' || b.kind === 'vitals' ? b.mate.row.id : ''}`" class="blk" :class="b.kind" :data-kind="b.kind" :data-unit="b.unit" :style="style(b)">
       <div v-if="b.kind === 'cam'" class="who" @click="emit('open', b.mate.row.id)" @pointerenter="emit('point', b.mate.row.id)" @pointerleave="emit('point', null)">
         <TlPanel :title="b.mate.row.name" :tag="tag(b.mate, b.tile)" :tone="tone(b.mate, b.tile)" flush>
@@ -138,6 +148,8 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
 
 <style scoped>
 .few { position: relative; width: 100%; font-variant-numeric: tabular-nums; }
+.cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.card { min-width: 0; min-height: 0; contain: layout paint style; }
 .blk { position: absolute; min-width: 0; min-height: 0; contain: layout paint style; }
 .blk > * { height: 100%; min-width: 0; min-height: 0; }
 .who { position: relative; cursor: pointer; }
