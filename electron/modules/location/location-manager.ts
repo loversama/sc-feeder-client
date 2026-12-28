@@ -20,6 +20,7 @@ import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
 import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
+import { initMapOverlay, stopMapOverlay } from './map-overlay-window';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Gone, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
@@ -249,6 +250,7 @@ export function initLocation(): void {
   });
   service.start();
   initRoute(winKeys());
+  initMapOverlay(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
   sendTimer = setInterval(() => (moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
   const win = winKeys();
@@ -268,6 +270,7 @@ export function initLocation(): void {
 }
 
 export function stopLocation(): void {
+  stopMapOverlay();
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
   auto = null;

@@ -10,6 +10,7 @@ import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { isGameRunning } from '../game-state';
 import { siteFrame } from '../main-view';
 import { mapWindowContents } from '../map-window';
+import { mapOverlayContents } from './map-overlay-window';
 import { isMapPage } from '../site-guard';
 import { positionOnItsWay, getLivePosition, getCarried } from './location-manager';
 import { motionOf } from './motion';
@@ -36,7 +37,7 @@ let lostSince: number | null = null;
 export const routeNeedsReading = (): number | null => (holder.run?.status === 'running' ? (lostSince ?? holder.run.doubtSince) : null);
 
 function mapFrames(): Electron.WebFrameMain[] {
-  return [siteFrame(), mapWindowContents()?.mainFrame ?? null].filter((f): f is Electron.WebFrameMain => !!f && isMapPage(f.url));
+  return [siteFrame(), mapWindowContents()?.mainFrame ?? null, mapOverlayContents()?.mainFrame ?? null].filter((f): f is Electron.WebFrameMain => !!f && isMapPage(f.url));
 }
 const fromMap = (f: Electron.WebFrameMain | null) => !!f && f.parent === null && mapFrames().some((m) => m.processId === f.processId && m.routingId === f.routingId);
 

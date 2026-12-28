@@ -34,6 +34,8 @@ export type WinKeys = {
   clipboardPrivate(): boolean;
   /** Program name (lower case) and title of the window in front. */
   foreground(): { exe: string; title: string };
+  /** A program has the screen to itself (real full screen), so nothing can be drawn over it. */
+  exclusive?(): boolean;
 };
 
 const INPUT_KEYBOARD = 1;
@@ -80,6 +82,8 @@ export function winKeys(): WinKeys | null {
 
 function load(koffi: any): WinKeys {
   const user32 = koffi.load('user32.dll');
+  const shell32 = koffi.load('shell32.dll');
+  const SHQueryUserNotificationState = shell32.func('int32_t __stdcall SHQueryUserNotificationState(_Out_ int32_t *state)');
   const kernel32 = koffi.load('kernel32.dll');
   const KEYBDINPUT = koffi.struct({ wVk: 'uint16_t', wScan: 'uint16_t', dwFlags: 'uint32_t', time: 'uint32_t', dwExtraInfo: 'uintptr_t' });
   // the biggest member gives the union its size
@@ -282,6 +286,11 @@ function load(koffi: any): WinKeys {
       return false;
     },
     capsLock: () => (GetKeyState(VK_CAPITAL) & 1) !== 0,
+    // QUNS_RUNNING_D3D_FULL_SCREEN
+    exclusive() {
+      const state = [0];
+      return SHQueryUserNotificationState(state) === 0 && state[0] === 3;
+    },
     clipboardSeq: () => GetClipboardSequenceNumber(),
     clipboardFormats: () => CountClipboardFormats(),
     clipboardFormatNames() {

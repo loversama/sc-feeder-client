@@ -11,6 +11,7 @@ import { ipcMain } from 'electron';
 import { getTelemetryService } from './telemetry-manager';
 import { mapOnScreen, siteFrame } from '../main-view';
 import { mapWindowContents, mapWindowFrame } from '../map-window';
+import { mapOverlayContents, mapOverlayFrame } from '../location/map-overlay-window';
 import { isMapPage } from '../site-guard';
 import { MapFrames } from '../../../shared/telemetry/map-frames';
 
@@ -31,6 +32,8 @@ function readers(): Electron.WebFrameMain[] {
   if (f && mapOnScreen() && isMapPage(f.url)) out.push(f);
   const p = mapWindowFrame();
   if (p) out.push(p);
+  const over = mapOverlayFrame();
+  if (over && isMapPage(over.url)) out.push(over);
   return out;
 }
 
@@ -55,7 +58,7 @@ export function registerOwnMap(): void {
   ipcMain.on('voidlog-map:listen', (e, on: unknown) => {
     const f = e.senderFrame;
     if (!f || f.parent !== null) return;
-    const views = [siteFrame(), mapWindowContents()?.mainFrame ?? null].filter((x): x is Electron.WebFrameMain => !!x);
+    const views = [siteFrame(), mapWindowContents()?.mainFrame ?? null, mapOverlayContents()?.mainFrame ?? null].filter((x): x is Electron.WebFrameMain => !!x);
     if (!views.some((v) => idOf(v) === idOf(f))) return;
     if (on === true) asked.set(idOf(f), new MapFrames());
     else asked.delete(idOf(f));
