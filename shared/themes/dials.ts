@@ -65,35 +65,6 @@ const filled = (i: number, n: number, gap: number, level: number): [number, numb
   return n > 1 && i >= n / 4 && i < (3 * n) / 4 ? [b - long, b] : [a, a + long];
 };
 
-/* ---- Aopoa: a thick ring of glass in pieces, its number inside each piece, a gold seal in every gap ---- */
-const SEAL = 'M94.5 17.5H105.5V28.5H94.5ZM97 20H103V26H97ZM100 17.5V20M100 26V28.5M94.5 23H97M103 23H105.5';
-const seal = (deg: number) => {
-  // the seal is drawn over the nose and turned to its gap
-  const a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-  const turn = (x: number, y: number) => `${f(C + (x - C) * cos - (y - C) * sin)} ${f(C + (x - C) * sin + (y - C) * cos)}`;
-  let x = 0, y = 0;
-  return SEAL.replace(/([MHVLZ])([\d. ]*)/g, (_, k: string, v: string) => {
-    if (k === 'Z') return 'Z';
-    if (k === 'H') x = Number(v); else if (k === 'V') y = Number(v); else [x, y] = v.trim().split(' ').map(Number);
-    return `${k === 'M' ? 'M' : 'L'}${turn(x, y)}`;
-  });
-};
-const aopoa: Dial = {
-  ship: 0.9,
-  still: [{ d: [45, 135, 225, 315].map(seal).join(''), ink: 'acc2', w: 1.1 }],
-  turn: [],
-  side: (i, n, level) => {
-    const [a, b] = reach(i, n, 15), [c, d] = filled(i, n, 15, level);
-    return [
-      { d: softBand(a, b, 66, 88), ink: 'ground' },
-      { d: softBand(a, b, 66, 88), ink: 'side', o: 0.2 },
-      ...(level > 0 ? [{ d: d - c > 6 ? softBand(c, d, 66, 88) : band(c, d, 66, 88), ink: 'side' as const, o: 0.62 }] : []),
-      { d: softBand(a, b, 66, 88), ink: 'side', w: 1.5 },
-    ];
-  },
-  at: (i, n) => point((i * 360) / n, 77),
-};
-
 /* ---- Banu: a still frame with a lookout at every quarter; the letters run inside it; each side a wedge that opens outward ---- */
 const LOOKOUT = [0, 90, 180, 270];
 const lookouts = (r: number, tall: number) =>
@@ -432,5 +403,5 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { aopoa, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;
