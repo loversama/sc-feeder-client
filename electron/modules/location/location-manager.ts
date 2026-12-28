@@ -3,11 +3,12 @@ import { gameFolderFound } from '../channel-manager';
 import { app, clipboard, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getTelemetrySettings, getCurrentLogPath } from '../config-manager';
+import { getTelemetrySettings, getCurrentLogPath, getLearnedTurns, setLearnedTurns } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
-import { getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
+import { getGameBuild, getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
+import { turnStore } from './learned-turns';
 import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { HudWatch, HUD_EVERY_MS } from './hud-watch';
 import { readCorner, releaseReader } from './hud-capture';
@@ -23,7 +24,7 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
-import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
+import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Gone, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
@@ -69,6 +70,8 @@ const service = new LocationService({
   onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
   system: (now) => systemOf(now),
   onTurnRead: (body, degrees) => logger.info(MODULE_NAME, `turn of ${body} read off the display: ${degrees} degrees`),
+  onTurnDropped: (body) => logger.info(MODULE_NAME, `turn of ${body}: a later reading says otherwise, learned anew`),
+  turns: turnStore({ read: getLearnedTurns, write: setLearnedTurns, game: getGameBuild }),
 });
 
 /** The game's own settings file, looked at now and then (read only). */
@@ -136,6 +139,9 @@ export function askForRoute(): boolean {
 /** Keys stayed held after it. */
 export const keysInTheWay = (): boolean => !!auto?.letGo;
 
+/** Why a reading due for long is not asked for, in a few words. */
+export const overdueWhy = (): string => auto?.overdue ?? '';
+
 /** For the route box: is a position on its way, and what is in the way of it. */
 export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
   const s = situation(now);
@@ -178,6 +184,7 @@ function autoAsk(win: WinKeys): AutoAsk {
       down: win.down,
       anyHeld: (except) => win.anyHeld(except),
       mouseHeld: win.mouseHeld,
+      heldKeys: win.heldKeys,
       now: win.now,
       inputIdleMs: win.inputIdleMs,
       sticks: win.sticks ?? undefined,
@@ -310,7 +317,8 @@ export function initLocation(): void {
     // with reading positions switched off altogether the own key is not looked at either
     const vk = settings.locationFromClipboard ? settings.locationAskKey : 0;
     const down = !!vk && win.down(vk);
-    if (down && !keyDown && isGameWindow(win.foreground())) auto?.askOnce();
+    // one key for both: while there is a route, its handling is the one order
+    if (down && !keyDown && isGameWindow(win.foreground()) && !(vk === settings.routeNextKey && routeRunning())) auto?.askOnce();
     keyDown = down;
     // jumps are followed also while nothing is asked
     situation(Date.now());

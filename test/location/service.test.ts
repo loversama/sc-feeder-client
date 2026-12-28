@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TURN_APART_MS, LocationService, POLL_MS, SETTLE_MS, type Fix } from '../../electron/modules/location/location-service';
+import { turnStore, type LearnedTurns } from '../../electron/modules/location/learned-turns';
 import { motionOf } from '../../electron/modules/location/motion';
 import { droppedKeyNote, pickKey } from '../../shared/location/keys';
 import { bodyById, pointOf } from '../../shared/location/geo';
@@ -154,4 +155,31 @@ test('off the display: the game\'s longitude as it is, and two looks settle the 
   assert.ok(Math.abs(s.carried!.lon - 20) < 1e-6, 'nothing on top of the game\'s own');
   assert.ok(Math.abs(typed(now + 2000) - 20) < 1e-6, 'a typed reading is turned');
   assert.equal(said.length, 1);
+});
+
+test('a learned turn is kept across restarts, for that game version, until a reading says otherwise', () => {
+  let saved: LearnedTurns = {};
+  let version = '100';
+  const dropped: string[] = [];
+  const start = () => {
+    const turns = turnStore({ read: () => saved, write: (all) => (saved = structuredClone(all)), game: () => ({ channel: 'LIVE', version }), now: () => T });
+    return new LocationService({ readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => null, system: () => 'stanton', now: () => T, turns, onTurnDropped: (b) => dropped.push(b) });
+  };
+  // made up: the game's longitude is 20, our sums make it 20 less `off`
+  const look = (s: LocationService, at: number, off: number) => s.take(pointOf(daymar, { lat: 10, lon: 20, height: 10 }, at), at, pointOf(daymar, { lat: 10, lon: 20 - off, height: 10 }, at));
+  const typed = (s: LocationService) => (s.take(pointOf(daymar, { lat: 10, lon: 17, height: 10 }, T), T), Math.round(s.carried!.lon));
+  const first = start();
+  look(first, T, 3);
+  look(first, T + TURN_APART_MS, 3);
+  assert.deepEqual(Object.keys(saved), ['LIVE:daymar']);
+  assert.deepEqual([Math.round(saved['LIVE:daymar'].degrees), saved['LIVE:daymar'].game, saved['LIVE:daymar'].date.length], [3, '100', 10]);
+  assert.equal(typed(start()), 20, 'after a restart');
+  const again = start();
+  look(again, T, 5);
+  assert.deepEqual([dropped, saved], [['daymar'], {}], 'contradicted: thrown away');
+  look(again, T + TURN_APART_MS, 5);
+  assert.equal(Math.round(saved['LIVE:daymar'].degrees), 5);
+  version = '101';
+  assert.equal(typed(start()), 17, 'another game version');
+  assert.deepEqual(saved, {});
 });

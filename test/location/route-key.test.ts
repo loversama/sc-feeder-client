@@ -49,3 +49,14 @@ test('route key: pressed again, or where nothing can be asked, it moves on at on
   gate.press();
   assert.deepEqual([gate.run.index, gate.asked.length], [1, 1]);
 });
+
+test('route key: one key for both is one order: it asks, and no step moves beside the question', () => {
+  const still = setup();
+  still.key.press(still.run as unknown as RouteRun, { kind: 'ground', stage: 'go', confirm: false } as RouteView, T, true);
+  assert.deepEqual([still.run.index, still.asked.length], [0, 1]);
+  const waits = setup();
+  const view = { kind: 'ground', stage: 'go', confirm: true } as RouteView;
+  waits.key.press(waits.run as unknown as RouteRun, view, T, true);
+  waits.key.press(waits.run as unknown as RouteRun, view, T + 500, true);
+  assert.deepEqual([waits.run.index, waits.asked.length, waits.key.waiting], [0, 1, true]);
+});

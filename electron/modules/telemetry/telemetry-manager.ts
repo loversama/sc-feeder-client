@@ -110,6 +110,13 @@ export function answerShipService(id: string, answer: 'yes' | 'no' | null): bool
   return ok;
 }
 
+/** The running game's channel and version, from its log's header; null until that was read. */
+export function getGameBuild(): { channel: string; version: string } | null {
+  const b = builds.get(channelNow());
+  const version = b?.build ?? b?.fileVersion;
+  return version ? { channel: channelNow(), version } : null;
+}
+
 export function getTelemetryRecorder(): TelemetryRecorder | null {
   return recorder;
 }

@@ -20,9 +20,68 @@ export const FOOT_STILL_MS = 5000;
 /** Asked no more often than this. */
 export const FLYING_EVERY_MS = 60_000;
 export const FOOT_AT_MOST_MS = 180_000;
-/** After a try the player broke off; after two in a row. */
-export const BROKEN_REST_MS = 60_000;
-export const BROKEN_AGAIN_MS = 300_000;
+/** After a try the player broke off; after BROKEN_IN_A_ROW of them. */
+export const BROKEN_REST_MS = 20_000;
+export const BROKEN_AGAIN_MS = 120_000;
+export const BROKEN_IN_A_ROW = 3;
+/** A reading this old whose position is no longer good enough is due. */
+export const DUE_AFTER_MS = 120_000;
+/** When one is due, this long without a key, button or stick does (in a ship); moving the mouse alone is not input then. */
+export const DUE_QUIET_MS = 1000;
+/** And this long unchanged is a held course, when the position is no longer good enough. */
+export const DUE_STEADY_MS = 1000;
+/** A key reported down this long while the ship does nothing different is not somebody using it. */
+export const STUCK_MS = 20_000;
+
+/**
+ * Keys that count however long they are down: held, they would type into the chat, change what Enter and paste do or do
+ * something in the game (letters, digits, space, punctuation, the numpad, Shift, Ctrl, Alt, Windows, Enter, Escape, Tab,
+ * Backspace, F1 to F12), and the two main mouse buttons, which fire.
+ */
+export function alwaysCounts(vk: number): boolean {
+  return [0x01, 0x02, 0x08, 0x09, 0x0d, 0x10, 0x11, 0x12, 0x1b, 0x20, 0x5b, 0x5c, 0xe2].includes(vk) ||
+    (vk >= 0x30 && vk <= 0x5a) || (vk >= 0x60 && vk <= 0x7b) || (vk >= 0xa0 && vk <= 0xa5) || (vk >= 0xba && vk <= 0xc0) || (vk >= 0xdb && vk <= 0xdf);
+}
+
+/** What kind of key, for the log: never which one. */
+export function keyKind(vk: number): 'mouse button' | 'letter' | 'modifier' | 'function key' | 'arrow' | 'other key' {
+  if ([1, 2, 4, 5, 6].includes(vk)) return 'mouse button';
+  if (vk >= 0x30 && vk <= 0x5a) return 'letter';
+  if ((vk >= 0x10 && vk <= 0x12) || vk === 0x5b || vk === 0x5c || (vk >= 0xa0 && vk <= 0xa5)) return 'modifier';
+  if (vk >= 0x70 && vk <= 0x87) return 'function key';
+  return vk >= 0x25 && vk <= 0x28 ? 'arrow' : 'other key';
+}
+
+export type DueInput = {
+  now: number;
+  situation: string;
+  fixAt: number | null;
+  arrivedAt: number | null;
+  standingSince: number | null;
+  position: { error: number; height: number } | null;
+  inTown?: boolean;
+  footFixes?: number | null;
+  routeSince?: number | null;
+};
+
+/** Too far off to leave as it is. */
+export const overLimit = (p: { error: number; height: number } | null) => !p || p.error >= Math.max(GOOD_M, GOOD_OF_HEIGHT * p.height);
+
+/**
+ * Needed so much that a shorter pause is used: a route waits, just out of a jump, landed or stopped, just left the seat,
+ * or no reading for DUE_AFTER_MS and the position over the limit.
+ */
+export function isDue(i: DueInput): boolean {
+  if (i.situation === 'quantum') return false;
+  if (i.routeSince != null && (i.fixAt === null || i.fixAt < i.routeSince)) return true;
+  if (i.fixAt === null) return true;
+  if (i.situation === 'foot' && i.inTown) return false;
+  if (i.arrivedAt !== null && i.arrivedAt > i.fixAt) return true;
+  if (i.situation === 'standing' && i.standingSince !== null && i.fixAt < i.standingSince) return true;
+  if (i.situation === 'foot' && i.footFixes === 0) return true;
+  return i.now - i.fixAt >= DUE_AFTER_MS && overLimit(i.position);
+}
+
 /** A carried position nearer than this (or than this share of the height) is good enough in flight. */
 export const GOOD_M = 1000;
 export const GOOD_OF_HEIGHT = 0.05;
