@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /** Places widgets on the grid and stretches the rows so the layout fills the space it is given. */
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
-import { alarmed, glide, glides, leave, motionNow, overlap, PRIVATE, settle, still, type Box } from '../layout/motion';
-import type { Motion } from '../../../shared/themes/motion';
+import { alarmed, glide, glides, halt, motionNow, settle, still, type Box } from '../layout/motion';
 import { WIDGETS } from '../widgets/registry';
 import { roomFor, rowCount, rowHeight, rowRules, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
 
@@ -46,68 +45,46 @@ const place = (i: LayoutItem) => ({ gridColumn: `${i.x + 1} / span ${i.w}`, grid
 
 // --- the change to another page ------------------------------------------------------------------------
 const grid = ref<HTMLElement | null>(null);
-/** What the change that is just being drawn needs: how it moves, where every panel stood, and how far the page was scrolled. */
-let turn: { m: Motion; was: Map<string, Box>; top: number; scrolls: boolean } | null = null;
-/** Old panels that still fade, with the way to end that at once. */
-const fading = new Map<HTMLElement, () => void>();
 let clipped: ReturnType<typeof setTimeout> | undefined;
-const panels = () => [...(grid.value?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.out === undefined && !!el.dataset.id);
 /** Every panel as it stands on screen, also half way through a move, in the grid's own pixels. */
 function standing(): Map<string, Box> {
   const g = grid.value!.getBoundingClientRect(), zoom = g.width / grid.value!.offsetWidth || 1;
-  return new Map(panels().map((el) => {
+  return new Map(([...grid.value!.children] as HTMLElement[]).map((el) => {
     const r = el.getBoundingClientRect();
     return [el.dataset.id!, { x: (r.left - g.left) / zoom, y: (r.top - g.top) / zoom, w: r.width / zoom, h: r.height / zoom }];
   }));
 }
 const scrolls = () => host.value!.scrollHeight > host.value!.clientHeight + 1;
-const endFading = () => [...fading.values()].forEach((end) => end());
+/** Counts the changes: only the newest one moves anything. */
+let turn = 0;
 watch(() => props.page, async () => {
-  // a further click: what still fades is gone, what still moves goes on from where it is
-  endFading();
-  turn = null;
-  if (!grid.value || !host.value || still()) return;
-  const mine = (turn = { m: motionNow(), was: standing(), top: host.value.scrollTop, scrolls: scrolls() });
-  for (const el of panels()) for (const a of el.getAnimations()) a.cancel();
-  // nothing that moves or has left makes the page longer, or a scrollbar would flash
+  const mine = ++turn;
+  if (!grid.value || !host.value) return;
+  if (still()) return void (clipped && halt(grid.value)); // clipped: something has moved before
+  // a further click: what still moves goes on from where it is
+  const was = standing(), scrolled = scrolls(), m = motionNow();
+  for (const el of grid.value.children) for (const a of el.getAnimations()) a.cancel();
+  // nothing that moves makes the page longer, or a scrollbar would flash
   grid.value.style.overflow = 'clip';
   clearTimeout(clipped);
-  clipped = setTimeout(() => grid.value && (grid.value.style.overflow = ''), Math.max(mine.m.ms, mine.m.out) + 60);
+  clipped = setTimeout(() => grid.value && (grid.value.style.overflow = ''), m.ms + 60);
   await nextTick();
   if (turn !== mine || !grid.value || !host.value) return;
-  turn = null;
-  const page = { w: grid.value.offsetWidth, h: host.value.clientHeight }, now = standing(), scrolling = mine.scrolls || scrolls();
-  if (host.value.scrollTop !== mine.top) endFading(); // the old picture would jump
-  for (const el of panels()) {
-    const to = now.get(el.dataset.id!)!, from = mine.was.get(el.dataset.id!);
-    // an alarm is there in the first picture: nothing old lies over it
-    if (alarmed(el)) for (const [old, end] of fading) if (overlap(to, mine.was.get(old.dataset.id!)!)) end();
-    if (!from) settle(el, mine.m, to, page);
-    else {
-      const by = scrolling ? null : glides(from, to, page);
-      if (by) glide(el, by, mine.m);
-    }
+  const page = { w: grid.value.offsetWidth, h: host.value.clientHeight }, now = standing(), scrolling = scrolled || scrolls();
+  for (const el of grid.value.children as HTMLCollectionOf<HTMLElement>) {
+    if (alarmed(el)) continue; // there in the first picture, and standing still
+    const to = now.get(el.dataset.id!)!, from = was.get(el.dataset.id!), by = from && !scrolling && glides(from, to, page);
+    if (!from) settle(el, m, to, page);
+    else if (by) glide(el, by, m);
   }
 }, { flush: 'pre' });
-/** The panel is taken down already, so what stands there is its last picture. */
-function left(node: Element, done: () => void): void {
-  const el = node as HTMLElement, at = turn?.was.get(el.dataset.id!);
-  if (!turn?.m.out || !at || PRIVATE.has(el.dataset.id!)) return done();
-  fading.set(el, leave(el, at, turn.m, () => {
-    fading.delete(el);
-    done();
-  }));
-}
-onBeforeUnmount(() => {
-  clearTimeout(clipped);
-  endFading();
-});
+onBeforeUnmount(() => clearTimeout(clipped));
 </script>
 
 <template>
   <div ref="host" class="wg-host">
     <div ref="grid" class="wg" :style="style" :data-fitted="fitted ? '' : undefined">
-      <Transition v-for="i in items" :key="i.id" :css="false" @leave="left"><div class="wg-i" :data-id="i.id" :style="place(i)"><component :is="WIDGETS[i.id]" /></div></Transition>
+      <div v-for="i in items" :key="i.id" class="wg-i" :data-id="i.id" :style="place(i)"><component :is="WIDGETS[i.id]" /></div>
     </div>
   </div>
 </template>
@@ -115,7 +92,7 @@ onBeforeUnmount(() => {
 <style scoped>
 /* scrollbar-gutter would waste space when the layout fits, which is the normal case */
 .wg-host { flex: 1; min-height: 0; min-width: 0; overflow: hidden auto; }
-.wg { display: grid; position: relative; }
+.wg { display: grid; }
 /* Each widget paints on its own: a change in one never repaints the others. */
 .wg-i { min-width: 0; min-height: 0; contain: layout paint style; }
 </style>

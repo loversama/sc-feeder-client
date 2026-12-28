@@ -24,7 +24,7 @@ test('every look keeps to the limits, and one without values of its own moves li
   for (const id of makers) {
     const m = motionOf(id);
     assert.ok(m.ms >= 150 && m.ms <= 250, `${id} ${m.ms}`);
-    assert.ok(m.out <= m.ms, `${id}: the old is gone when the new stands`);
+    assert.ok(m.light <= m.ms && (m.from < 1 || m.special === 'shutter'), `${id}: lit when it stands`);
     assert.ok(Math.abs(m.x) <= 24 && Math.abs(m.y) <= 12 && Math.abs(m.scale - 1) <= 0.04, id);
   }
   assert.deepEqual(motionOf('nobody'), BASE);

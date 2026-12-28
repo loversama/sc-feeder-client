@@ -67,13 +67,13 @@ watch([wanted, state], ([v, s]) => {
 const view = computed<ViewId>(() => (chosen.value === 'auto' ? auto.value : chosen.value));
 // another page leaves the full view
 watch(view, () => (t.opened.value = null));
-// The panels move by themselves (WidgetGrid). Where the whole page is another one (game closed, a full view), it settles as one.
+// The panels move by themselves (WidgetGrid). Where the whole page is another one (game closed, a full view), it settles as one; one with an alarm at full strength.
 const main = ref<HTMLElement | null>(null);
 watch(view, async () => {
   const was = main.value?.lastElementChild;
   await nextTick();
   const el = main.value?.lastElementChild as HTMLElement | null | undefined;
-  if (el && el !== was && !still()) settleIn(el, { ...motionNow(), special: undefined }, { x: 0, y: 0, w: el.offsetWidth, h: el.offsetHeight }, { w: el.offsetWidth });
+  if (el && el !== was && !still()) settleIn(el, { ...motionNow(), special: undefined, ...(el.querySelector('.t-bad') ? { from: 1 } : {}) }, { x: 0, y: 0, w: el.offsetWidth, h: el.offsetHeight }, { w: el.offsetWidth });
 }, { flush: 'pre' });
 // The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
 const footKit = computed(() => view.value === 'foot' && kitShows(t.kit.value));

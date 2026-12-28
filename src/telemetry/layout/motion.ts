@@ -1,7 +1,7 @@
 /**
- * The change from one page to another, by a click or by Auto. What stays glides, what is new settles into place, what has
- * left fades over it as its last picture. The page is complete and works from the first picture on; nothing waits for
- * the end. The values come from the look (shared/themes/motion.ts).
+ * The change from one page to another, by a click or by Auto. What stays glides, what is new lights up and settles into
+ * place, what has left is gone at once: numbers never stand over numbers. The page is complete and works from the first
+ * picture on; nothing waits for the end. The values come from the look (shared/themes/motion.ts).
  */
 import { motionOf, type Motion } from '../../../shared/themes/motion';
 
@@ -17,8 +17,7 @@ export function glides(from: Box, to: Box, page: { w: number; h: number }): { x:
   return Math.abs(x + (from.w - to.w) / 2) <= NEAR * page.w && Math.abs(y + (from.h - to.h) / 2) <= NEAR * page.h ? { x, y } : null;
 }
 
-export const overlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-/** A panel that warns: at full strength from the first picture on, with nothing over it. */
+/** A panel that warns: at full strength from the first picture on, standing still, with nothing over it. */
 export const alarmed = (el: Element) => !!el.querySelector(':scope > .t-bad, :scope > .t-warn');
 
 /** Where a new panel starts. */
@@ -33,13 +32,11 @@ export const autoHold = (to: string, before: string, sinceSwitch: number, shipGo
 /** Reduced motion, or a window nobody sees: straight to the end. */
 export const still = () => typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState === 'hidden';
 
-/** The panels about other people. What they no longer share must not stand there a moment longer, not even fading. */
-export const PRIVATE: ReadonlySet<string> = new Set(['org', 'party', 'bodycams']);
-
 export const motionNow = () => motionOf(document.documentElement.dataset.theme ?? '');
 
 export function settle(el: HTMLElement, m: Motion, at: Box, page: { w: number }): void {
   if (m.x || m.y || m.scale !== 1) el.animate({ transform: [startOf(m, at, page), 'none'] }, { duration: m.ms, easing: m.curve });
+  if (m.from < 1) el.animate({ opacity: [m.from, 1] }, { duration: m.light });
   if (m.special === 'shutter') shut(el, m);
   if (m.special === 'fields') for (const f of el.querySelectorAll('.scope.under > :first-child')) f.animate({ transform: ['scale(0.45)', 'none'], opacity: [0.2, 1] }, { duration: m.ms, easing: m.curve });
 }
@@ -48,9 +45,8 @@ export function glide(el: HTMLElement, by: { x: number; y: number }, m: Motion):
   const a = el.animate({ transform: [`translate(${by.x}px, ${by.y}px)`, 'none'] }, { duration: m.ms, easing: m.curve });
   a.onfinish = a.oncancel = () => (el.style.zIndex = '');
 }
-/** Two plates over a panel that part at once. A panel with an alarm gets none: it is there at full strength. */
+/** Two plates over a panel that part at once. */
 function shut(el: HTMLElement, m: Motion): void {
-  if (alarmed(el)) return;
   for (const way of [-1, 1]) {
     const plate = document.createElement('i');
     plate.className = `th-shutter ${way < 0 ? 'up' : 'down'}`;
@@ -60,15 +56,8 @@ function shut(el: HTMLElement, m: Motion): void {
     a.onfinish = a.oncancel = () => plate.remove();
   }
 }
-/** Takes a panel out of the page's order where it stands and lets it fade; `done` takes it away. Answers with the way to end it at once. */
-export function leave(el: HTMLElement, at: Box, m: Motion, done: () => void): () => void {
-  Object.assign(el.style, { position: 'absolute', gridArea: 'auto', left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px`, zIndex: '2', pointerEvents: 'none' });
-  el.inert = true;
-  el.dataset.out = '';
-  const a = el.animate({ opacity: [1, 0] }, { duration: m.out, fill: 'forwards' });
-  a.onfinish = done;
-  return () => {
-    a.onfinish = null;
-    done();
-  };
+/** Reduced motion, or a hidden window: what still moves is at its end now. */
+export function halt(grid: HTMLElement): void {
+  for (const a of grid.getAnimations({ subtree: true })) if ((a.effect as KeyframeEffect).target?.matches('.wg-i, .th-shutter, .scope.under > *') && !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)) a.cancel();
+  for (const plate of grid.querySelectorAll('.th-shutter')) plate.remove();
 }

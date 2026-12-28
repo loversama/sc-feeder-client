@@ -1,7 +1,7 @@
 /**
  * A film of the tabs changing, picture by picture with the clock held, so a busy PC can't make it jerk:
- *   node scripts/themes/film.mjs <telemetry build> <css dir> <themes, comma> <out dir> [width height tabs scene]
- * <theme>/0001.png ... at 60 pictures a second, and a strip of stills in <theme>-<n>-<tab>-<ms>.png.
+ *   node scripts/themes/film.mjs <telemetry build> <css dir> <themes, comma> <out dir> [width height scene]
+ * <theme>/0001.jpg ..., and list.json: how long each stands, in 60ths of a second, and what is happening.
  */
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 
-const [, , dir, cssDir, themes, out, W = '1930', H = '1080', path1 = 'Crew,On foot,Pilot,Log,Org,Pilot', scene = 'flight'] = process.argv;
+const [, , dir, cssDir, themes, out, W = '1930', H = '1080', scene = 'flight'] = process.argv;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 const server = createServer((req, res) => {
   const p = path.join(path.resolve(dir), new URL(req.url, 'http://x').pathname.replace(/\/$/, '/index.html'));
@@ -50,23 +50,40 @@ const open = async (theme) => {
 };
 
 const shot = async (file) => fs.writeFileSync(file, Buffer.from((await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 90 })).data, 'base64'));
-const HOLD = `window.held = () => document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect?.target?.matches?.('.wg > *, .th-shutter, .scope.under > *, .main > *'));`;
+const HOLD = `
+  window.held = () => document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect?.target?.matches?.('.wg > *, .th-shutter, .scope.under > *, .main > *'));
+  window.tab = (n) => [...document.querySelectorAll('.rail button')].find((b) => b.textContent.trim() === n).click();
+  // does it, waits for the page to change, and holds the clock of everything that moves
+  window.go = async (f) => { const changed = new Promise((r) => { const o = new MutationObserver(() => (o.disconnect(), r())); o.observe(document.querySelector('.wg'), { childList: true }); setTimeout(r, 4000); }); f(); await changed; await new Promise((r) => setTimeout(r, 0)); window.all = held(); for (const a of all) a.pause(); return Math.max(0, ...all.map((a) => a.effect.getComputedTiming().endTime)); };
+  window.to = async (t) => { for (const a of all) { if (a.playState === 'finished') continue; if (a.effect.getComputedTiming().endTime <= t) a.finish(); else a.currentTime = t; } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); };`;
+const FRAME = 1000 / 60;
+const STEPS = [
+  ['A click: Pilot to On foot', `tab('On foot')`],
+  ['A click: On foot to Pilot', `tab('Pilot')`],
+  ['A click: Pilot to Crew', `tab('Crew')`],
+  ['Two quick clicks: Log, then On foot', `tab('Log')`, `tab('On foot')`],
+  ['A click on Auto', `tab('Auto')`],
+  ['Auto: you left the ship', `(window.__vitals = { hr: 80 }, __push())`],
+  ['Auto: back in the ship', `(window.__vitals = null, __push())`],
+];
 for (const theme of themes.split(',')) {
   await open(theme); await run(HOLD);
   const dirOf = path.join(out, theme); fs.mkdirSync(dirOf, { recursive: true });
-  let n = 0, k = 0; const next = () => path.join(dirOf, `${String(++n).padStart(4, '0')}.jpg`);
-  const rest = async (count) => { const first = next(); await shot(first); for (let i = 1; i < count; i++) fs.copyFileSync(first, next()); };
-  await rest(40);
-  for (const tab of path1.split(',')) {
-    k++;
-    const end = await run(`(async () => { [...document.querySelectorAll('.rail button')].find((b) => b.textContent.trim() === ${JSON.stringify(tab)}).click(); await new Promise((r) => setTimeout(r, 0)); const h = held(); for (const a of h) a.pause(); window.all = h; return Math.max(0, ...h.map((a) => a.effect.getComputedTiming().endTime)); })()`);
-    for (let t = 0, i = 0; t <= end + 17; t = ++i * (1000 / 60)) {
-      await run(`(async () => { for (const a of all) { if (a.effect.getComputedTiming().endTime <= ${t}) a.finish(); else a.currentTime = ${t}; } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); })()`);
-      await shot(next());
-      if (i % 3 === 0) fs.copyFileSync(path.join(dirOf, `${String(n).padStart(4, '0')}.jpg`), path.join(out, `${theme}-${k}-${tab.replace(' ', '')}-${String(Math.round(t)).padStart(3, '0')}.jpg`));
+  const list = []; // [picture, how many of 60 a second, caption, moving]
+  let n = 0;
+  const picture = async (times, caption, moving) => { const f = `${String(++n).padStart(4, '0')}.jpg`; await shot(path.join(dirOf, f)); list.push([f, times, caption, moving]); };
+  await picture(40, 'Pilot', false);
+  for (const [caption, first, second] of STEPS) {
+    let end = await run(`go(() => ${first})`), t = 0;
+    if (second) {
+      for (; t < 65; t += FRAME) { await run(`to(${t})`); await picture(1, caption, true); }
+      end = await run(`go(() => ${second})`); t = 0;
     }
-    await rest(45);
+    for (; t <= end + FRAME; t += FRAME) { await run(`to(${t})`); await picture(1, caption, true); }
+    await sleep(caption.startsWith('Auto: you') ? 4200 : 200); // straight back would take Auto longer
+    await picture(50, caption, false);
   }
+  fs.writeFileSync(path.join(dirOf, 'list.json'), JSON.stringify(list));
   console.log(theme, n, 'pictures');
 }
 ws.close(); chrome.kill(); server.close();
