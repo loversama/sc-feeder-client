@@ -195,7 +195,7 @@ export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, 
 export const oldPiecesWaiting = (): number => logPieces.waitingOld;
 
 link.onServer('processed_event', (event: any) => {
-  logger.info(MODULE_NAME, `Processed event received from server: ${event?.type} ${event?.id}`);
+  logger.debug(MODULE_NAME, `Processed event received from server: ${event?.type} ${event?.id}`);
   void handleProcessedServerEvent(event);
   catchUp.live();
 });

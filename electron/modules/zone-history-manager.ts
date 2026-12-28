@@ -242,7 +242,7 @@ export class ZoneHistoryManager {
       return systemPrimary;
     }
     
-    logger.warn(MODULE_NAME, 
+    logger.debug(MODULE_NAME, 
       `Could not match secondary zone ${secondaryZone.displayName} to any primary zone`
     );
     return null;

@@ -235,8 +235,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         });
     }
 
-    // Debug location data
-    logger.info(MODULE_NAME, 'DEBUG - Event location data:', {
+    logger.debug(MODULE_NAME, 'Event location:', {
         eventId: partialEvent.id,
         partialEventLocation: partialEvent.location,
         existingEventLocation: existingEvent?.location,
@@ -373,8 +372,9 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         }
     }
 
-    // Use structured logging for the processed event message
-    logger.info(
+    // Old events (a log read again, somebody else's) come by the thousand: they stay out of the log file, which
+    // would roll over and lose what a fault needs.
+    (silentMode ? logger.debug : logger.info)(
         MODULE_NAME,
         'Processed event:',
         fullEvent.eventDescription, // Keep description as is for now, or break it down further if needed
