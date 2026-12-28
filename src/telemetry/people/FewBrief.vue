@@ -129,7 +129,7 @@ const tone = computed(() => (props.tones.includes('bad') ? 'bad' : props.tones.i
 
         <template v-if="flight">
           <dl class="cells flight">
-            <div v-for="c in flight.cells" :key="c.key" :data-cell="c.key"><dt>{{ c.name }}</dt><dd>{{ c.value }}<small v-if="c.unit">{{ c.unit }}</small></dd></div>
+            <div v-for="c in flight.cells" :key="c.key" :data-cell="c.key" :class="{ wide: 'wide' in c && c.wide }"><dt>{{ c.name }}</dt><dd>{{ c.value }}<small v-if="c.unit">{{ c.unit }}</small></dd></div>
           </dl>
           <div v-if="flight.progress !== null" class="way"><TlBar :pct="flight.progress * 100" /><b>{{ flight.to }}</b></div>
         </template>
@@ -211,6 +211,7 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
 
 .cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px 8px; border-top: 1px solid var(--tl-line-soft, var(--tl-line)); padding-top: 4px; }
 .cells > div { min-width: 0; }
+.cells > div.wide { grid-column: span 2; }
 .way { display: flex; align-items: center; gap: 8px; }
 .way .tl-bar { flex: 1; }
 .way b { font-size: 12px; color: var(--tl-strong); }

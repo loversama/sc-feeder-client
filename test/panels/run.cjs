@@ -38,6 +38,7 @@ const flying = ['.modes span.on', '.modes em', '[data-cell=speed] .tl-v', '.bars
 const FLIGHT = {
   'sheet-scm': [...flying, '.cells [data-cell=alt] dd', '.cells [data-cell=vtol] dd'],
   'sheet-nav': [...flying, '.cells [data-cell=alt] dd', '.bars.drive .g b'],
+  'sheet-space': [...flying.filter((s) => !s.includes('=hdg')), '.cells [data-cell=alt] dd', '.bars.drive .g b'],
   'sheet-jump': ['[data-cell=eta] .tl-v', '[data-cell=far] .tl-v', '.way', '.ends b', '.cells [data-cell=speed] dd', '.cells [data-cell=at] dd'],
   'sheet-gear': [...flying, '[data-cell=ground] .tl-v', '.cells [data-cell=vtol] dd'],
   // the landing display: a small panel shows its two numbers only
@@ -236,6 +237,11 @@ app.whenReady().then(async () => {
       // nothing drawn may need scrolling to be seen, and no value may end in dots
       const short = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.tl-panel .fw, .tl-panel .cells dd')].filter((e) => e.scrollHeight > e.clientHeight + 1 && e.matches('.fw') || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim().slice(0, 30))`);
       check(!cut.length && !missing.length && !short.length, `flight, ${scene} at ${size}: every reading whole and in place`, { cut, missing, short });
+      if (scene === 'sheet-space') {
+        // no heading, no cell, and the row of cells has no hole where it was
+        const row = await win.webContents.executeJavaScript(`(() => { const dl = document.querySelector('.tl-panel .cells'), box = dl.getBoundingClientRect(), cells = [...dl.children].map((e) => e.getBoundingClientRect()).sort((a, b) => a.left - b.left); return { hdg: !!dl.querySelector('[data-cell=hdg]'), gaps: cells.map((c, i) => Math.round(c.left - (i ? cells[i - 1].right : box.left))).concat(Math.round(box.right - cells[cells.length - 1].right)) }; })()`);
+        check(!row.hdg && row.gaps.every((g) => g <= 2), `flight in space at ${size}: no heading, and no hole in the cells`, row);
+      }
       win.destroy();
     }
   }

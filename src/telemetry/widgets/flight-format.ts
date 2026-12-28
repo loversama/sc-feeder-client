@@ -40,7 +40,7 @@ export function quantumState(trip: Trip | null, drive: { spool: number; calibrat
 }
 
 /** `word`: a state said in a word (gear, VTOL), shown like the words of Flight assists. */
-export type FlightCell = { key: string; name: string; value: string; unit: string; word?: boolean };
+export type FlightCell = { key: string; name: string; value: string; unit: string; word?: boolean; /** takes the room of the cell left out after it */ wide?: boolean };
 const GEAR: Record<string, string> = { deployed: 'Down', retracted: 'Up', deploying: 'Lowering', retracting: 'Raising' };
 const VTOL: Record<string, string> = { deployed: 'On', retracted: 'Off' };
 
@@ -61,8 +61,9 @@ export function flightCells(s: Ship, o: { split?: boolean } = {}): FlightCell[] 
   const heading = s.readouts.find((r) => r.label === 'Heading');
   return [
     ...(o.split ? [] : [cell('alt', 'Altitude', height[1] ? height[0] : null, height[1])]),
-    cell('climb', 'Climb', climb === null ? null : fmt(climb), 'm/s'),
-    cell('hdg', 'Heading', heading?.value ?? null, heading?.unit),
+    // no heading, no cell: the climb takes its room, and the others stay where they are
+    { ...cell('climb', 'Climb', climb === null ? null : fmt(climb), 'm/s'), ...(heading ? {} : { wide: true }) },
+    ...(heading ? [cell('hdg', 'Heading', heading.value, heading.unit)] : []),
     state('gear', 'Gear', s.gear ? (GEAR[s.gear] ?? s.gear) : null),
     ...(s.vtol ? [state('vtol', 'VTOL', VTOL[s.vtol] ?? 'Moving')] : []),
   ];
