@@ -4,6 +4,8 @@ export const seen = {
   notifications: [] as string[],
   csv: [] as any[],
   errors: [] as string[],
+  /** What would reach the log file besides errors. */
+  logged: [] as string[],
   serverHandlers: new Map<string, (payload: any) => void>(),
 };
 // window-manager
@@ -14,7 +16,8 @@ export const logKillToCsv = async (e: any) => { seen.csv.push(e); };
 // logger
 const text = (a: any[]) => a.map((x) => (x instanceof Error ? x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' ');
 export const error = (m: string, ...a: any[]) => { seen.errors.push(`[${m}] ${text(a)}`); };
-export const info = () => {}, warn = () => {}, debug = () => {}, success = () => {}, startup = () => {}, path = () => {}, database = () => {};
+export const info = (m: string, ...a: any[]) => { seen.logged.push(`[${m}] ${text(a)}`); };
+export const warn = info, debug = () => {}, success = () => {}, startup = () => {}, path = () => {}, database = () => {};
 // config-manager
 export const store: any = { get: () => undefined, set: () => {} };
 export const getLastLoggedInUser = () => null;

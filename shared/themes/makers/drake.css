@@ -141,4 +141,8 @@
   & .story.win { --tone: var(--th-acc); --ink: var(--th-strong); background: linear-gradient(90deg, #4a2f12, #22170b 75%); box-shadow: inset 0 0 0 1px var(--th-acc2); border-left-color: var(--th-acc); & .mark { color: var(--th-on-acc); } & .sentence { color: var(--th-title); } }
   /* against you: red, as everywhere */
   & .story.loss { --tone: var(--th-alarm); --ink: #ff9c92; background: linear-gradient(90deg, #4d1512, #1f0d09 75%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--th-alarm) 55%, transparent); border-left-color: var(--th-alarm); & .mark { color: var(--th-on-alarm); background: var(--th-alarm); border-color: var(--th-alarm); } & .sentence { color: #ffc9b0; } }
+  /* a page changes: two plates part over each panel, the edge they met at is lit */
+  & .th-shutter { background: var(--th-panel); &.up { border-bottom: 2px solid var(--th-acc); } &.down { border-top: 2px solid var(--th-acc); } }
+  /* the small party's cards, four beside each other: the wide letters a little smaller, so that every name is whole */
+  @container w (max-width: 279px) { & .tl .brief { & .what em { font-size: 8px; line-height: 14px; letter-spacing: 0; } & .body ul:not(.guns ul) { font-size: 9px; letter-spacing: 0; } & .guns b { font-size: 9.25px; letter-spacing: 0; } & .cells dt { font-size: 7.5px; line-height: 11px; letter-spacing: 0; } } }
 }

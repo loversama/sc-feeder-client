@@ -10,8 +10,8 @@ const fs = require('node:fs');
 
 const PAGE = path.join(process.env.PAGES || path.join(__dirname, '.out'), 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SIZES = process.env.SIZES?.split(',') ?? ['1806x1241', '1280x842', '1078x1225', '1913x714', '420x600'];
-const SETS = ['f1s', 'f1f', 'f1n', 'f1c', 'f1j', 'f2', 'f2n', 'f2s', 'f2l', 'f2c', 'f2h', 'o2n', 'f3', 'f3n', 'f3l', 'f3c', 'f4'];
+const SIZES = process.env.SIZES?.split(',') ?? ['1806x1241', '1280x842', '1366x768', '1078x645', '1078x1225', '1913x714', '420x600'];
+const SETS = process.env.SETS?.split(',') ?? ['f1s', 'f1f', 'f1n', 'f1c', 'f1j', 'f2', 'f2n', 'f2s', 'f2l', 'f2c', 'f2h', 'o2n', 'f3', 'f3n', 'f3l', 'f3c', 'f4'];
 let failures = 0, windows = 0;
 // real figures need WebGL: drawn by the processor, the graphics card stays untouched
 if (process.env.MODELS) for (const [k, v] of [['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader']]) app.commandLine.appendSwitch(k, v);
@@ -35,6 +35,19 @@ const MEASURE = `(() => {
     const a = r(blocks[i]), b = r(blocks[j]);
     if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push('overlap ' + what(blocks[i]) + ' ' + what(blocks[j]));
   }
+  // a window too low for the panels: one packed card each, the page stands still and nothing in a card is cut off
+  const cards = [...document.querySelectorAll('.ov [data-test=wall-few] > .card')];
+  for (const c of cards) {
+    const box = r(c);
+    for (const e of c.querySelectorAll('*')) {
+      if (e.closest('svg') || e.closest('.lines') || !e.getClientRects().length || getComputedStyle(e).position === 'absolute') continue;
+      const s = getComputedStyle(e), b = r(e), name = c.dataset.unit + ' ' + (e.className || e.tagName) + ' "' + e.textContent.trim().slice(0, 24) + '"';
+      if (b.height && (b.bottom > box.bottom + 1 || b.right > box.right + 1)) bad.push('outside ' + name);
+      if (e.scrollHeight > e.clientHeight + 1 && e.clientHeight && s.overflowY !== 'visible' && !e.matches('header *, h3')) bad.push('clipped ' + name + ' ' + e.scrollHeight + '>' + e.clientHeight);
+      if (s.textOverflow === 'ellipsis' && e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !e.matches('header *, h3')) bad.push('cut ' + name);
+    }
+  }
+  if (cards.length && scroll.scrollHeight > scroll.clientHeight + 1) bad.push('page scrolls ' + (scroll.scrollHeight - scroll.clientHeight));
   if (scroll.scrollWidth > scroll.clientWidth + 1) bad.push('page scrolls sideways');
   // without a picture the name is a low strip, never a grey box (28 px of header, at most 90 under it)
   const dark = new Set(blocks.filter((b) => b.dataset.kind === 'cam' && b.querySelector('[aria-label="No signal"]')).map((b) => b.dataset.unit));
@@ -88,7 +101,7 @@ const MEASURE = `(() => {
     const box = r(e);
     if (box.height && box.bottom > r(b).bottom + 0.5) { bad.push('cut below: ' + what(b) + ' .' + e.className); break; }
   }
-  return { bad, blocks: blocks.length, over: scroll.scrollHeight - scroll.clientHeight, kinds: blocks.map(what) };
+  return { bad, blocks: blocks.length || cards.length, over: scroll.scrollHeight - scroll.clientHeight, kinds: blocks.map(what) };
 })()`;
 
 // real models answer only a page that came over http
@@ -118,12 +131,14 @@ app.whenReady().then(async () => {
     else await win.loadFile(PAGE, { query });
     const run = (js) => win.webContents.executeJavaScript(js);
     if (process.env.LOG) win.webContents.on('console-message', (e, level, message) => console.log('  console:', String(message ?? e.message).slice(0, 300)));
-    for (let i = 0; i < 100 && !(await run(`!!document.querySelector('.ov [data-test=wall-few] > .blk, .ov .cell > *, .ov [data-test=wall-foot] .open')`)); i++) await sleep(100);
+    for (let i = 0; i < 100 && !(await run(`!!document.querySelector('.ov [data-test=wall-few] > .blk, .ov [data-test=wall-few] > .card, .ov .cell > *, .ov [data-test=wall-foot] .open')`)); i++) await sleep(100);
     // the speed graph needs ten seconds of speed
     await sleep(Number(process.env.WAIT) || 2500);
+    if (process.env.EVAL) console.log(await run(process.env.EVAL));
     if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, `${set}-${size}.png`), (await win.webContents.capturePage()).toPNG());
     const got = await run(MEASURE);
-    const wanted = set === 'f4' ? got.blocks === 0 : got.blocks > 0;
+    // four keep the long panels, unless the window is too low for those: then a card each
+    const wanted = set === 'f4' ? got.blocks === 0 || got.blocks === 4 : got.blocks > 0;
     const ok = wanted && !got.bad.length;
     if (!ok) failures++;
     console.log(`${ok ? 'ok' : 'not ok'} - ${set} at ${size}: ${got.blocks} panels${got.over > 1 ? `, page scrolls ${got.over}px` : ''}${ok ? '' : ` ${JSON.stringify(got.bad.slice(0, 6))}`}`);

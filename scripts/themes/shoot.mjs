@@ -15,6 +15,8 @@ const SHOTS = {
   'pilot-1280': ['tele', 'scene=picked&view=pilot', 1280, 842],
   'pilot-1930': ['tele', 'scene=picked&view=pilot', 1930, 1080],
   'party-240': ['tele', 'scene=picked&view=party&set=p5', 1320, 842],
+  'few3-1280': ['tele', 'scene=flight&rich=1&still=1&view=party&set=f3', 1280, 842],
+  'few4-1078': ['tele', 'scene=flight&rich=1&still=1&view=party&set=f4', 1078, 645],
   'feed-470': ['feed', '', 470, 842],
   // the last seconds of a landing: too fast (red), and down
   'land-25': ['tele', 'scene=land-25&view=pilot', 1280, 842],
@@ -94,6 +96,8 @@ for (const name of (only === 'sweep' ? VIEWS.flatMap((v) => SIZES.map((z) => `${
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${servers[site].address().port}/?${query}${process.env.OWN && SHIP[theme] ? `&ship=${SHIP[theme]}` : ''}` });
     await wait(site === 'feed' ? 6500 : name.startsWith('party') ? 3600 : 2200);
+    // HIDE=<css selector>: left out of the picture, to compare everything else
+    if (process.env.HIDE) await run(`{ const s = document.createElement('style'); s.textContent = ${JSON.stringify(`${process.env.HIDE} { visibility: hidden !important; }`)}; document.head.append(s); } true`);
     if (process.env.OPEN && site === 'feed') await run(process.env.OPEN);
     if (theme !== 'default') {
       const before = await run(MEASURE);

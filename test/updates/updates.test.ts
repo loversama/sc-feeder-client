@@ -8,7 +8,7 @@ const found: UpdateSignal = { kind: 'found', version: '1.2.0', at: 5, autoDownlo
 
 test('nothing newer', () => assert.deepEqual(run({ kind: 'check' }, { kind: 'none', at: 5 }), { state: 'latest', checkedAt: 5 }));
 test('found, downloaded, ready', () => {
-  assert.deepEqual(run({ kind: 'check' }, found), { state: 'downloading', version: '1.2.0', percent: 0, checkedAt: 5 });
+  assert.deepEqual(run({ kind: 'check' }, found), { state: 'downloading', version: '1.2.0', percent: 0, checkedAt: 5, movedAt: 5 });
   assert.equal(run(found, { kind: 'progress', percent: 41.7 }).percent, 42);
   assert.deepEqual(run(found, { kind: 'downloaded', version: '1.2.0' }), { state: 'ready', version: '1.2.0', checkedAt: 5 });
 });

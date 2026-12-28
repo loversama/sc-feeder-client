@@ -174,7 +174,7 @@ const ariaLabel = computed(() => {
     <!-- 1. Still layer: face, grid and the ship. The hologram filter is the costly part, so it is only
             painted when the ship, its hull state or the theme changes. -->
     <!-- 0. Sides that lie under the ship: a layer of their own, so a shield change doesn't repaint the drawing over it. -->
-    <svg v-if="dial?.under" class="layer" viewBox="-17 -17 234 234">
+    <svg v-if="dial?.under" class="layer" data-own viewBox="-17 -17 234 234">
         <g v-for="s in segments" :key="s.i" class="side" :class="{ empty: s.level <= 0, down: faceStates[s.i] === 'down' }" :style="s.level > 0 ? { color: s.color } : undefined">
           <template v-for="(l, k) in s.lines ?? []" :key="k">
             <radialGradient v-if="l.fade" :id="`${ids.fade}-${s.i}`" gradientUnits="userSpaceOnUse" :cx="C" :cy="C" :r="l.fade"><stop v-for="[o, a] in FADE" :key="o" :offset="o" stop-color="currentColor" :stop-opacity="a" /></radialGradient>
@@ -218,7 +218,7 @@ const ariaLabel = computed(() => {
       <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
     </svg>
     <!-- A line broken by the letters is painted where it stands, not turned as a picture: that would fray it. -->
-    <svg v-if="dial?.ring && !compact" class="layer" viewBox="-17 -17 234 234"><circle :cx="C" :cy="C" :r="dial.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" :stroke-dashoffset="hasHeading ? -rot - 7.5 : 0" stroke-width="1.2" /></svg>
+    <svg v-if="dial?.ring && !compact" class="layer" data-own viewBox="-17 -17 234 234"><circle :cx="C" :cy="C" :r="dial.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" :stroke-dashoffset="hasHeading ? -rot - 7.5 : 0" stroke-width="1.2" /></svg>
     <span v-for="(l, i) in hasHeading ? CARDINALS : []" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
       <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)`, top: lettersTop }">{{ l }}</b>
     </span>

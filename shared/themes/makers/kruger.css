@@ -132,4 +132,6 @@
     }
   & .story.loss { --tone: var(--th-alarm); --ink: #ff9a94; --edge: color-mix(in srgb, var(--th-alarm) 65%, var(--th-bg)); --fill: linear-gradient(90deg, #561616, #180b0b 75%); border-left-color: var(--th-alarm);
     & .mark { background: var(--th-alarm); color: var(--th-on-alarm); border-color: var(--th-alarm); } }
+  /* the small party's cards, four beside each other: names over a value keep off the next one */
+  @container w (max-width: 279px) { & .tl .brief .cells dt { font-size: 8px; } }
 }
