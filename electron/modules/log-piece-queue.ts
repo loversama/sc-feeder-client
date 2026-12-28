@@ -16,7 +16,9 @@ type Waiting = PieceHooks & { chunk: string; channel?: string; piece: number; un
 
 export const MAX_PIECES = 2000;
 export const MAX_CHARS = 64 * 1024 * 1024;
-/** Sent this often without any answer, a piece is taken for one the server can't receive (too large for it). */
+/** Larger text is cut at line ends: the server's connection drops a message over 1 MB. */
+export const MAX_PIECE_CHARS = 400_000;
+/** Sent this often with the connection up and no answer all the while, a piece is given up, so it holds up nothing. */
 export const MAX_UNANSWERED = 8;
 const RETRY_MS = 5000;
 const MOST_RETRY_MS = 60_000;
@@ -57,6 +59,17 @@ export class LogPieceQueue {
   }
 
   add(chunk: string, channel?: string, hooks: PieceHooks = {}): void {
+    const parts = cut(chunk);
+    let dropped = false;
+    const onDropped = () => {
+      if (!dropped) (dropped = true), hooks.onDropped?.();
+    };
+    // the text counts as sent with its last part
+    parts.forEach((part, i) => this.#add(part, channel, { onDropped, onSent: i === parts.length - 1 ? hooks.onSent : undefined }));
+    this.pump();
+  }
+
+  #add(chunk: string, channel: string | undefined, hooks: PieceHooks): void {
     // never the same number again, also after the app restarted
     this.#number = Math.max(this.#number + 1, Date.now() * 1000);
     (channel ? this.#live : this.#old).push({ ...hooks, chunk, channel, piece: this.#number, unanswered: 0 });
@@ -66,7 +79,6 @@ export class LogPieceQueue {
       if (!oldest) break;
       this.#remove(oldest).onDropped?.();
     }
-    this.pump();
   }
 
   pump(): void {
@@ -85,14 +97,12 @@ export class LogPieceQueue {
     if (!this.o.send({ chunk, channel, piece }, (answer) => this.#answered(turn, answer))) this.#busy = null;
   }
 
-  /** The connection is gone: whatever was on its way goes again. */
+  /** The connection is gone: whatever was on its way goes again. That says nothing about the piece. */
   lost(): void {
     this.#turn++;
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
-    const busy = this.#busy;
     this.#busy = null;
-    if (busy) this.#unanswered(busy);
   }
 
   #answered(turn: number, answer: PieceAnswer): void {
@@ -106,7 +116,7 @@ export class LogPieceQueue {
       this.pump();
       return;
     }
-    if (!answer) this.#unanswered(sent);
+    if (!answer && this.o.ready()) this.#unanswered(sent);
     this.#later(Math.min((this.o.retryMs ?? RETRY_MS) * 2 ** this.#refused++, MOST_RETRY_MS));
   }
 
@@ -132,4 +142,17 @@ export class LogPieceQueue {
       this.pump();
     }, ms);
   }
+}
+
+function cut(text: string): string[] {
+  const parts: string[] = [];
+  let from = 0;
+  while (text.length - from > MAX_PIECE_CHARS) {
+    const lineEnd = text.lastIndexOf('\n', from + MAX_PIECE_CHARS - 1);
+    const to = lineEnd >= from ? lineEnd + 1 : from + MAX_PIECE_CHARS;
+    parts.push(text.slice(from, to));
+    from = to;
+  }
+  parts.push(text.slice(from));
+  return parts;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LogPieceQueue, MAX_UNANSWERED, type Piece, type PieceAnswer } from '../../electron/modules/log-piece-queue';
+import { LogPieceQueue, MAX_PIECE_CHARS, MAX_UNANSWERED, type Piece, type PieceAnswer } from '../../electron/modules/log-piece-queue';
 
 const wait = (ms = 15) => new Promise((r) => setTimeout(r, ms));
 
@@ -82,17 +82,51 @@ test('an answer from before the restart counts for nothing', () => {
   assert.deepEqual([sent, q.waiting], [0, 1]);
 });
 
-test('"never" drops it; a piece nobody ever answers is given up too', async () => {
-  const { q, s, store, restart, back } = make();
-  const dropped: string[] = [];
-  q.add('no', 'LIVE', { onDropped: () => dropped.push('no') });
-  q.add('too large', 'LIVE', { onDropped: () => dropped.push('too large') });
+test('"never" drops it', () => {
+  const { q, s, store } = make();
+  let dropped = 0;
+  q.add('no', 'LIVE', { onDropped: () => dropped++ });
   q.add('next', 'LIVE');
   store({ ok: false, final: true });
-  for (let i = 0; i < MAX_UNANSWERED; i++) restart(), back();
-  assert.deepEqual(dropped, ['no', 'too large']);
-  await wait();
-  assert.equal(s.sent.at(-1)!.chunk, 'next');
+  assert.deepEqual([dropped, s.sent.at(-1)!.chunk], [1, 'next']);
+});
+
+test('a shaky line throws nothing away', () => {
+  const { q, s, store, restart, back } = make();
+  let dropped = 0;
+  q.add('line', 'LIVE', { onDropped: () => dropped++ });
+  for (let i = 0; i < MAX_UNANSWERED * 3; i++) restart(), back();
+  store();
+  assert.deepEqual([dropped, s.stored], [0, ['line']]);
+});
+
+test('a piece never answered while the connection is up is given up, and the next one goes', async () => {
+  const { q, s } = make();
+  let dropped = 0;
+  q.add('mute', 'LIVE', { onDropped: () => dropped++ });
+  q.add('next', 'LIVE');
+  for (let i = 0; i < MAX_UNANSWERED; i++) {
+    const answer = s.answer!;
+    s.answer = null;
+    answer(undefined);
+    while (!s.answer) await wait(5);
+  }
+  assert.deepEqual([dropped, s.sent.at(-1)!.chunk], [1, 'next']);
+});
+
+test('a large text is cut at line ends, in order, and counts as sent with its last part', () => {
+  const { q, s, store } = make();
+  const line = `${'x'.repeat(999)}\n`;
+  const text = line.repeat(1000);
+  let sent = 0;
+  q.add(text, 'LIVE', { onSent: () => sent++ });
+  while (q.waiting) {
+    assert.equal(sent, 0);
+    store();
+  }
+  assert.ok(s.stored.length === 3 && s.stored.every((p) => p.length <= MAX_PIECE_CHARS && p.endsWith('\n')));
+  assert.equal(sent, 1);
+  assert.equal(s.stored.join('') === text, true);
 });
 
 test('the running game goes before old logs', () => {
