@@ -1,3 +1,4 @@
+import { OTHER_APP, otherTypist } from '../../shared/location/other-app';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
@@ -1085,4 +1086,20 @@ test('auto: just out of a jump a try the ship breaks off is made again after 3 s
   const began = await run(25_000, () => (turn.on = false));
   assert.equal(began.length, 3, `${began} ${g.lines.join('|')}`);
   for (const gap of [began[1] - began[0], began[2] - began[1]]) assert.ok(gap >= 3000 && gap <= 5000, `${gap}`);
+});
+
+test('test build: nothing is typed while the installed app or the earlier test app runs', async () => {
+  assert.equal(otherTypist('"explorer.exe","4","x"\r\n"VOIDLOG.GG.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test 050.exe","12","Console"'), null);
+  const g = auto({ kind: 'standing' });
+  let other: string | null = OTHER_APP;
+  g.deps.otherApp = () => other;
+  await g.a.tick();
+  assert.equal(g.f.pressed.length, 0);
+  assert.match(g.a.view.reason, /other VOIDLOG/);
+  other = null;
+  g.state.now += 1000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
 });
