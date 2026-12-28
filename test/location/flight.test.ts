@@ -109,11 +109,11 @@ const nyx = bodyById('nyx-i')!;
 const site = siteNamed(['Nyx', "Baltz's Main Site"], 'nyx')!;
 const other = siteNamed(["Decker's Central"], 'nyx')!;
 
-function service() {
+function service(system = 'nyx') {
   const o = { now: T, clip: '', names: [] as string[], motion: { ...flight } as Motion, turns: [] as string[] };
   const s = new LocationService({
     readClipboard: () => o.clip, enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => o.motion,
-    system: () => 'nyx', places: () => o.names, onTurn: (b, lat, lon, used) => o.turns.push(`${b} ${lat} ${lon} ${used}`), now: () => o.now,
+    system: () => system, places: () => o.names, onTurn: (b, lat, lon, used) => o.turns.push(`${b} ${lat} ${lon} ${used}`), now: () => o.now,
   });
   const run = (seconds: number) => { for (let i = 0; i < seconds * 4; i++) { o.now += 250; s.tick(); } };
   run(SETTLE_MS / 1000 + 1);
@@ -321,3 +321,57 @@ test('a body whose turn is in doubt says so in the ±, until a reading has check
   assert.equal(TURN_DOUBT_M.fuego, Math.round(Math.PI * bodyById('fuego')!.radius));
 });
 
+
+test('a city\u2019s name never beats a good reading: 3 to 7 km over New Babbage and past Port Tressler', () => {
+  for (const [name, up, away] of [['New Babbage', 5226, 0.3], ['New Babbage', 90, 0.3], ['Port Tressler', 0, 0.5]] as const) {
+    const { o, s, run } = service('stanton'), city = siteNamed([name], 'stanton')!;
+    o.names = ['Stanton', 'microTech', name];
+    for (let t = 0; t < 40; t++) {
+      // flying towards it, never within 1.5 km
+      const spot = { lat: city.lat, lon: city.lon - away + t * 0.001, height: city.height + up };
+      o.motion = { ...flight, speed: up ? 200 : 100, climb: up ? -60 : 0, above: up || null };
+      s.take(pointOf(city.body, spot, o.now), o.now);
+      run(1);
+      const p = s.position()!;
+      assert.ok(p.error < 500, `${name}: ±${p.error}`);
+      assert.ok(Math.abs(p.height - spot.height) < 100, `${name}: ${p.height - spot.height} m off in height`);
+      assert.ok(groundDistance(p, spot, city.body.radius) < 500, `${name}: ${groundDistance(p, spot, city.body.radius)} m off`);
+    }
+  }
+});
+
+test('put at a city with nothing read: the height over its ground is the ship\u2019s own', () => {
+  const { o, s, run } = service('stanton'), city = siteNamed(['New Babbage'], 'stanton')!;
+  o.motion = { ...flight, speed: 20, climb: -20, above: 114, altitude: 1586 };
+  o.names = ['Stanton', 'microTech', 'New Babbage'];
+  run(1);
+  assert.equal(s.carried!.readAt, null);
+  for (const [above, altitude] of [[114, 1586], [51, 1523], [12, 1473]] as const) {
+    o.motion = { ...o.motion, above, altitude };
+    run(1);
+    assert.ok(Math.abs(s.position()!.height - city.height - above) < 1, `${s.position()!.height - city.height} at ${above}`);
+  }
+  // a radar that only repeats the altitude says nothing of the ground
+  o.motion = { ...o.motion, above: 1573, altitude: 1573, climb: 0 };
+  run(1);
+  assert.ok(Math.abs(s.position()!.height - city.height - 112) < 1, `${s.position()!.height - city.height}`);
+});
+
+test('a jump to a named place puts the ship there at once, a station in orbit too, seen as a jump or not', () => {
+  const city = siteNamed(['Area18'], 'stanton')!, station = siteNamed(['Baijini Point'], 'stanton')!;
+  for (const seen of [true, false]) {
+    const { o, s, run } = service('stanton');
+    o.motion = { ...flight, speed: 200 };
+    s.take(pointOf(city.body, { lat: city.lat, lon: city.lon, height: city.height + 3000 }, o.now), o.now);
+    run(30);
+    if (seen) {
+      o.motion = { ...flight, speed: 100_000, quantum: true };
+      run(20);
+    }
+    o.motion = { ...flight, speed: 0 };
+    o.names = ['Stanton', 'ArcCorp', station.name];
+    run(1);
+    const p = s.position()!;
+    assert.ok(groundDistance(p, station, station.body.radius) <= p.error && Math.abs(p.height - station.height) < 2000, `${seen}: ${groundDistance(p, station, station.body.radius)} m off, ${p.height}`);
+  }
+});
