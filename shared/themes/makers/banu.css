@@ -73,13 +73,17 @@
   & .tl .hero .bg .area { fill: #b4512a; opacity: 0.35; }
 
   /* ---- ring: the frame and the wedges are drawn in dials.ts ---- */
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #a5523a; --holo-hi: #f3a187; }
+  & .po .dial { --th-shield: #c4552d; }
   & .tl .scope {
     & .bezel { fill: none; stroke: none; }
     & .inner { stroke: none; }
     & .bg-stop { stop-color: #d9622f; }
     & :is(.dl.soft) { stroke: #2f7a68; }
     & :is(.ticks, .tick-major, .grid, .chevron) { display: none; }
-    & .labels text:not(.down) { fill: var(--th-strong) !important; }
+    /* a healthy side in terracotta with a white number; low and critical numbers keep their own colour */
+    & g.side { --tl-shield: #c4552d; }
+    & .labels text:not(.down, [style*='--tl-warn'], [style*='--tl-bad']) { fill: var(--th-strong) !important; }
   }
 
   /* ---- kill feed ---- */
