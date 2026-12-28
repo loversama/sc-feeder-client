@@ -13,7 +13,8 @@ import { getSettingsWindow, createSettingsWindow } from './window-manager';
 import { setBodycamTrayState } from './tray-manager';
 import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linuxWindowCheckBlocker } from './bodycam-window';
 import { CaptureGate, listsWithoutPictures } from './capture-gate';
-import { HeldCapture } from './held-capture';
+import { HeldCapture, knownReason } from './held-capture';
+import { windowFacts } from './window-facts';
 import { startScript, drawScript, cornerScript } from './capture-page';
 import { BodycamSync, partyAnswer, takesAway, type SyncAck } from './bodycam-sync';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
@@ -163,7 +164,9 @@ const kept = new HeldCapture({
     return openStream(sourceId, { width: BODYCAM_THUMB.width, height: BODYCAM_THUMB.height }, Number(fps), KEPT_OPEN_TIMEOUT_MS, true);
   },
   close: destroyCaptureWindow,
+  reason: (why, key) => knownReason(why, windowFacts(Number(hwndFromSourceId(key.split('|')[0]) || 0))),
   opening: (n) => logger.info(MODULE_NAME, `Opening the capture stream (number ${n} since the app started)`),
+  failed: (why, ms) => logger.warn(MODULE_NAME, `Capture stream failed: ${why}; next try in ${Math.round(ms / 1000)} s`),
 });
 let keptFailures = 0;
 /** A stream that stopped answering this often in a row is opened anew. */
@@ -549,7 +552,8 @@ export function initBodycam(): void {
   });
   // Windows: the kept stream ends the moment there is nobody to capture for
   onGamePoll((running) => {
-    if (!running) kept.release();
+    // the next game is a new window: what failed before says nothing about it
+    if (!running) kept.reset();
   });
   onAuthChange((signedIn) => {
     if (signedIn) return;
