@@ -27,8 +27,10 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
-import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
+import { initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
+import { jumpLine, stepJump } from './jump-estimate';
+import { AfterJump } from '../../../shared/location/after-jump';
 import { positionOf, PositionSender, type Gone, type Source } from './position-sender';
 import { ownExactFrom } from '../telemetry/own-map';
 import { motionLink, sendTelemetry } from '../server-connection';
@@ -66,6 +68,7 @@ const service = new LocationService({
   enabled: () => getTelemetrySettings().locationFromClipboard,
   onRead: () => auto?.playerRead(),
   onEnded: (why) => logger.info(MODULE_NAME, `position ended: ${why}`),
+  onEstimate: (r) => logger.info(MODULE_NAME, `jump estimate (${r.kind}): the reading was ${r.off} m off (± said ${r.said} m)`),
   onReading: (r) => logger.info(MODULE_NAME, `reading: the carried position was ${r.off} m off (± said ${r.said} m) after ${r.seconds} s, at ${r.speed} m/s, direction ${r.course ? 'known' : 'not known'}`),
   onFix: (fix) => getTelemetryRecorder()?.notePosition(fix),
   gameRunning: isGameRunning,
@@ -290,13 +293,39 @@ function momentWatch(): MomentWatch {
 }
 let moments: MomentWatch | null = null;
 
-function source(): Source {
-  const position = service.position();
-  const carry = service.carried;
-  if (!position || !carry) return null;
-  const m = motion(Date.now());
-  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift, velocity: carry.straight?.v };
+/** One tick of following the jump: where it goes is drawn on the own map, where it ended is put on the maps. */
+const afterJump = new AfterJump();
+/** Nothing seen of where the player was holds any more. */
+function playerElsewhere(): void {
+  service.elsewhere();
+  afterJump.reset();
 }
+function followJump(now: number): void {
+  const snap = snapshot(now);
+  // another server or a new start of the game goes through these
+  if (snap?.game?.stage === 'Main menu' || snap?.game?.stage === 'Loading') return playerElsewhere();
+  const s = getTelemetryService();
+  const reading = {
+    now, stage: snap?.trip?.stage ?? null, distance: snap?.trip?.distance ?? null, progress: snap?.trip?.progress ?? null,
+    heading: (s ? shipSample(s.state, now)?.heading : null) ?? null, altitude: motion(now)?.altitude ?? null,
+    position: service.position(), known: routeJumpTarget(),
+  };
+  const after = afterJump.step(reading, stepJump(reading), jumpLine(now));
+  if (after === 'left') service.leftBody();
+  else if (after) service.estimate(after, now);
+}
+
+function source(): Source {
+  const on = service.onMap();
+  if (!on) return null;
+  const { position, point, kind, near, carry } = on;
+  const m = motion(Date.now());
+  // a last place stands still: no speed, course or climb
+  return { position, point, kind, near, heading: m?.heading ?? null, speed: carry ? m?.speed ?? null : null, aboard: !!m?.aboard, climb: carry?.climb, course: carry?.course, drift: carry?.drift, velocity: carry?.straight?.v };
+}
+
+/** An old last place stays on this PC: what others see of an ended position, and for how long, is the server's. */
+const uploaded = (s: Source): Source => (s?.kind === 'last' ? null : s);
 
 function registerIpc(): void {
   ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view, display: hud.working }));
@@ -318,15 +347,18 @@ export function initLocation(): void {
   getTelemetryService()?.on('event', (e: MomentEvent) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
     moments?.event(e);
+    // after the death marker has taken the spot
+    if (e.type === 'player_dead' || e.type === 'player_respawn') playerElsewhere();
   });
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => (noteSending(), moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
+  sendTimer = setInterval(() => (noteSending(), followJump(Date.now()), moments?.tick(), sender.tick(uploaded(source()), streaming() && sharesPosition(), Date.now(), gone())), 500);
   // the app's own Map page has the player's position from here, without the server
   ownExactFrom((now) => {
     const s = streaming() && !motion(now)?.quantum ? source() : null;
-    return s ? positionOf(s, now) : null;
+    const out = s ? positionOf(s, now) : null;
+    return out && s?.near ? { ...out, near: s.near } : out;
   });
   startMotionStream(getTelemetryService(), () => { const s = source(); return s && !(s as { kind?: string }).kind && streaming() && sharesPosition() ? positionOf(s, Date.now()) : null; }, motionLink, (line) => logger.info(MODULE_NAME, line),
     () => (streaming() && getTelemetrySettings().telemetryShare ? shipNow(getTelemetryService()?.state.section('vehicle', Date.now())?.state as Record<string, any> | undefined) : null));

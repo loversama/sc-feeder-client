@@ -2,6 +2,7 @@
  * The position for the server (LIVE-LOCATION format): at most once a second, only when it changed, again every 10 s
  * while it does not, cleared when it ends. Only while telemetry is shared. No Electron import.
  */
+import type { PlaceKind } from '../../../shared/location/after-jump';
 import type { LivePosition } from '../../../shared/location/carry';
 
 export const MIN_EVERY_MS = 1000;
@@ -40,9 +41,13 @@ export type Position = {
   error: number;
   place?: string;
   mode?: 'ship' | 'foot';
+  /** Absent: from a reading. Else where the player could last be (shared/location/after-jump.ts). */
+  kind?: PlaceKind;
 };
 
 export type Source = {
+  kind?: PlaceKind;
+  near?: string[];
   position: LivePosition;
   /** The point itself, for a reading in open space. */
   point: { x: number; y: number; z: number };
@@ -76,6 +81,7 @@ export function positionOf(s: NonNullable<Source>, now: number): Position | null
     error: p.error,
     ...(p.near ? { place: p.near.id } : {}),
     mode: s.aboard ? 'ship' : 'foot',
+    ...(s.kind ? { kind: s.kind } : {}),
   };
 }
 
