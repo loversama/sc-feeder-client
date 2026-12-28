@@ -69,16 +69,16 @@
   & .tl .hero .bg .area { fill: #8c2429; opacity: 0.45; }
 
   /* ---- ring: four spikes through the rim, four daggers in the gaps ---- */
-  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #b32027; --holo-hi: #ee5f68; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #c0251a; --holo-hi: #fb604c; }
   /* the dial in the concept's dark red, without the violet of the page's lines */
-  & :is(.tl .scope, .po .dial) { --th-line: #8c1f24; --th-line-soft: #4c1215; --th-acc2: #c9343b; }
+  & :is(.tl .scope, .po .dial) { --th-line: #96231b; --th-line-soft: #521510; --th-acc2: #d63a2c; }
   & .tl .scope .bg-stop { stop-color: #e0202c; }
   & .tl .scope .bezel { fill: #140405; stroke: var(--th-line); stroke-width: 1.4; }
   & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 1.2 7.047; }
   & .tl .scope .tick-major { stroke: #e0767a; }
   & .tl .scope .chevron { display: none; }
   /* a healthy side in deep blood red, well under the bright red of an alarm; its number stays bone white */
-  & :is(.tl .scope g.side, .po .dial) { --tl-shield: #bf262e; --th-shield: #bf262e; }
+  & :is(.tl .scope g.side, .po .dial) { --tl-shield: #d0301f; --th-shield: #d0301f; }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 2 4; }
 
