@@ -462,22 +462,28 @@ const esperia: Dial = {
   at: (i, n) => middle(i, n, 69),
 };
 
-/* ---- Vanduul: four long spikes through a ring of claws ---- */
+/* ---- Vanduul: a slim split ring; in the middle of each side it grows into a spike, which fills with the side ---- */
 const vanduul: Dial = {
-  ship: 0.8,
-  still: [{ d: RIGHT.map((d) => `M${at(d, 66)}L${at(d + 3.2, 85)}L${at(d, 104)}L${at(d - 3.2, 85)}Z`).join(''), ink: 'acc' }, { d: BETWEEN.map((d) => `M${at(d, 74)}L${at(d + 1.6, 90)}L${at(d - 1.6, 90)}Z`).join(''), ink: 'acc', o: 0.7 }],
+  ship: 0.95,
+  fine: true,
+  still: [
+    { d: arc(0, 360, 77), ink: 'soft', w: 0.9 },
+    { d: BETWEEN.map((d) => `M${at(d, 66)}L${at(d + 1.7, 82)}L${at(d, 91)}L${at(d - 1.7, 82)}Z`).join(''), ink: 'acc2' },
+  ],
   turn: [],
   side: (i, n, level) => {
-    const all = reach(i, n, 10), [c, d] = part(all, i, n, level), m = (all[0] + all[1]) / 2, half = (all[1] - all[0]) / 2;
-    // each half of a side is a claw: broad at the spike, sharp at its end
-    const inn = (x: number) => (n === 1 ? 80 : 91 - 13 * Math.sqrt(Math.max(0, 1 - Math.abs(x - m) / half)));
+    const all = reach(i, n, 12), [c, d] = part(all, i, n, level), m = (i * 360) / n;
+    // 1 on the spike's line, 0 where the plain ring begins
+    const rise = (x: number) => (n === 1 ? 0 : Math.max(0, 1 - Math.abs(x - m) / 10) ** 3);
+    const out = (x: number) => 88.5 + 16 * rise(x), inn = (x: number) => 82.5 - 8 * rise(x);
     return [
-      { d: shape(all[0], all[1], inn, () => 91), ink: 'side', o: 0.26 },
-      ...(level > 0 ? [{ d: shape(c, d, inn, () => 91), ink: 'side' as const }] : []),
-      { d: shape(all[0], all[1], inn, () => 91), ink: 'side', w: 1 },
+      { d: shape(all[0], all[1], inn, out, 1), ink: 'side', o: level > 0 ? 0.2 : 0.32 },
+      ...(level > 0 ? [{ d: shape(c, d, inn, out, 1), ink: 'side' as const }] : []),
+      { d: shape(all[0], all[1], inn, out, 1), ink: 'side', w: 0.8, o: 0.9 },
+      ...(n > 1 ? [{ d: rays([m], 77, 97), ink: 'ground' as const, w: 1.2 }] : []),
     ];
   },
-  at: (i, n) => middle(i, n, 59),
+  at: (i, n) => middle(i, n, 67),
 };
 
 const DIALS: Record<string, Dial> = { aopoa, banu, anvil, drake, origin, aegis, rsi, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };

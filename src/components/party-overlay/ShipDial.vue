@@ -138,5 +138,5 @@ const LETTERS = [
 .dl { fill: none; stroke-linejoin: round; }
 .dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
 .dl.line { stroke: var(--th-line); } .dl.soft { stroke: var(--th-line-soft); } .dl.acc { stroke: var(--th-acc); } .dl.acc2 { stroke: var(--th-acc2); } .dl.data { stroke: var(--th-data); }
-.df.ground { fill: var(--th-bg); } .df.data { fill: var(--th-data); } .df.line { fill: var(--th-line); } .df.soft { fill: var(--th-line-soft); } .df.acc { fill: var(--th-acc); } .df.acc2 { fill: var(--th-acc2); }
+.dl.ground { stroke: var(--th-bg); } .df.ground { fill: var(--th-bg); } .df.data { fill: var(--th-data); } .df.line { fill: var(--th-line); } .df.soft { fill: var(--th-line-soft); } .df.acc { fill: var(--th-acc); } .df.acc2 { fill: var(--th-acc2); }
 </style>

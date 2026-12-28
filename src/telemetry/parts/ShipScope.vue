@@ -280,7 +280,7 @@ const ariaLabel = computed(() => {
 .dl { fill: none; stroke-linejoin: round; }
 .dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
 .dl.line { stroke: var(--th-line, var(--tl-line)); } .dl.soft { stroke: var(--th-line-soft, var(--tl-line-soft)); } .dl.acc { stroke: var(--tl-acc); } .dl.acc2 { stroke: var(--th-acc2, var(--tl-acc)); } .dl.data { stroke: var(--th-data, var(--tl-acc)); }
-.df.ground { fill: var(--tl-bg); } .df.data { fill: var(--th-data, var(--tl-acc)); } .df.line { fill: var(--th-line, var(--tl-line)); } .df.soft { fill: var(--th-line-soft, var(--tl-line-soft)); } .df.acc { fill: var(--tl-acc); } .df.acc2 { fill: var(--th-acc2, var(--tl-acc)); }
+.dl.ground { stroke: var(--tl-bg); } .df.ground { fill: var(--tl-bg); } .df.data { fill: var(--th-data, var(--tl-acc)); } .df.line { fill: var(--th-line, var(--tl-line)); } .df.soft { fill: var(--th-line-soft, var(--tl-line-soft)); } .df.acc { fill: var(--tl-acc); } .df.acc2 { fill: var(--th-acc2, var(--tl-acc)); }
 g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
 
 .o-fill { fill: currentColor; fill-opacity: 0.14; }
