@@ -433,6 +433,7 @@ test('auto: the unproven try waits three seconds without a key and is one per ar
   assert.equal(g.a.willAsk('space', g.state.fixAt, g.state.arrivedAt), false);
   g.state.arrivedAt = g.state.now;
   assert.equal(await wait(4000), 2);
+  await wait(30_000);
   g.state.arrivedAt = g.state.now;
   assert.equal(await wait(4000), 3);
   assert.equal(g.a.stopped, true);
@@ -519,12 +520,11 @@ test('due: just arrived or landed, or old and too far off; not a good or a recen
 });
 
 test('auto: a line they are typing holds back even their own key', async () => {
-  const g = auto({ on: false });
-  g.a.askOnce();
+  const g = auto({});
   await g.a.tick();
-  const before = g.f.sent.length;
   await tap(g, VK.enter);
   await tap(g, VK.w);
+  const before = g.f.sent.length;
   g.a.askOnce();
   await g.a.tick();
   assert.equal(g.f.sent.length, before);
@@ -769,8 +769,8 @@ test('auto: after a jump it asks at the first calm moment, also right after a tr
   assert.equal((await afterJump({})).ms, 0);
   assert.equal((await afterJump({ asked: 8000 })).ms, 0, 'the gap of 30 s does not apply');
   const held = await afterJump({ heldMs: 3000 });
-  assert.equal(held.ms, 4450, '1.5 s after the last moment the key was down');
-  assert.ok(held.lines.some((l) => l === 'position 4450 ms after the jump, waited for keys in use'), held.lines.join('|'));
+  assert.equal(held.ms, 3950, '1 s after the last moment the key was down: it is due');
+  assert.ok(held.lines.some((l) => l === 'position 3950 ms after the jump, waited for keys in use'), held.lines.join('|'));
 });
 
 test('auto: an answer with the place from before the jump is asked again shortly', async () => {

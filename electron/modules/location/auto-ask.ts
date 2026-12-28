@@ -44,6 +44,8 @@ export const SUMMARY_MS = 60_000;
 export const UNSURE_MS = 10_000;
 /** A try without an answer is made again after this, twice, before the usual gaps count. */
 export const NO_ANSWER_RETRY_MS = 20_000;
+/** One broken-off try in this long is all the short pause may cost: after one, the usual pause until it is over. */
+export const BROKEN_WINDOW_MS = 600_000;
 /** A line the player began (Enter, then letters) is theirs this long after the last letter. */
 export const TYPING_MS = 10_000;
 const TYPING_KEYS = [0x20, ...Array.from({ length: 43 }, (_, n) => 0x30 + n)];
@@ -219,6 +221,9 @@ export class AutoAsk {
   #pause: { why: string } | null = null;
   /** The last try brought nothing and the next needn't keep the usual gaps. */
   #quick = false;
+  #silentAt = 0;
+  /** The last try the player broke off: for BROKEN_WINDOW_MS after it the short pause is not used. */
+  #lastBrokenAt: number | null = null;
   /** What was in the way last while the game was in front. */
   #inGame: { why: string; since: number } | null = null;
   #fixAt: number | null = null;
@@ -421,6 +426,7 @@ export class AutoAsk {
     if (!d.gameRunning()) {
       this.#ownLine = this.#pause = this.#inGame = this.#dueSince = null;
       this.#quick = false;
+      this.#lastBrokenAt = null;
       this.#watch.reset();
       this.#lastAskAt = null;
       this.#onceUntil = 0;
@@ -584,7 +590,8 @@ export class AutoAsk {
         if (this.#waiting !== NOTHING) this.note((this.#waiting = NOTHING));
         return;
       }
-      if (now < this.#retryAt) return;
+      // an arrival since the unanswered try is its own reason
+      if (now < this.#retryAt && !(this.#quick && freshArrival && landedAt! > this.#silentAt)) return;
       if (now < this.#restUntil) return this.#wait('resting after a broken try');
       const soonest = this.#soonest(reason, situation);
       if (now < soonest) return this.#wait('asked a short while ago');
@@ -596,7 +603,7 @@ export class AutoAsk {
     if (!once && this.#unsureSince !== null && now - this.#unsureSince < UNSURE_MS && this.#lastKeyAt !== null && this.#lastKeyAt > this.#unsureSince) return this.#wait(UNSURE_WAIT);
     const onFoot = situation.situation === 'foot';
     const hurry = !once && due;
-    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: hurry ? this.#lastPressAt : this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : hurry ? DUE_QUIET_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
+    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: hurry ? this.#lastPressAt : this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : hurry && !(this.#lastBrokenAt !== null && now - this.#lastBrokenAt < BROKEN_WINDOW_MS) ? DUE_QUIET_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
     // their own order: a guessed screen or chat, a pause, a fight or the gear don't count
     if (once) Object.assign(facts, { open: this.#ownLine?.typedAt != null ? 'chat' : null, quietMs: 0, lastFightAt: null, landing: false });
     const bad = badMoment({ ...facts, clipboardSafe: true });
@@ -642,9 +649,11 @@ export class AutoAsk {
         this.#lastFootAskAt = null;
         this.#retryAt = d.now() + NO_ANSWER_RETRY_MS;
         this.#quick = true;
+        this.#silentAt = d.now();
         this.#broken = 0;
       } else if (result === 'interrupted' || result === 'away') {
         this.#quick = false;
+        this.#lastBrokenAt = d.now();
         // the player broke it off: left alone for 20 s, after three in a row for two minutes
         this.#count.broken++;
         this.#brokenAt = d.now();
@@ -718,7 +727,7 @@ export class AutoAsk {
     this.#countSince = now;
     const waited = [...c.waited].filter(([, ms]) => ms >= 500).map(([w, ms]) => `${w} ${Math.round(ms / 1000)} s`);
     const passed = [...c.passed].map(([w, n]) => `${w} ${n}`).join(', ') || 'none';
-    const due = c.dueMs ? `, due ${Math.round(c.dueMs / 1000)} s, calm pauses of ${DUE_QUIET_MS} ms while due ${c.pauses}, used ${c.used}, passed by: ${passed}` : '';
+    const due = c.dueMs ? `, due ${Math.round(c.dueMs / 1000)} s, calm one-second pauses while due ${c.pauses}, used ${c.used}, passed by: ${passed}` : '';
     if (c.tries || waited.length || c.dueMs) this.note(`last minute: tries ${c.tries}, answered ${c.answered}, not sent ${c.notSent}, broken by the player ${c.broken}, waited: ${waited.join(', ') || 'nothing'}${due}, gaps of ${GAPS_MS.join('/')} ms: ${this.#gaps.join('/')}`);
     this.#gaps.fill(0);
     this.#count = newCount();
