@@ -66,7 +66,7 @@ export type Fix = {
 };
 
 /** A position for the maps when there is no real one. */
-export type Held = { position: LivePosition; point: Vec; kind: PlaceKind; near?: string[]; /** The last real reading. */ readAt: number };
+export type Held = { position: LivePosition; point: Vec; kind: PlaceKind; near?: string[]; /** The last real reading. */ readAt: number; /** Where the game said the player was then. */ where: string[] };
 export type OnMap = { position: LivePosition; point: Vec; kind?: PlaceKind; near?: string[]; carry?: Carry };
 
 export class LocationService {
@@ -149,10 +149,19 @@ export class LocationService {
     this.#keep(now);
   }
 
+  /** A place the game names since, that the kept position cannot be: it names neither the body nor less than before. */
+  #outdated(held: Held, now: number): boolean {
+    const names = this.#d.places?.(now) ?? [];
+    const plain = (x: string) => x.trim().toLowerCase();
+    const body = plain(held.position.bodyName);
+    return !!names.length && !names.some((x) => plain(x) === body) && !names.every((x, i) => plain(x) === plain(held.where[i] ?? ''));
+  }
+
   #keep(now: number): void {
     const real = this.position();
+    if (!real && this.#held && this.#outdated(this.#held, now)) this.#held = null;
     // its time is when it was last seen
-    if (real?.bodyId) this.#held = { position: { ...real, estimate: true, fixAt: now }, point: this.#carry!.point, kind: 'last', readAt: real.fixAt };
+    if (real?.bodyId) this.#held = { position: { ...real, estimate: true, fixAt: now }, point: this.#carry!.point, kind: 'last', readAt: real.fixAt, where: this.#d.places?.(now) ?? [] };
     else if (real || (this.#held && this.#system && this.#held.position.system !== this.#system)) this.#held = null;
   }
 
@@ -335,8 +344,13 @@ export class LocationService {
     const at = { lat: spot.lat, lon: spot.lon, height: spot.height };
     this.#held = {
       position: { system: body.system, bodyId: body.id, bodyName: body.name, ...at, estimate: true, error: Math.round(spot.error), fixAt: readAt, near: nearestPlace(body, at) },
-      point: pointOf(body, at, now), kind, near, readAt,
+      point: pointOf(body, at, now), kind, near, readAt, where: this.#d.places?.(now) ?? [],
     };
+  }
+
+  /** Dead and woken elsewhere, or another server: no position from before says anything, the carried one either. */
+  elsewhere(): void {
+    this.#carry = this.#held = this.#slide = null;
   }
 
   /** The player has left the body: what was kept of it goes. */

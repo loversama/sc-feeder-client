@@ -14,6 +14,8 @@ export type AfterSpot = { spot: Spot; kind: Exclude<PlaceKind, 'last'>; near?: s
 const ARC_USUAL_M = 75_000, ARC_TOP_M = 100_000;
 /** Of the length: how far off a spot from compass and length alone may be. */
 const WORKED_SHARE = 0.08;
+/** The compass counts as the course at the start only this early in the jump: it turns along the way. */
+const HEADING_UNTIL = 0.2;
 /** Where a broken-off jump stopped, on the line to its target. */
 const BROKEN_ERROR = 20_000;
 
@@ -21,13 +23,18 @@ export class AfterJump {
   #start: { bodyId: string; lat: number; lon: number; height: number; error: number } | null = null;
   #jump: { heading: number | null; length: number | null; line: JumpLine | null } | null = null;
 
+  /** Dead, or another server: a jump from here on starts from nothing seen before. */
+  reset(): void {
+    this.#start = this.#jump = null;
+  }
+
   /** Every tick, after JumpWatch. 'left': the jump goes further than round this body, so nothing of it is kept. */
   step(r: JumpReading, arrived: Arrival | null, line: JumpLine | null): AfterSpot | 'left' | null {
     if (r.stage === 'travelling') {
       const jump = (this.#jump ??= { heading: null, length: null, line: null });
       jump.line = line;
-      if (jump.length === null && r.progress !== null && r.distance !== null && r.progress < 0.9 && r.heading !== null) {
-        jump.heading = r.heading;
+      if (jump.heading === null && r.progress !== null && r.progress < HEADING_UNTIL) jump.heading = r.heading;
+      if (jump.length === null && r.progress !== null && r.distance !== null && r.progress < 0.9) {
         jump.length = r.distance / (1 - r.progress);
       }
       const body = this.#start ? bodyById(this.#start.bodyId) : null;

@@ -294,8 +294,15 @@ let moments: MomentWatch | null = null;
 
 /** One tick of following the jump: where it goes is drawn on the own map, where it ended is put on the maps. */
 const afterJump = new AfterJump();
+/** Nothing seen of where the player was holds any more. */
+function playerElsewhere(): void {
+  service.elsewhere();
+  afterJump.reset();
+}
 function followJump(now: number): void {
   const snap = snapshot(now);
+  // another server or a new start of the game goes through these
+  if (snap?.game?.stage === 'Main menu' || snap?.game?.stage === 'Loading') return playerElsewhere();
   const s = getTelemetryService();
   const reading = {
     now, stage: snap?.trip?.stage ?? null, distance: snap?.trip?.distance ?? null, progress: snap?.trip?.progress ?? null,
@@ -339,6 +346,8 @@ export function initLocation(): void {
   getTelemetryService()?.on('event', (e: MomentEvent) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
     moments?.event(e);
+    // after the death marker has taken the spot
+    if (e.type === 'player_dead' || e.type === 'player_respawn') playerElsewhere();
   });
   service.start();
   initRoute(winKeys());
