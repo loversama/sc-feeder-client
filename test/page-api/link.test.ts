@@ -1,7 +1,7 @@
 /** The /frontend connection: opened only while needed, as a wall-only socket, handed out once the server knows us. */
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { opened } from './link-stubs.cjs';
+import { opened, setting } from './link-stubs.cjs';
 import { getFrontendSocket, needFrontend, renewFrontend } from '../../electron/modules/frontend-connection';
 
 test('nobody needs it: nothing is opened; the first opens one, the last closes it', async () => {
@@ -44,5 +44,17 @@ test('another account gets a new connection; signed out none', () => {
 test('a server that cannot be reached throws nothing: the socket keeps trying by itself', () => {
   needFrontend('wall', true);
   assert.doesNotThrow(() => opened.at(-1).fire('connect_error', new Error('websocket error')));
+  needFrontend('wall', false);
+});
+
+test('offline mode: nothing is opened, whoever needs it', () => {
+  setting.offline = true;
+  const count = opened.length;
+  needFrontend('wall', true);
+  renewFrontend(true);
+  assert.equal(opened.length, count);
+  setting.offline = false;
+  renewFrontend(true); // switched back: whoever still needs it gets it
+  assert.equal(opened.length, count + 1);
   needFrontend('wall', false);
 });
