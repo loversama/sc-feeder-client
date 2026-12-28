@@ -407,25 +407,38 @@ const octBand = (a: number, b: number, inner: number, outer: number) => {
   const corners = spread(-382.5, 45, 26).filter((d) => d > a + 0.01 && d < b - 0.01), degs = [a, ...corners, b], o = eight(outer), i = eight(inner);
   return `M${degs.map((d) => at(d, o(d))).join('L')}L${[...degs].reverse().map((d) => at(d, i(d))).join('L')}Z`;
 };
+const keystone = (m: number) => `M${at(m - 9.5, eight(77.5)(m - 9.5))}L${at(m, 97)}L${at(m + 9.5, eight(77.5)(m + 9.5))}Z`;
 const gatac: Dial = {
-  ship: 0.84,
+  ship: 0.95,
+  fine: true,
   still: [
-    { d: octBand(0, 360, 71, 95), ink: 'ground' },
-    { d: `M${spread(22.5, 45, 8).map((d) => at(d, eight(95)(d))).join('L')}Z`, ink: 'line', w: 1.4 },
-    { d: spread(22.5, 45, 8).map((d) => octBand(d - 7, d + 7, 90, 93)).join(''), ink: 'acc' },
+    { d: octBand(0, 360, 73, 92.5), ink: 'ground' },
+    // the plate between two sides, and the keystone in the middle of each
+    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'line', o: 0.55 },
+    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'acc', w: 1 },
+    { d: RIGHT.map((m) => octBand(m + 11.5, m + 41.5, 89.5, 92.5) + octBand(m + 48.5, m + 78.5, 89.5, 92.5)).join(''), ink: 'line', o: 0.8 },
+    { d: RIGHT.map((m) => octBand(m + 11.5, m + 41.5, 73.5, 75) + octBand(m + 48.5, m + 78.5, 73.5, 75)).join(''), ink: 'line' },
   ],
   turn: [],
   side: (i, n, level) => {
-    const all = reach(i, n, 7), [c, d] = part(all, i, n, level);
+    const all = reach(i, n, 7), m = (all[0] + all[1]) / 2, c = part(all, i, n, level);
+    // two plates to a side, left and right of its keystone; other counts have no keystone of their own
+    const plates = (inner: number, outer: number, from = all[0], to = all[1]) => (n === 4 ? [[all[0], m - 10.5], [m + 10.5, all[1]]] : [all])
+      .map(([a, b]) => (Math.min(b, to) - Math.max(a, from) > 0.2 ? octBand(Math.max(a, from), Math.min(b, to), inner, outer) : '')).join('');
+    const lit = n === 4 ? plates(78, 87.5, ...litPart(all, i, level)) : plates(78, 87.5, ...c);
     return [
-      { d: octBand(all[0], all[1], 77, 87), ink: 'side', o: 0.22 },
-      ...(level > 0 ? [{ d: octBand(c, d, 77, 87), ink: 'side' as const }] : []),
-      { d: octBand(all[0], all[1], 72.5, 75), ink: 'side', o: 0.7 },
-      { d: octBand(all[0], all[1], 77, 87), ink: 'side', w: 1.1 },
+      { d: plates(78, 87.5), ink: 'side', o: level > 0 ? 0.18 : 0.3 },
+      ...(level > 0 ? [{ d: lit, ink: 'side' as const, w: 5, o: 0.16 }, { d: lit, ink: 'side' as const }] : []),
+      { d: plates(78, 87.5), ink: 'side', w: 0.9 },
     ];
   },
-  at: (i, n) => middle(i, n, 63),
+  at: (i, n) => middle(i, n, 66.5),
 };
+/** The lit stretch of a side of two plates: the keystone between them doesn't count as strength. */
+function litPart([a, b]: [number, number], i: number, level: number): [number, number] {
+  const m = (a + b) / 2, half = m - 10.5 - a, long = (2 * half * Math.max(0, Math.min(100, level))) / 100, all = long > half ? long + 21 : long;
+  return fromBottom(i, 4) ? [b - all, b] : [a, a + all];
+}
 
 /* ---- Esperia: heavy arcs with stepped ends and wide gaps, a second ring outside ---- */
 /** A stretch from c to d of an arc that gets thinner in two steps towards its ends a and b. */

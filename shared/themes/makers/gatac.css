@@ -76,8 +76,8 @@
   & .tl .hero .bg .area { fill: var(--th-acc); opacity: 0.3; }
 
   /* ---- ring: eight sides in three layers. The shield sides stay the app's own arcs in their strength colour, cut to the eight sides ---- */
-  & .tl .scope :is(.ticks, .tick-major) { display: none; }
-  & .tl .scope { & .bezel { fill: none; stroke: none; } & .inner { stroke: none; } & .chevron { fill: var(--th-acc2); } & .grid { stroke: var(--th-line); stroke-dasharray: 5 4; } }
+  & .tl .scope :is(.ticks, .tick-major, .chevron) { display: none; }
+  & .tl .scope { & .bezel { fill: none; stroke: none; } & .inner { stroke: none; } & .grid { stroke: var(--th-line); stroke-dasharray: 5 4; } }
 
   /* ---- kill feed ---- */
   & .story { clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); }
