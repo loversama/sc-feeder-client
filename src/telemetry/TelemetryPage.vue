@@ -4,7 +4,7 @@
  * Works with no internet and no login. Shown in the main window and, as `standalone`, in its own window.
  */
 import { flightWord } from './widgets/local-format';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import './theme.css';
 import LinkedText from '../components/feed/LinkedText.vue';
 import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent } from '../../shared/telemetry/live-model';
@@ -23,10 +23,15 @@ import DownBanner from './parts/DownBanner.vue';
 import PeopleMenu from './parts/PeopleMenu.vue';
 
 const props = withDefaults(defineProps<{ active?: boolean; standalone?: boolean; openPlayer?: TelemetryPerson | null }>(), { active: true, standalone: false, openPlayer: null });
-const t = provideTelemetry(toRef(props, 'active'));
+// while its content is in the window of its own, the docked page rests: set below, once the person is known
+const poppedOut = ref(false);
+const rests = ref(false);
+const t = provideTelemetry(computed(() => props.active && !rests.value));
 const { row, ship, events, now, state, own, person, openPerson, frame } = t;
 
 watch(() => props.openPlayer, (p) => openPerson(p), { immediate: true });
+// somebody opened from the feed shows here: the other window stays on its own
+watch([poppedOut, () => !!person.value], ([out, somebody]) => (rests.value = !props.standalone && out && !somebody), { immediate: true });
 
 // --- view: Auto follows the player, anything else is pinned ------------------------------------------
 const PIN = props.standalone ? 'telemetry.view.window' : 'telemetry.view';
@@ -173,7 +178,6 @@ onMounted(() => {
 onBeforeUnmount(() => ro?.disconnect());
 
 // --- pop-out -----------------------------------------------------------------------------------------
-const poppedOut = ref(false);
 const onTop = ref(false);
 let off: (() => void) | undefined;
 onMounted(async () => {
@@ -196,7 +200,11 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 <template>
   <div ref="frameEl" class="tl-frame">
   <i v-if="standalone" class="window-drag" aria-hidden="true" />
-  <div class="tl tlp" :class="{ standalone, portrait }" :style="zoom === 1 ? undefined : { zoom }">
+  <div v-if="rests" class="tl tlp away" data-test="popped-out">
+    <p>Telemetry is open in its own window.</p>
+    <button type="button" class="th-key" @click="popout">Show that window</button>
+  </div>
+  <div v-else class="tl tlp" :class="{ standalone, portrait }" :style="zoom === 1 ? undefined : { zoom }">
     <header class="bar">
       <button v-if="person" type="button" class="back" data-test="person-back" @click="openPerson(null)">Back</button>
       <div class="chip" :class="chip.cls"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="chip.icon" /></svg><span>{{ chip.label }}</span></div>
@@ -240,6 +248,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 </template>
 
 <style scoped>
+.away { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; height: 100%; }
+.away button { padding: 8px 16px; cursor: pointer; }
 /* Own window: the bar is the title bar, with room for the window buttons. */
 .standalone .bar { margin-right: 146px; }
 .window-drag { bottom: auto; height: 52px; }

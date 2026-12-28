@@ -304,3 +304,17 @@ test('Org, Party and Cams are never taller than the page: their one line of text
         assert.ok(rows * row + (rows - 1) * gap <= height + 0.01, `${view} ${size} ${height}`);
       }
 });
+
+test('feed: a page that is behind gets no queue, only one new frame once it has caught up', async (t) => {
+  const s = fakeService();
+  const feed = new TelemetryPageFeed({ source: s.src, intervalMs: 20 });
+  t.after(() => feed.stop());
+  const got: TelemetryPageFrame[] = [];
+  s.frame(frames.at(-1)!.frame, Date.now());
+  feed.subscribe(1, (f) => got.push(f), true, true);
+  for (let i = 0; i < 20; i++) s.frame(frames.at(-1)!.frame, Date.now()), await sleep(10);
+  assert.equal(got.length, 1, 'nothing more until the page says it has the first');
+  feed.seen(1);
+  await sleep(100);
+  assert.equal(got.length, 2);
+});
