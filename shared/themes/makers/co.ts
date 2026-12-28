@@ -5,7 +5,7 @@ export const CO: Theme = {
   id: 'co',
   name: 'Consolidated Outland',
   color: {
-    bg: '#07090b', panel: '#10161a', raise: '#1d272d',
+    bg: '#07090b', panel: '#1b2227', raise: '#212a30',
     strong: '#ffffff', text: '#e8eef0', dim: '#afbfc6', faint: '#8fa1aa', title: '#ffffff',
     line: '#45565f', lineSoft: '#263137', track: '#263138',
     acc: '#27dff2', accHi: '#62e9f7', acc2: '#d3f75c', onAcc: '#021316',

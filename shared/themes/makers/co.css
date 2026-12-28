@@ -1,9 +1,9 @@
 /* Titles and values in Oxanium (SIL Open Font License), running text in Inter. */
 :root[data-theme='co'] {
-  --lime: var(--th-acc2); --band: #3a4b55;
+  --lime: var(--th-acc2); --band: #33424a;
   --k-ground: var(--th-bg); --k-bar: #10161a; --k-edge: var(--th-line); --k-round: 4px;
   --k-own: linear-gradient(90deg, #0d5a63, #14272c 78%); --k-lost: linear-gradient(90deg, #5c2023, #22181b 78%);
-  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><rect x='.75' y='.75' width='58.500' height='58.500' rx='4.500' fill='$panel' stroke='$line' stroke-width='1.5'/></svg>`);
+  --frame: none; --surface: var(--th-panel);
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><rect x='.75' y='.75' width='58.500' height='58.500' rx='4.500' fill='#191a16' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><rect x='.75' y='.75' width='58.500' height='58.500' rx='4.500' fill='#1d1418' stroke='$alarm' stroke-width='1.5'/></svg>`);
   --clip: inset(-1px round 6px);
@@ -15,13 +15,13 @@
   & .tl :is(.id span) { color: var(--th-dim); }
 
   /* ---- title row: one flat grey band, a turquoise triangle ---- */
-  & .tl .th-head { background: var(--band); border-bottom-color: var(--band);
+  & .tl .th-head { background: linear-gradient(#fff, #fff) 0 0 / 100% 2px no-repeat, var(--band); border-bottom-color: var(--band);
     & .th-mark { width: 10px; height: 6px; margin-right: 1px; transform: none; clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--th-acc); }
     & .th-pattern { visibility: hidden; }
     & .th-tag { color: #e6eef1; }
   }
-  & .tl .t-bad .th-head { background: #552126; & .th-mark { background: var(--th-alarm); margin-right: 3px; } }
-  & .tl .t-warn .th-head { background: #51431b; & .th-mark { background: var(--tl-warn); } & .th-tag { color: #ffd257; } }
+  & .tl .t-bad .th-head { background: linear-gradient(var(--th-alarm), var(--th-alarm)) 0 0 / 100% 2px no-repeat, #552126; & .th-mark { background: var(--th-alarm); margin-right: 3px; } }
+  & .tl .t-warn .th-head { background: linear-gradient(#fbbf24, #fbbf24) 0 0 / 100% 2px no-repeat, #51431b; & .th-mark { background: var(--tl-warn); } & .th-tag { color: #ffd257; } }
   & .tl .sec > header > i { flex: 0 0 9px; width: 9px; height: 6px; transform: none; clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--th-acc); }
 
   /* ---- header in a white rim; keys as flat pads ---- */
@@ -67,5 +67,7 @@
   /* ---- kill feed ---- */
   & .story { border-radius: 4px; }
   & .story:is(.win, .loss) { border-left-color: var(--tone); }
-  & .story:not(.win, .loss) { background: #151d22; box-shadow: inset 0 0 0 1px #34434b; }
+  & .story:not(.win, .loss) { background: var(--th-panel); }
+  & :is(.story, .story.win) { box-shadow: inset 0 2px 0 #fff; }
+  & .story.loss { box-shadow: inset 0 2px 0 var(--tone); }
 }

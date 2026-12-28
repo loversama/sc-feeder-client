@@ -3,7 +3,7 @@
   --k-ground: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 4px), radial-gradient(ellipse at 45% 35%, #0c2418, var(--th-bg) 75%);
   --k-bar: #07150e; --k-edge: var(--th-line); --k-round: 0;
   --k-own: #1f4a33; --k-lost: #4a1613;
-  --edge: var(--th-line); --band: #21402f;
+  --edge: #6fb08c; --band: #1b3a2b;
 
   /* ---- letters ---- */
   & .tl :is(.tl-k, .tl-sub, .tl-state, .tl-empty, .th-tag, .chip, .id span, .cells > .cell > span, .link, .rail button, .latest, .run b, .tg, .bar button, dt) { font-family: var(--th-face-title); letter-spacing: 0.06em; }
@@ -13,7 +13,7 @@
   & .tl .hero .tl-v { letter-spacing: -0.05em; text-shadow: 0 0 16px rgba(176, 243, 201, 0.3); }
 
   /* ---- frame: one heavy square line, the title on a solid band ---- */
-  & .tl .th-in::before { border: 2px solid var(--edge); border-image: none; background: rgba(7, 21, 14, 0.92); }
+  & .tl .th-in::before { border: 3px solid var(--edge); border-image: none; background: rgba(7, 21, 14, 0.92); }
   & .tl :is(.ov > .bar, .rail, .tick, .ticker, .log), & .tl.tlp > .bar { box-shadow: inset 0 0 0 1px var(--th-line); }
   & .tl .th-panel.t-bad { --edge: var(--th-alarm); --band: #4b1916; }
   & .tl .th-panel.t-warn { --edge: var(--tl-warn); --band: #463813; }

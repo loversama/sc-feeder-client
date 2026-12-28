@@ -26,7 +26,7 @@
     & .th-mark { visibility: hidden; }
     & .th-title { position: relative; color: var(--th-on-acc); border: 0 solid transparent; border-image: var(--plate) 13 30 13 24 fill / 13px 30px 13px 24px / 8px 21px 7px 28px stretch; }
     & .th-pattern { height: 10px; opacity: 1; margin-left: 14px; -webkit-mask: linear-gradient(90deg, #000 20%, transparent 96%); mask: linear-gradient(90deg, #000 20%, transparent 96%);
-      background: linear-gradient(var(--t), var(--t)) 40px 2px / 100% 1.5px no-repeat, linear-gradient(var(--t), var(--t)) 40px 6.5px / 100% 1.5px no-repeat, svg(`<svg viewBox='0 0 34 10' width='34' height='10' fill='none' stroke='$acc2' stroke-width='2.6'><path d='M1 0L5.500 5L1 10' stroke-opacity='.35'/><path d='M12 0L16.500 5L12 10' stroke-opacity='.65'/><path d='M23 0L27.500 5L23 10'/></svg>`) 0 0 / 34px 10px no-repeat; }
+      background: linear-gradient(var(--t), var(--t)) 62px 2px / 100% 1.5px no-repeat, linear-gradient(var(--t), var(--t)) 62px 6.5px / 100% 1.5px no-repeat, svg(`<svg viewBox='0 0 60 10' width='60' height='10' fill='$acc2'><path d='M0 0H9L16 5L9 10H0L7 5Z' fill-opacity='.4'/><path d='M19 0H28L35 5L28 10H19L26 5Z' fill-opacity='.7'/><path d='M38 0H47L54 5L47 10H38L45 5Z'/></svg>`) 0 0 / 60px 10px no-repeat; }
     & .th-tag { color: var(--th-text); }
   }
   & .tl .th-panel.t-bad .th-head { --t: var(--th-alarm); background: rgba(255, 80, 70, 0.1); & .th-title { background: none; box-shadow: none; color: var(--th-on-alarm); border-image-source: var(--plate-bad); }
