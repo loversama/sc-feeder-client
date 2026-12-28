@@ -1,6 +1,6 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
 import { UNCONFIRMED_M, wayTo, type LivePosition } from '../../../shared/location/carry';
-import { bearing, bodyById, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
+import { bearing, bodyById, type NearPlace, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
 import { cardinal, GOALS_MAX, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import type { MissionGoal } from '../../../shared/missions/goals';
@@ -152,21 +152,50 @@ export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMark
 /** `seen`: the heading is where the camera looks (read off the screen), which comes in steps. */
 export type Direction = { strip: StripKind; heading: number; ship?: boolean; seen?: boolean };
 
+/** A place this near is where you stand. */
+export const UNDERFOOT_M = 150;
+/** A place takes the spot of one already listed only when it is this much nearer. */
+const CLEARLY = 0.9;
+
+/** The `count` nearest places, without two of nearly the same distance taking turns. */
+export class NearPlaces {
+  #ids = new Set<string>();
+
+  next(all: NearPlace[], count: number): NearPlace[] {
+    const away = all.filter((p) => p.distance > UNDERFOOT_M).sort((a, b) => a.distance - b.distance);
+    const kept = away.filter((p) => this.#ids.has(p.id)).slice(0, count);
+    for (const p of away) {
+      if (kept.includes(p)) continue;
+      if (kept.length < count) kept.push(p);
+      else {
+        const far = kept.reduce((a, b) => (b.distance > a.distance ? b : a), kept[0]);
+        if (!far || p.distance >= far.distance * CLEARLY) break;
+        kept[kept.indexOf(far)] = p;
+      }
+      kept.sort((a, b) => a.distance - b.distance);
+    }
+    this.#ids = new Set(kept.map((p) => p.id));
+    return kept.sort((a, b) => a.distance - b.distance);
+  }
+}
+
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
-export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = []): CompassState {
+export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = [], places?: NearPlace[]): CompassState {
   // a position out in space has no north, whatever is remembered
   const strip: StripKind = me && !me.bodyId ? 'none' : direction.strip;
   const heading = strip === 'none' ? 0 : Math.round(direction.heading * 10) / 10;
   const people = me ? markersFor(me, myPoint, others, now) : [];
   const max = strip === 'none' ? LIST_MAX : PEOPLE_MAX;
-  const markers = people.slice(0, max);
+  // listed places, never one underfoot; the nearest has a spot kept for it
+  const listed = (places ?? (me?.near ? [me.near] : [])).filter((p) => p.distance > UNDERFOOT_M);
+  const room = max - (listed.length ? 1 : 0);
+  const markers = people.slice(0, room);
   const more = people.length - markers.length;
   // goals take what room people leave
-  if (me) markers.push(...goalMarkers(me, goals).slice(0, max - markers.length));
+  if (me) markers.push(...goalMarkers(me, goals).slice(0, room - markers.length));
   // then your own markers
-  if (me) markers.push(...ownMarks(me, myPoint, own, now).slice(0, max - markers.length));
-  // The nearest listed place, as long as it is not underfoot and there is a place left.
-  if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
+  if (me) markers.push(...ownMarks(me, myPoint, own, now).slice(0, room - markers.length));
+  markers.push(...listed.slice(0, max - markers.length).map((p): CompassMarker => ({ key: `place:${p.id}`, label: p.name, bearing: p.bearing, distance: p.distance, kind: 'place' })));
   // a list has no strip to show where: on a planet or moon the direction is said instead
   if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
   return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}) };

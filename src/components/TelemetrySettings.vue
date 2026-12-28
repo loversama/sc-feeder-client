@@ -24,6 +24,7 @@ type Settings = {
   compassOrg: boolean;
   missionGoals: boolean;
   compassMarkers: boolean;
+  compassPlaces: number;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -365,6 +366,11 @@ onUnmounted(() => clearInterval(timer));
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show your map markers on the compass">
         <el-switch :model-value="settings.compassMarkers" aria-label="Show your map markers on the compass" @change="(v: boolean) => save({ compassMarkers: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Places on the compass" help="The nearest ones on your planet or moon.">
+        <el-select :model-value="settings.compassPlaces" aria-label="Places on the compass" style="width: 140px" @change="(v: number) => save({ compassPlaces: v })">
+          <el-option v-for="n in [0, 1, 3, 5]" :key="n" :label="n ? String(n) : 'None'" :value="n" />
+        </el-select>
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />

@@ -13,9 +13,11 @@ import { compassArea, compassBounds, type Rect } from './compass-place';
 import { gameWindow, type GameWindow } from './game-window';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
-import { Calm, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
+import { Calm, NearPlaces, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
 import { myMarkers } from './own-markers';
 import type { OwnMarker } from '../../../shared/location/own-markers';
+import { bodyById, placesNear, type NearPlace } from '../../../shared/location/geo';
+import type { LivePosition } from '../../../shared/location/carry';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import { getCarried, getLivePosition, getViewDirection } from './location-manager';
@@ -42,6 +44,7 @@ let routed = false;
 const calm = new Calm();
 const gate = new StripGate();
 const direction = new Heading();
+const nearby = new NearPlaces();
 /** The last one drawn, and when telemetry was last there. */
 let held: CompassState | null = null;
 let heldAt = 0;
@@ -81,6 +84,12 @@ function move(w: BrowserWindow, to: Rect): void {
   w.setBounds({ x, y, width, height });
   // onto a screen with another scaling the first call sizes by the old one
   w.setBounds({ x, y, width, height });
+}
+
+/** The listed places to show, on the planet or moon one is on. */
+function placesFor(me: LivePosition | null): NearPlace[] {
+  const body = me?.bodyId ? bodyById(me.bodyId) : null;
+  return body ? nearby.next(placesNear(body, me!), getTelemetrySettings().compassPlaces) : [];
 }
 
 /** The last real /showlocation; a named site the game mentions is not one. */
@@ -165,7 +174,8 @@ function tick(): void {
       const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle, view: looking });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-      const state = compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target));
+      const me = getLivePosition();
+      const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
       const drawn = calm.next(way.seen ? { ...state, seen: true } : state, now);
       held = gate.next(drawn, now, motion.aboard);
       // gone softly: the window stays for the fade

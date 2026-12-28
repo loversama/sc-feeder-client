@@ -1,6 +1,6 @@
 import { handedMarkers, ownMarkers, sharedMarkers } from '../../shared/location/own-markers';
 import { ownMarks } from '../../electron/modules/location/compass-state';
-import { StripGate, Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
+import { StripGate, Calm, NearPlaces, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import { compassArea, compassBounds } from '../../electron/modules/location/compass-place';
@@ -404,4 +404,36 @@ test('the compass stands on the screen of the game, inside its window, unless a 
   assert.equal(compassArea([main, side], main, 1, side.bounds), main.bounds);
   assert.equal(compassArea([main, side], main, 9, side.bounds), side.bounds, 'a screen that is gone');
   assert.equal(compassArea([main, side], main, 0, null), main.bounds);
+});
+
+const at = (id: string, distance: number) => ({ id, name: `Made Up ${id}`, distance, bearing: 90 });
+
+test('the three nearest places, and the third keeps its spot until another is clearly nearer', () => {
+  const near = new NearPlaces();
+  const ids = (...all: ReturnType<typeof at>[]) => near.next(all, 3).map((p) => p.id).join('');
+  assert.equal(ids(at('u', 40), at('a', 500), at('b', 900), at('c', 2000), at('d', 2100)), 'abc', 'never the one underfoot');
+  assert.equal(ids(at('a', 500), at('b', 900), at('c', 2000), at('d', 1900)), 'abc', '5 % nearer is not enough');
+  assert.equal(ids(at('a', 500), at('b', 900), at('c', 2000), at('d', 1700)), 'abd');
+  assert.equal(ids(at('b', 900), at('c', 2000), at('d', 1700)), 'bdc', 'one gone, its spot is filled');
+  assert.deepEqual(near.next([at('a', 500)], 0), []);
+});
+
+test('places take the room that is left, and the nearest always has a spot', () => {
+  const me = { system: 'stanton', bodyId: 'daymar', lat: 0, lon: 0, height: 0, error: 0, estimate: false, near: null } as unknown as LivePosition;
+  const people = [1, 2, 3, 4, 5, 6, 7].map((n): OtherPosition => ({ key: `p${n}`, name: `Test_${n}`, kind: 'party', system: 'stanton', bodyId: 'daymar', lat: 0, lon: n, height: 0, estimate: false, stale: false }));
+  const way = { strip: 'nose' as const, heading: 0 };
+  const places = [at('a', 500), at('b', 900), at('c', 1500)];
+  const kinds = (n: number, list = places) => compassState(way, me, null, people.slice(0, n), 1000, [], [], list).markers.map((m) => m.kind[1] === 'a' ? 'P' : 'L').join('');
+  assert.equal(kinds(2), 'PPLLL');
+  assert.equal(kinds(7), 'PPPPPL');
+  assert.equal(kinds(7, []), 'PPPPPP');
+  assert.equal(compassState(way, me, null, people, 1000, [], [], places).more, 2);
+});
+
+test('of two places close together the nearer one has the first row for its name, and names never cover each other', () => {
+  const m = (key: string, bearing: number, distance: number): CompassMarker => ({ key, label: `Made Up Outpost ${key}`, bearing, distance, kind: 'place' });
+  const placed = place(0, [m('far', 8, 5000), m('near', 2, 800), m('third', 5, 9000)]);
+  assert.equal(placed.find((p) => p.key === 'near')!.row, 0);
+  const rows = placed.filter((p) => p.row >= 0).map((p) => p.row);
+  assert.equal(new Set(rows).size, rows.length);
 });

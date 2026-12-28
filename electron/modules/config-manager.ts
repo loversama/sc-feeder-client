@@ -135,6 +135,7 @@ const schema = {
   /** Goals of your missions on the compass */
   missionGoals: { type: 'boolean', default: true },
   compassMarkers: { type: 'boolean', default: true },
+  compassPlaces: { type: 'number', default: 3 },
   /** Send /showlocation in the game by itself (Windows) */
   locationAutoAsk: { type: 'boolean', default: true },
   /** Smallest time between two, seconds (10..30) */
@@ -515,6 +516,7 @@ export type TelemetrySettings = {
   compassOrg: boolean;
   missionGoals: boolean;
   compassMarkers: boolean;
+  compassPlaces: number;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -523,7 +525,7 @@ export type TelemetrySettings = {
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'locationFromDisplay', 'compassOverlay', 'compassOrg', 'missionGoals', 'compassMarkers', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'locationFromDisplay', 'compassOverlay', 'compassOrg', 'missionGoals', 'compassMarkers', 'compassPlaces', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
@@ -581,7 +583,7 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
   for (const k of TELEMETRY_SETTING_KEYS) {
     if (patch[k] === undefined) continue;
     const v = patch[k];
-    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' || k === 'routeNextKey' ? Number.isInteger(v) : typeof v === 'boolean';
+    const ok = k === 'compassPlaces' ? [0, 1, 3, 5].includes(v as number) : k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' || k === 'routeNextKey' ? Number.isInteger(v) : typeof v === 'boolean';
     if (ok) (store as any).set(k, k === 'locationAskKey' || k === 'routeNextKey' ? pickKey(v) : v);
     if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
     if (ok && k === 'compassOverlay') (store as any).set(COMPASS_TOUCHED_KEY, true);
