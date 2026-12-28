@@ -1,3 +1,5 @@
+import { ownMarkers } from '../../shared/location/own-markers';
+import { ownMarks } from '../../electron/modules/location/compass-state';
 import { StripGate, Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
@@ -312,4 +314,25 @@ test('the camera\'s direction, read off the screen: on foot and where the ship g
   calm.next(state, 0);
   const next = calm.next({ ...state, heading: 120 }, 100);
   assert.ok(next.heading > 80 && next.heading < 120, 'glides between two looks');
+});
+
+test('own markers: placed from the account list, within a million miles, three at most, after goals', () => {
+  const body = bodyById('daymar')!;
+  const spot = (lat: number, lon: number) => ({ system: body.system, body: 'daymar', lat, lon });
+  const list = ownMarkers({
+    markers: [
+      ...[1, 2, 3, 4].map((n) => ({ id: `made-up-${n}`, spot: { name: `Spot ${n}`, ...spot(0, n) } })),
+      { id: 'made-up-far', spot: { name: 'Far away', system: body.system, space: { x: 9e10, y: 0, z: 0 } } },
+      { id: 'made-up-else', spot: { name: 'Elsewhere', system: 'pyro', space: { x: 0, y: 0, z: 0 } } },
+      { id: 'made-up-bad', spot: { name: 'No place', system: body.system } },
+    ],
+    moments: [{ id: 'made-up-ship', kind: 'ship', age: 1000, spot: spot(0, 0.5) }, { id: 'made-up-old', kind: 'death', age: 90_000_000, spot: spot(0, 0) }],
+  }, 1000);
+  assert.deepEqual(list.map((m) => m.name), ['Your ship', 'Spot 1', 'Spot 2', 'Spot 3', 'Spot 4', 'Far away', 'Elsewhere']);
+  const me = { system: body.system, bodyId: 'daymar', lat: 0, lon: 0, height: 0, error: 0, estimate: false } as LivePosition;
+  const marks = ownMarks(me, null, list, 1000);
+  assert.deepEqual(marks.map((m) => [m.label, m.kind]), [['Your ship', 'marker'], ['Spot 1', 'marker'], ['Spot 2', 'marker']]);
+  assert.equal(Math.round(marks[1].bearing), 90);
+  const state = compassState({ strip: 'nose', heading: 90 }, me, null, [], 1000, [], list);
+  assert.deepEqual(state.markers.slice(0, 3).map((m) => m.label), ['Your ship', 'Spot 1', 'Spot 2']);
 });

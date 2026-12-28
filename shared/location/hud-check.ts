@@ -2,11 +2,13 @@
  * Whether what was read off the screen can be true. A misread digit is the danger, so a reading is only taken when it
  * fits the game's own other row for the same place and the reading a moment before. Pure.
  */
-import { bodyAt, deg, pointOf, spotOn, rad, type Body, type Vec } from './geo';
+import { ALL_BODIES, bodyAt, deg, pointOf, spotOn, rad, type Body, type Vec } from './geo';
 import type { Hud } from './hud-read';
 
 /** The two rows print the same place in two frames: further apart than this (metres) means a misread. */
 const FRAMES_M = 100;
+/** A row further than this from its centre is a large frame's: a planet's or the system's. */
+const LARGE_M = 50_000;
 /** Between two readings: the speed telemetry gives, with room, and this much on top. */
 const SPEED_ROOM = 1.3;
 const SLACK_M = 150;
@@ -45,6 +47,15 @@ export class HudCheck {
     const { root } = hud;
     if (!root) return null;
     const body = bodyAt(root, system);
+    // a large row that is neither the system's place nor the body's: one of the two is misread
+    const odd = hud.zones.filter((z) => Math.hypot(z.x, z.y, z.z) > LARGE_M && distance(z, root) > FRAMES_M);
+    const contradicted = body
+      ? !!odd.length && !planetRow(root, hud.zones, body)
+      : odd.some((z) => ALL_BODIES.some((b) => (!system || b.system === system) && Math.abs(Math.hypot(z.x, z.y, z.z) / b.radius - 1) < 0.02));
+    if (contradicted) {
+      this.#last = null;
+      return null;
+    }
     let taken: Taken = { p: root, at: null };
     if (body) {
       const fromCentre = { x: root.x - body.centre.x, y: root.y - body.centre.y, z: root.z - body.centre.z };

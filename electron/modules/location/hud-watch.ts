@@ -12,8 +12,12 @@ export const HUD_EVERY_MS = 1000;
 export const HUD_STANDING_MS = 3000;
 /** Slower than this is standing, m/s; on foot, where no speed is said, moving less than this between two readings. */
 const STILL_M = 1;
-/** This many looks in a row showing nothing but one colour: the screen can not be read here, for good. */
+/**
+ * This many looks, this far apart, showing nothing but one colour while nothing was ever read: the screen can not be
+ * read here, until the game starts again. After a reading, a black screen is the game's own (a death, a fade).
+ */
 const UNREADABLE_LOOKS = 3;
+export const UNREADABLE_APART_MS = 10_000;
 /** This long without a reading that holds, and /showlocation is typed again. */
 export const HUD_LOST_MS = 5000;
 /** A look this often for the first minutes in the game, then less often. */
@@ -44,7 +48,8 @@ export type HudDeps = {
   release(): void;
   motion(now: number): { speed: number | null; quantum: boolean } | null;
   system(now: number): string | null;
-  take(p: Vec, at: number): void;
+  /** `root`: the system's row of the same picture. */
+  take(p: Vec, at: number, root: Vec): void;
   log(line: string): void;
   now?(): number;
 };
@@ -57,6 +62,8 @@ export class HudWatch {
   #view: View | null = null;
   #stoodAt: Vec | null = null;
   #unreadable = 0;
+  #unreadableAt = -Infinity;
+  #everRead = false;
   #viewAt = 0;
   /** When the last picture looked at was taken. */
   #pictureAt = -Infinity;
@@ -121,11 +128,14 @@ export class HudWatch {
         this.#readAt = now - (HUD_LOST_MS - BACK_MS);
       }
       if (seen === 'unreadable') {
-        if (++this.#unreadable === UNREADABLE_LOOKS) this.#d.log('display: unreadable');
+        if (!this.#everRead && now - this.#unreadableAt >= UNREADABLE_APART_MS) {
+          this.#unreadableAt = now;
+          if (++this.#unreadable === UNREADABLE_LOOKS) this.#d.log('display: unreadable');
+        }
         return this.#missed(now);
       }
       if (seen) this.#unreadable = 0;
-      if (seen?.root) this.#found(seen, now);
+      if (seen?.root) (this.#everRead = true), this.#found(seen, now);
       else this.#missed(now);
     } catch (err) {
       if (round !== this.#round) return;
@@ -163,7 +173,7 @@ export class HudWatch {
       return;
     }
     this.#noRowSince = null;
-    this.#d.take(taken.p, at);
+    this.#d.take(taken.p, at, seen.root!);
     this.#readAt = at;
   }
 
@@ -189,7 +199,9 @@ export class HudWatch {
     this.#round++;
     this.#readAt = this.#known = this.#view = this.#misses = this.#searchSince = this.#stoodAt = null;
     this.#nextAt = 0;
-    this.#pictureAt = -Infinity;
+    this.#pictureAt = this.#unreadableAt = -Infinity;
+    this.#unreadable = 0;
+    this.#everRead = false;
     this.#noRowSince = null;
     this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();

@@ -1,6 +1,8 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
 import { gameFolderFound } from '../channel-manager';
-import { clipboard, ipcMain } from 'electron';
+import { app, clipboard, ipcMain } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getTelemetrySettings, getCurrentLogPath } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
@@ -12,10 +14,13 @@ import { readCorner, releaseReader } from './hud-capture';
 import { namesDisplayInfo } from '../telemetry/user-cfg';
 import type { View } from '../../../shared/location/hud-view';
 import { useGoalSystem } from './mission-goals';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
+import { sendMoment } from './moments-sender';
+import { MomentWatch, type MomentEvent } from './moment-watch';
+import { onOwnShipLost } from './ship-lost';
+import type { MomentFacts } from '../../../shared/location/moments';
+import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
 import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
@@ -63,6 +68,7 @@ const service = new LocationService({
   places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
   onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
   system: (now) => systemOf(now),
+  onTurnRead: (body, degrees) => logger.info(MODULE_NAME, `turn of ${body} read off the display: ${degrees} degrees`),
 });
 
 /** The game's own settings file, looked at now and then (read only). */
@@ -71,7 +77,7 @@ function displayInfoNamed(): boolean {
   if (Date.now() - cfgNamed.at > 10_000) {
     let is = false;
     try {
-      is = namesDisplayInfo(readFileSync(path.join(path.dirname(getCurrentLogPath()), 'user.cfg'), 'utf8'));
+      is = namesDisplayInfo(fs.readFileSync(path.join(path.dirname(getCurrentLogPath()), 'user.cfg'), 'utf8'));
     } catch {
       // no user.cfg
     }
@@ -92,7 +98,7 @@ const hud = new HudWatch({
   release: releaseReader,
   motion,
   system: systemOf,
-  take: (p, at) => service.take(p, at, true),
+  take: (p, at, root) => service.take(p, at, root),
   log: (line) => logger.info(MODULE_NAME, line),
 });
 let hudTimer: NodeJS.Timeout | null = null;
@@ -215,6 +221,44 @@ function gone(): Gone {
 }
 let sendTimer: NodeJS.Timeout | null = null;
 
+function momentFacts(now: number): MomentFacts {
+  const names = snapshot(now)?.where?.path.map((x) => x.name) ?? [];
+  const system = systemOf(now);
+  return { now, position: service.position(), point: service.carried?.point ?? null, site: siteNamed(names, system), system };
+}
+
+/** Own death and the ship left behind, for the private markers on the map (the website's switch decides whether they are kept). */
+function momentWatch(): MomentWatch {
+  const file = path.join(app.getPath('userData'), 'ship-marker.json');
+  return new MomentWatch({
+    // only from the running game (when it closes, telemetry reports the ship as left too), and only while shared
+    wanted: () => streaming() && isGameRunning() && getTelemetrySettings().telemetryShare,
+    facts: momentFacts,
+    motion,
+    ship: (now) => getTelemetryService()?.state.self(now).ship?.className ?? null,
+    send: (moment) => void sendMoment(moment),
+    store: {
+      load: () => {
+        try {
+          const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+          return typeof m?.ship === 'string' && typeof m?.at === 'number' ? { ship: m.ship, at: m.at } : null;
+        } catch {
+          return null;
+        }
+      },
+      save: (mark) => {
+        try {
+          if (mark) fs.writeFileSync(file, JSON.stringify(mark));
+          else fs.rmSync(file, { force: true });
+        } catch (err) {
+          logger.info(MODULE_NAME, `ship marker not remembered: ${(err as Error).message}`);
+        }
+      },
+    },
+  });
+}
+let moments: MomentWatch | null = null;
+
 function source(): Source {
   const position = service.position();
   const carry = service.carried;
@@ -238,13 +282,16 @@ export function initLocation(): void {
     if (status === 'streaming') watchGame('location');
     else unwatchGame('location');
   });
-  getTelemetryService()?.on('event', (e: { type: string }) => {
+  moments = momentWatch();
+  onOwnShipLost((name) => moments?.shipLost(name));
+  getTelemetryService()?.on('event', (e: MomentEvent) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
+    moments?.event(e);
   });
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone()), 500);
+  sendTimer = setInterval(() => (moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
   const win = winKeys();
   if (!win) return;
   hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);

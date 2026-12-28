@@ -320,6 +320,8 @@ const NUM = '(-?[0-9O]+\\.[0-9O]+)([a-z?]{1,2})';
 const ZONE = new RegExp(`[Z2]\\S{1,4}\\s*(.*?)\\s*P[o0]s[:;.?]{0,2}\\s*${NUM}\\s+${NUM}\\s+${NUM}`);
 /** The rows that give the position in the system's own frame. */
 const SYSTEM = /[o0][l1i]ar|[RF][ro0][o0]t/;
+/** Large frames of their own that are neither a planet's nor the system's: nothing is read from them. */
+const OTHER_FRAME = /[s5]e[co0]t[o0]r|[l1i]uster/i;
 const CAM_DIR = /(?:C\S|la)\S{3,4}:\s*(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})/;
 const number = (t: string) => Number(t.replace(/O/g, '0'));
 
@@ -331,7 +333,7 @@ export function parseHud(lines: string[]): Pick<Hud, 'root' | 'zones' | 'camDir'
       const [x, y, height] = [2, 4, 6].map((i) => number(z[i]) * (z[i + 1].length === 2 ? 1000 : 1));
       const p = { x, y, z: height };
       if (SYSTEM.test(z[1])) out.root ??= p;
-      else out.zones.push(p);
+      else if (!OTHER_FRAME.test(z[1])) out.zones.push(p);
     }
     if (d) out.camDir = [number(d[1]), number(d[2]), number(d[3])];
   }

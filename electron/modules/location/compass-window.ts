@@ -13,6 +13,8 @@ import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
 import { Calm, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
+import { myMarkers } from './own-markers';
+import type { OwnMarker } from '../../../shared/location/own-markers';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import { getCarried, getLivePosition, getViewDirection } from './location-manager';
@@ -119,6 +121,12 @@ function createWindow(): BrowserWindow {
   return w;
 }
 
+/** Your own markers for the compass; the one a route goes to has its ring already. */
+function ownFor(now: number, routed: string | undefined): OwnMarker[] {
+  if (!getTelemetrySettings().compassMarkers) return [];
+  return myMarkers(now).filter((m) => m.name.toLowerCase() !== routed?.toLowerCase());
+}
+
 function tick(): void {
   const on = getTelemetrySettings().compassOverlay;
   const running = isGameRunning();
@@ -151,7 +159,7 @@ function tick(): void {
       const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle, view: looking });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-      const state = compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals());
+      const state = compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target));
       const drawn = calm.next(way.seen ? { ...state, seen: true } : state, now);
       held = gate.next(drawn, now);
       // gone softly: the window stays for the fade

@@ -23,6 +23,7 @@ type Settings = {
   compassOverlay: boolean;
   compassOrg: boolean;
   missionGoals: boolean;
+  compassMarkers: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -350,11 +351,14 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
       </template>
-      <SettingRow label="Compass" help="At the top of the game, in ships near planets and moons.">
+      <SettingRow label="Compass" help="At the top of the game, near planets and moons: in ships, and on foot while the game's display is read.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show mission goals on the compass">
         <el-switch :model-value="settings.missionGoals" aria-label="Show mission goals on the compass" @change="(v: boolean) => save({ missionGoals: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Show your map markers on the compass">
+        <el-switch :model-value="settings.compassMarkers" aria-label="Show your map markers on the compass" @change="(v: boolean) => save({ compassMarkers: v })" />
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />

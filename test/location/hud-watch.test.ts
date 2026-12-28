@@ -10,7 +10,7 @@ import { viewOf, forwardOf } from '../../shared/location/hud-view';
 import { cornerScript } from '../../electron/modules/capture-page';
 import { unreadable } from '../../electron/modules/location/hud-grab';
 import { namesDisplayInfo } from '../../electron/modules/telemetry/user-cfg';
-import { readHud, type Picture } from '../../shared/location/hud-read';
+import { parseHud, readHud, type Picture } from '../../shared/location/hud-read';
 
 const body = ALL_BODIES[0];
 const at = (dx: number) => ({ x: body.centre.x + dx, y: body.centre.y + body.radius, z: body.centre.z + 1000 });
@@ -221,7 +221,7 @@ test('standing: a reading every three seconds is enough', async () => {
   assert.deepEqual(new Set(r.looks.slice(3).map((t, i, a) => (i ? t - a[i - 1] : HUD_STANDING_MS))), new Set([HUD_STANDING_MS]));
 });
 
-test('nothing but one colour, three looks in a row: not looked at again, one word in the log', async () => {
+test('never anything but one colour: three looks far enough apart, then not again this game start', async () => {
   const lines: string[] = [];
   let looks = 0;
   const { watch, run, r } = rig({ read: async () => (looks++, 'unreadable'), log: (l) => lines.push(l) });
@@ -232,5 +232,39 @@ test('nothing but one colour, three looks in a row: not looked at again, one wor
   await watch.tick();
   r.wanted = true;
   await run(10 * 60_000);
-  assert.equal(looks, 3, 'also after the game was closed and started again');
+  assert.equal(looks, 6, 'the game closed and started again: looked at afresh');
+});
+
+test('a black screen after a reading never ends the reading, nor do quick looks count', async () => {
+  let shown: 'picture' | 'black' = 'picture';
+  const { watch, run } = rig({ read: async (known) => (shown === 'black' ? 'unreadable' : readHud(picture, known)) });
+  await run(5000);
+  shown = 'black';
+  await run(30 * 60_000);
+  shown = 'picture';
+  await run(6 * 60_000);
+  assert.ok(watch.working);
+  let looks = 0;
+  const fresh = rig({ named: () => (looks < 3 ? looks % 2 === 0 : false), read: async () => (looks++, 'unreadable') });
+  await fresh.run(5000);
+  fresh.r.named = false;
+  await fresh.run(5 * 60_000);
+  assert.ok(looks > 3, 'three looks within seconds are one');
+});
+
+test('a row that contradicts the system\'s: nothing is taken, however steady', () => {
+  const zone = local(0);
+  for (const [what, root, row] of [
+    ['one wrong digit in the system row', { ...at(0), y: at(0).y + 100_000 }, zone],
+    ['one wrong digit in the planet\'s row', at(0), { ...zone, y: zone.y + 10_000 }],
+    ['a digit that throws the system row out of the planet\'s space', { ...at(0), y: at(0).y + 9e8 }, zone],
+  ] as const) {
+    const c = new HudCheck();
+    for (const ms of [0, 1000, 2000]) assert.equal(c.accept({ root, zones: [row] }, ms, 0, body.system), null, what);
+  }
+  const space = { x: 9e11, y: 0, z: 0 };
+  const c = new HudCheck();
+  c.accept({ root: space, zones: [space] }, 0, 0, body.system);
+  assert.ok(c.accept({ root: space, zones: [space] }, 1000, 0, body.system), 'the system\'s own row twice is no contradiction');
+  assert.deepEqual(parseHud(['Zone: sector_1 Pos: 90.0km 90.0km 0.0km', 'Zone: cluster_2 Pos: 90.0km 90.0km 0.0km']).zones, []);
 });
