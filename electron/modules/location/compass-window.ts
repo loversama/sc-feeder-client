@@ -45,6 +45,8 @@ const calm = new Calm();
 const gate = new StripGate();
 const direction = new Heading();
 const nearby = new NearPlaces();
+/** The screen reading has given a direction since the game started. */
+let screenRead = false;
 /** The last one drawn, and when telemetry was last there. */
 let held: CompassState | null = null;
 let heldAt = 0;
@@ -157,6 +159,7 @@ function tick(): void {
   // null away from planets and moons, where the game's heading stands still (shared/location/heading.ts)
   const heading = motion?.heading ?? null;
   const looking = motion ? getViewDirection()?.heading ?? null : null;
+  screenRead = running && (screenRead || looking !== null);
   // minimised or not to be seen: nothing on the screen. Behind another window it stays.
   const game = running ? gameWindow(now) : null;
   let compass: CompassState | null = null;
@@ -177,7 +180,8 @@ function tick(): void {
       const me = getLivePosition();
       const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
       const drawn = calm.next(way.seen ? { ...state, seen: true } : state, now);
-      held = gate.next(drawn, now, motion.aboard);
+      const reading = getTelemetrySettings();
+      held = gate.next(drawn, now, motion.aboard, screenRead && reading.locationFromDisplay && reading.locationFromClipboard);
       // gone softly: the window stays for the fade
       if (stripDrawn && !held) hideAt = now + GOING_MS;
       stripDrawn = !!held;

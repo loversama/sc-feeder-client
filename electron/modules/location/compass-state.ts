@@ -383,6 +383,11 @@ export const FOOT_SHOW_MS = 5000;
 export const FOOT_HOLD_MS = 10_000;
 export const FOOT_BACK_MS = 10_000;
 export const FOOT_AGAIN_MS = 60_000;
+/**
+ * Without the screen reading there is no compass on foot, and a ship's section that comes and goes there must not
+ * bring one up again and again: soon after it went that way, a ship has to be there this long.
+ */
+export const SHIP_AGAIN_MS = 20_000;
 
 /**
  * No compass where there is no heading to trust: only the ship's own counts, not a direction walked and not none.
@@ -393,30 +398,37 @@ export class StripGate {
   #lostSince: number | null = null;
   #shown: CompassState | null = null;
   #goneAt: number | null = null;
+  /** When a ship was last left, or its section lost. */
+  #leftAt: number | null = null;
+  #aboard = false;
 
-  /** `aboard`: in a ship, where the heading is the ship's own. */
-  next(state: CompassState | null, now: number, aboard = true): CompassState | null {
+  /** `aboard`: in a ship, where the heading is the ship's own. `screen`: the screen reading is on and has worked. */
+  next(state: CompassState | null, now: number, aboard = true, screen = true): CompassState | null {
+    if (!screen && !aboard && this.#aboard && (this.#shown || this.#leftAt !== null)) this.#leftAt = now;
+    this.#aboard = aboard;
     if (state?.strip === 'nose') {
       this.#lostSince = null;
       this.#since ??= now;
       const again = this.#goneAt !== null && now - this.#goneAt < FOOT_AGAIN_MS;
-      const wait = aboard ? SHOW_AFTER_MS : again ? FOOT_BACK_MS : FOOT_SHOW_MS;
+      const flapped = !screen && this.#leftAt !== null && now - this.#leftAt < FOOT_AGAIN_MS;
+      const wait = aboard ? (flapped ? SHIP_AGAIN_MS : SHOW_AFTER_MS) : again ? FOOT_BACK_MS : FOOT_SHOW_MS;
       return this.#shown || now - this.#since >= wait ? (this.#shown = state) : null;
     }
     this.#since = null;
     if (!this.#shown) return null;
     this.#lostSince ??= now;
-    if (now - this.#lostSince >= (aboard ? HIDE_AFTER_MS : FOOT_HOLD_MS)) {
+    if (now - this.#lostSince >= (aboard ? HIDE_AFTER_MS : screen ? FOOT_HOLD_MS : 0)) {
       this.#shown = null;
       this.#goneAt = now;
     }
-    // held on foot: the strip stands where it was, the marks and their distances go on
-    if (!aboard && this.#shown && state) return { ...this.#shown, markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more };
+    // held on foot: the strip stands where it was, dimmed (a reading is good for 4 s), the marks and distances go on
+    if (!aboard && this.#shown && state) return { ...this.#shown, held: true, markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more };
     return this.#shown;
   }
 
   /** A menu, death or no game: gone at once. */
   reset(): void {
-    this.#since = this.#lostSince = this.#shown = this.#goneAt = null;
+    this.#since = this.#lostSince = this.#shown = this.#goneAt = this.#leftAt = null;
+    this.#aboard = false;
   }
 }

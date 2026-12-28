@@ -437,3 +437,35 @@ test('of two places close together the nearer one has the first row for its name
   const rows = placed.filter((p) => p.row >= 0).map((p) => p.row);
   assert.equal(new Set(rows).size, rows.length);
 });
+
+test('a held direction says so, and the next reading is simply there, without turning across', () => {
+  const gate = new StripGate(), calm = new Calm();
+  const step = (strip: 'nose' | 'none', heading: number, now: number) => gate.next(calm.next({ ...footState(strip, heading), seen: true }, now), now, false);
+  step('nose', 90, 0);
+  assert.ok(!step('nose', 90, 5000)!.held);
+  const held = step('none', 0, 5100)!;
+  assert.deepEqual([held.held, held.heading], [true, 90]);
+  const back = step('nose', 270, 7000)!;
+  assert.deepEqual([back.held ?? false, back.heading], [false, 270]);
+});
+
+test('without the screen reading there is nothing on foot, and a ship section that comes and goes shows it once', () => {
+  /** `section`: whether the game sends a ship; it counts for 5 s more (motion.ts). */
+  const run = (section: (t: number) => boolean, seconds: number) => {
+    const gate = new StripGate();
+    const out: string[] = [];
+    let shown = false, seenAt = -Infinity;
+    for (let i = 0; i <= seconds * 10; i++) {
+      const t = i / 10;
+      if (section(t)) seenAt = t;
+      const aboard = t - seenAt < 5;
+      const up = !!gate.next(footState(aboard ? 'nose' : 'none'), i * 100, aboard, false);
+      if (up !== shown) out.push(`${(shown = up) ? 'on' : 'off'} ${t}`);
+    }
+    return out;
+  };
+  assert.deepEqual(run((t) => t % 16 < 8, 120), ['on 2', 'off 12.9']);
+  assert.deepEqual(run(() => false, 30), []);
+  // out of the ship: gone with it; back in a minute or more later: as ever
+  assert.deepEqual(run((t) => t < 30 || t >= 100, 110), ['on 2', 'off 34.9', 'on 102']);
+});
