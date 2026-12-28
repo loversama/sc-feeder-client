@@ -589,8 +589,8 @@ export class AutoAsk {
       const ship = from && d.moment(d.now()).ship;
       return !!ship && !unchanged(from, ship);
     };
-    const result = await sendShowLocation({ ...d.keys, moved }, this.#answered, (w) => (by = w));
-    this.note(`typed in ${d.now() - began} ms${result === 'typed' ? '' : ', not to the end'}`);
+    const result = await sendShowLocation({ ...d.keys, moved }, (w) => (by = w));
+    this.note(`typed in ${d.now() - began} ms${result !== 'typed' ? ', not to the end' : by ? `, sent although: ${by}` : ''}`);
     // After our own write the clipboard holds the command: anything newer is the game's answer or the player's own.
     const giveBack = () => {
       const now = d.readClipboard();
