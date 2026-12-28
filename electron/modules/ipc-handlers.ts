@@ -48,6 +48,7 @@ import * as LogWatcher from './log-watcher.ts'; // Added .ts
 import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
 import { getAuthStatus } from './auth-manager';
+import { siteOfflineChanged } from './main-view';
 import { exportSpendingCsv, getSpending } from './spending';
 import { answerShipService } from './telemetry/telemetry-manager';
 import { getSharing, setSharing, stopSharing } from './sharing';
@@ -571,6 +572,7 @@ export function registerIpcHandlers() {
         if (settings.offlineMode) disconnectFromServer();
         else connectToServer();
         renewFrontend(getAuthStatus().isAuthenticated); // drops it; opens again only when online
+        void siteOfflineChanged();
         return true; // Indicate success
     });
 

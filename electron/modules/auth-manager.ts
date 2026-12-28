@@ -236,6 +236,13 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
         logger.error(MODULE_NAME, 'Failed to notify windows about logout:', error);
     }
     
+    await clearWebSignIn();
+    
+    logger.info(MODULE_NAME, 'Comprehensive auth data clearing completed');
+}
+
+/** The web part alone: no page and no stored web data holds a sign-in any more. The app's own login is not touched. */
+export async function clearWebSignIn(): Promise<void> {
     // 2. Clear main session storage and cookies
     try {
         const defaultSession = session.defaultSession;
@@ -317,8 +324,6 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     } catch (error) {
         logger.error(MODULE_NAME, 'Failed to clear webContents storage:', error);
     }
-    
-    logger.info(MODULE_NAME, 'Comprehensive auth data clearing completed');
 }
 
 // Function to get/generate the persistent client ID (Exported)
@@ -431,8 +436,8 @@ function broadcastAuthStatusChange(): void {
   const status = getAuthStatus();
   for (const fn of authListeners) fn(status.isAuthenticated);
   logger.info(MODULE_NAME, `Broadcasting auth status change: isAuthenticated=${status.isAuthenticated}`);
-  const currentAccessToken = getAccessToken();
-  const currentUser = getLoggedInUser();
+  const currentAccessToken = getOfflineMode() ? null : getAccessToken();
+  const currentUser = getOfflineMode() ? null : getLoggedInUser();
 
   BrowserWindow.getAllWindows().forEach(window => {
     if (window && !window.isDestroyed() && window.webContents) {
@@ -866,7 +871,7 @@ export function registerAuthIpcHandlers(): void {
     });
 
     ipcMain.handle('auth:get-tokens', (event) => { // New handler for both tokens
-        if (!senderMayHaveSignIn(event)) return { accessToken: null, refreshToken: null };
+        if (!senderMayHaveSignIn(event) || (getOfflineMode() && !isOwnPage(event.sender.getURL()))) return { accessToken: null, refreshToken: null };
         return {
             accessToken: getAccessToken(),
             refreshToken: null
@@ -915,7 +920,7 @@ export function registerAuthIpcHandlers(): void {
 
     // Handle webview readiness to receive auth token (now sends both tokens)
     ipcMain.on('webview-ready-for-token', (event) => {
-      if (!senderMayHaveSignIn(event)) return;
+      if (!senderMayHaveSignIn(event) || (getOfflineMode() && !isOwnPage(event.sender.getURL()))) return;
       const accessToken = getAccessToken();
       const user = getLoggedInUser();
       event.sender.send('auth-tokens-updated', { accessToken, refreshToken: null, user }); // Use the same event 'auth-tokens-updated'

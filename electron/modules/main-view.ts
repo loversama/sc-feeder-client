@@ -10,7 +10,7 @@ import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'elec
 import { stationAnswer, stationDir } from './station-files';
 import { keepGround } from './theme-ground';
 import * as logger from './logger';
-import { getAuthStatus, getCurrentAuthTokens, getFreshAccessToken, getRefreshToken } from './auth-manager';
+import { getAuthStatus, getCurrentAuthTokens, getFreshAccessToken, getRefreshToken, clearWebSignIn } from './auth-manager';
 import { ownerOf } from './login-keeper';
 import { answerRenewal, withLogin, type SiteLoginDeps } from './site-login';
 import { getLastLoggedInUser, store } from './config-manager';
@@ -362,7 +362,24 @@ async function dropOurRefreshCookie(): Promise<void> {
   if (dropped) logger.info(MODULE_NAME, `Removed ${dropped} old sign-in cookie(s) from the website view`);
 }
 
+/** Offline: the website views hold no sign-in. Every page load waits for this. */
+let webCleared: Promise<void> = Promise.resolve();
+const clearSite = () => (webCleared = clearWebSignIn().catch((err) => logger.warn(MODULE_NAME, `Could not sign the website view out: ${err}`)));
+
+/** The offline switch was moved: open website pages are signed out, or signed in again, and load afresh. */
+export async function siteOfflineChanged(): Promise<void> {
+  const views = () => [getSiteContents(), ...extraViews].filter((wc): wc is Electron.WebContents => !!wc && !wc.isDestroyed());
+  if (getOfflineMode()) {
+    await clearSite();
+    for (const wc of views()) wc.send('auth-data-updated', { accessToken: null, refreshToken: null, user: null, isAuthenticated: false });
+  } else {
+    await setCookies();
+  }
+  for (const wc of views()) wc.reload();
+}
+
 async function setCookies(): Promise<void> {
+  await webCleared;
   // First, and also with no access token yet: an old cookie must be gone before the site's first request.
   await dropOurRefreshCookie().catch(() => {});
   const t = getCurrentAuthTokens();
@@ -535,6 +552,7 @@ function goTo(section: MainSection, path?: string): void {
 export function registerMainViewIpc(): void {
   // The sign-in is not read yet when this runs: never take "nobody" from it.
   shownFor = store.get('siteOwner');
+  if (getOfflineMode()) void clearSite(); // before the first page: a sign-in the site kept must not be used
   ipcMain.on('auth-status-changed-internal', () => void onSignInChange());
   const fromWindow = (e: { sender: Electron.WebContents }) => {
     const w = getWebContentWindow();
