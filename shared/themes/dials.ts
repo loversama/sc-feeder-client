@@ -265,22 +265,33 @@ const co: Dial = {
   at: (i, n) => middle(i, n, 70),
 };
 
-/* ---- Greycat: a workshop drawing. Short hatched arcs, crosses at the corners ---- */
+/* ---- Greycat: a workshop drawing. Bold sides inside a fine closed scale, long marks on the diagonals, crosses where it is measured ---- */
+const cross = (x: number, y: number, r: number) => `M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}`;
 /** not at the upper left: the heading stands there */
-const CORNER = [[196, 4], [196, 196], [4, 196]];
+const CORNER = [[194, 6], [194, 194], [6, 194]];
 const greycat: Dial = {
-  ship: 0.9,
-  still: [{ d: CORNER.map(([x, y]) => `M${x - 6} ${y}H${x + 6}M${x} ${y - 6}V${y + 6}`).join(''), ink: 'acc', w: 1.1 }],
-  turn: [{ d: rays(spread(0, 3, 120).filter((d) => d % 15), 79, 82), ink: 'line', w: 0.8 }, { d: rays(spread(0, 15, 24), 77, 82), ink: 'acc', w: 1 }],
+  ship: 0.97,
+  fine: true,
+  still: [
+    { d: CORNER.map(([x, y]) => cross(x, y, 6)).join(''), ink: 'line', w: 0.9 },
+    { d: [40, 54].flatMap((r) => [cross(100 - r, 100, 3), cross(100 + r, 100, 3)]).join(''), ink: 'line', w: 0.8 },
+    { d: rays(BETWEEN, 58, 98), ink: 'line', w: 0.9 },
+    { d: rays(BETWEEN, 78, 88), ink: 'acc', w: 1.4 },
+  ],
+  turn: [
+    { d: rays(spread(0, 2, 180).filter((d) => d % 10), 93.5, 97.5), ink: 'line', w: 0.7 },
+    { d: rays(spread(0, 10, 36).filter((d) => d % 30), 92.5, 97.5), ink: 'acc2', w: 0.9 },
+    { d: rays(spread(0, 30, 12).filter((d) => d % 90), 90.5, 98), ink: 'acc', w: 1.3 },
+  ],
   side: (i, n, level) => {
-    const all = short(i, n, 31), [c, d] = part(all, i, n, level), lines = Math.max(1, Math.floor((d - c) / 2.6));
+    const all = reach(i, n, 14), [c, d] = part(all, i, n, level);
     return [
-      { d: band(all[0], all[1], 88, 97), ink: 'side', o: 0.1 },
-      ...(level > 0 ? [{ d: pieces(lines).map((k) => `M${at(c + 0.6 + k * 2.6, 89)}L${at(c + 1.6 + k * 2.6, 96)}`).join(''), ink: 'side' as const, w: 2.3 }] : []),
-      { d: band(all[0], all[1], 88, 97), ink: 'side', w: 1.3 },
+      { d: band(all[0], all[1], 79.5, 87.5), ink: 'side', o: level > 0 ? 0.12 : 0.32 },
+      ...(level > 0 ? [{ d: band(c, d, 79.5, 87.5), ink: 'side' as const, o: 0.9 }] : []),
+      { d: band(all[0], all[1], 79.5, 87.5), ink: 'side', w: 0.9 },
     ];
   },
-  at: (i, n) => middle(i, n, 69),
+  at: (i, n) => middle(i, n, 69.5),
 };
 
 /* ---- Grey's Market: each side patched together from three plates that don't match, riveted at the joints ---- */
