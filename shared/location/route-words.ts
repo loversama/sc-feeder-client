@@ -29,6 +29,8 @@ export type RouteBoxState = {
   spool: number;
   /** Compass degrees to the target, for the mark and the dial arrow; null = none. */
   bearing: number | null;
+  /** Smaller: no step line. */
+  compact?: boolean;
 };
 
 /** Beyond this to a side the title says to turn. */
@@ -65,9 +67,16 @@ export function cutMiddle(text: string, names: string[], fits: (t: string) => bo
   return out;
 }
 
-export function boxState(v: RouteView, heading: number | null, keyName: string): RouteBoxState {
+/** `updateKey`: the player's key for one /showlocation; '' = none that does it, none is named. */
+export function boxState(v: RouteView, heading: number | null, keyName: string, updateKey = ''): RouteBoxState {
   const box = stateOf(v, heading, keyName);
-  const said = v.note ? { ...box, detail: v.note, key: '', busy: false } : box;
+  let said = v.note ? { ...box, detail: v.note, key: '', busy: false } : box;
+  // on foot the box is smaller: the way, and how to get a position by hand (automatic ones come less often there)
+  if (v.foot && v.stage !== 'arrived' && v.stage !== 'ended') {
+    const usual = !v.note && !v.waiting && !v.checking && !v.unanswered && !said.key && (v.stage === 'go' || v.stage === 'off');
+    const hint = updateKey ? `On foot · ${updateKey.toUpperCase()} updates your position` : 'On foot · position updates less often';
+    said = { ...said, compact: true, then: '', ...(usual ? { detail: hint } : {}) };
+  }
   // the third line says why a reading that is long due has not been asked for
   return v.why && v.stage !== 'arrived' && v.stage !== 'ended' ? { ...said, then: v.why } : said;
 }
@@ -84,6 +93,7 @@ function stateOf(v: RouteView, heading: number | null, keyName: string): RouteBo
     const glyph = v.kind === 'quantum' ? 'done' : 'ground';
     return { ...out, title, detail: v.waiting.line || (v.waiting.busy ? 'Checking your position' : ''), small: out.big ? 'last known' : '', busy: v.waiting.busy && !out.big, glyph, bearing: null };
   }
+  if (v.unanswered) return { ...out, title: v.kind === 'descend' ? v.say : `Fly to ${v.target}`, detail: 'Checking your position', small: out.big ? 'last known' : '', glyph: 'ground', bearing: null };
   if (v.stage === 'lost') return { ...out, title: 'Position lost', detail: v.needsReading ? 'Type /showlocation' : 'Waiting for the game', small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
   if (v.stage === 'off') return { ...out, stepLine: 'ROUTE', title: 'Off the route', detail: `To ${v.target}`, glyph: v.bearing === null ? 'jump' : 'ground', bearing: v.bearing ?? v.targetBearing };
   if (v.stage === 'jumping') return { ...out, title: `Jumping to ${v.to}`, detail: 'In quantum', small: v.seconds === null ? '' : `${Math.max(0, Math.round(v.seconds))} s left`, glyph: 'run' };

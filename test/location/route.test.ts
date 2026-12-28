@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, ROUTE_KEEP_MS, tickDue, CONFIRM_MS, DONE_MS, ARRIVE_FIX_MS, ARRIVE_WAIT_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
 import { ALL_BODIES, pointOf } from '../../shared/location/geo';
+import { RouteKey } from '../../electron/modules/location/route-key';
 import { boxState, cutMiddle, farText } from '../../shared/location/route-words';
 
 const T = Date.UTC(2026, 0, 1);
@@ -297,4 +298,31 @@ test('a point in space in a ship: 300 m by the carried position; on the way ther
   const two = new RouteRun(route([{ kind: 'ground', say: 'x', to: { ...at(1, 0), alt: 0 } }, { kind: 'ground', say: 'y', to: at(2, 0) }]), T);
   two.advance(input({ me: me(north(250), 0, { height: 0 }) }));
   assert.equal(two.index, 0);
+});
+
+test('landed and the try unanswered: no order from the estimate, and the key asks without moving on', () => {
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }, { kind: 'ground', say: 'Head to Pin 2', to: at(2, 0) }]), T);
+  const i = input({ me: me(0, 0, { estimate: true }), landed: true, silent: true });
+  const v = run.view(i);
+  assert.equal(v.unanswered, true);
+  const box = boxState(v, 90, 'Insert');
+  assert.deepEqual([box.title, box.detail, box.bearing], ['Fly to Pin 1', 'Checking your position', null]);
+  assert.equal(run.view({ ...i, byHand: true }).unanswered, undefined);
+  assert.equal(run.view({ ...i, landed: false }).unanswered, undefined);
+  let asked = 0;
+  const key = new RouteKey(() => (asked++, true), () => {});
+  key.press(run, v, T, true);
+  key.tick(run, null, T + 10_000);
+  assert.deepEqual([asked, run.index], [1, 0]);
+});
+
+test('on foot the box is smaller and names the key for a position, none when none is set', () => {
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const v = run.view(input({ me: me(0, 0), foot: true }));
+  const box = boxState(v, null, 'Insert', 'Insert');
+  assert.deepEqual([box.compact, box.detail, box.then], [true, 'On foot · INSERT updates your position', '']);
+  assert.match(box.title, /^Go N, /);
+  assert.equal(boxState(v, null, 'Insert').detail, 'On foot · position updates less often');
+  assert.equal(boxState(v, null, 'F13', 'F14').detail, 'On foot · F14 updates your position');
+  assert.equal(boxState(run.view(input({ me: me(0, 0) })), 90, 'Insert', 'Insert').compact, undefined);
 });
