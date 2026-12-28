@@ -21,7 +21,7 @@ const text = computed(() => {
     case 'available': return `${v} is available.`;
     case 'downloading': return `${v} is downloading: ${s.value.percent ?? 0}%`;
     case 'ready': return `${v} is ready. It installs when VOIDLOG restarts.`;
-    case 'failed': return 'The update check did not work. Check your internet connection and try again.';
+    case 'failed': return s.value.install ? 'The update did not install. Check for updates to try again.' : 'The update check did not work. Check your internet connection and try again.';
     case 'unsupported': return 'Updates are only available in the installed app (on Linux, the AppImage).';
     default: return 'VOIDLOG checks by itself every hour.';
   }
@@ -33,7 +33,10 @@ const check = async () => { s.value = (await api.invoke('updates:check')) ?? s.v
 const install = () => { restarting.value = true; api.installUpdate(); };
 
 onMounted(async () => {
-  off = api.onUpdateStatus((n: UpdateStatus) => { s.value = n; });
+  off = api.onUpdateStatus((n: UpdateStatus) => {
+    s.value = n;
+    if (n.state !== 'ready') restarting.value = false;
+  });
   s.value = (await api.invoke('updates:get')) ?? s.value;
   display.value = (await api.invoke('app:display-info').catch(() => null)) ?? null;
 });

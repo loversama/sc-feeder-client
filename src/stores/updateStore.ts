@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
+import { STALLED_MS } from '../../shared/update-state';
 
 export interface UpdateInfo {
   version: string;
@@ -19,6 +20,10 @@ export const useUpdateStore = defineStore('update', () => {
   const totalBytes = ref(0);
   const error = ref<string | null>(null);
   const dismissed = ref(false); // User dismissed the notification
+
+  /** The player asked to install and has heard nothing back: an error now is about that. */
+  let installAsked = false;
+  let movedAt = 0;
 
   // Computed
   const isUpdateAvailable = computed(() => state.value === 'available' || state.value === 'downloading' || state.value === 'ready' || state.value === 'error');
@@ -41,12 +46,14 @@ export const useUpdateStore = defineStore('update', () => {
   function startDownload() {
     if (state.value === 'available') {
       state.value = 'downloading';
+      movedAt = Date.now();
       window.logMonitorApi.downloadUpdate();
     }
   }
 
   function installUpdate() {
     if (state.value === 'ready') {
+      installAsked = true;
       window.logMonitorApi.installUpdate();
     }
   }
@@ -61,7 +68,8 @@ export const useUpdateStore = defineStore('update', () => {
 
   function setUpdateAvailable(info: UpdateInfo) {
     if (sameVersion(info)) {
-      if (!keeps()) state.value = 'available';
+      const stalled = state.value === 'downloading' && Date.now() - movedAt >= STALLED_MS;
+      if (stalled || !keeps()) state.value = 'available';
       return;
     }
     state.value = 'available';
@@ -79,6 +87,7 @@ export const useUpdateStore = defineStore('update', () => {
 
   function setDownloadProgress(progress: number, speed: number, transferred: number, total: number) {
     state.value = 'downloading';
+    movedAt = Date.now();
     downloadProgress.value = progress;
     downloadSpeed.value = speed;
     bytesDownloaded.value = transferred;
@@ -95,7 +104,9 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   function setError(errorMessage: string) {
-    if (state.value === 'ready') return; // a later check that fails takes nothing from a finished download
+    // A later check that fails takes nothing from a finished download; a failed install is said.
+    if (state.value === 'ready' && !installAsked) return;
+    installAsked = false;
     state.value = 'error';
     error.value = errorMessage;
     dismissed.value = false;
