@@ -24,8 +24,8 @@ const THEMES = ['default', 'drake', 'origin', 'aegis']; const SCENE = { title: '
   } else {
     for (const l of Object.keys(P)) { if (only && l !== only) continue;
       const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-shortest', '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-crf', '19', '-threads', '3', '-c:a', 'aac', '-movflags', '+faststart', `${out}/${l}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
-      const p = await open(1920, 1080);
-      for (const t of THEMES) { await p.evaluate((x) => window.setup(x), { p: P[l], theme: t, scene: SCENE[l] }); const n = await p.evaluate(() => window.total); for (let ms = 0; ms < n; ms += 1000 / 30) { await p.evaluate((x) => window.at(x), ms); const f = await p.screenshot({ type: 'jpeg', quality: 93 }); if (!ff.stdin.write(f)) await new Promise((r) => ff.stdin.once('drain', r)); } }
+      const p = await open(1280, 720);
+      for (const t of ['default', 'drake']) { await p.evaluate((x) => window.setup(x), { p: P[l], theme: t, scene: SCENE[l] }); const n = await p.evaluate(() => window.total); for (let ms = 0; ms < n; ms += 1000 / 30) { await p.evaluate((x) => window.at(x), ms); const f = await p.screenshot({ type: 'jpeg', quality: 93 }); if (!ff.stdin.write(f)) await new Promise((r) => ff.stdin.once('drain', r)); } }
       ff.stdin.end(); await new Promise((r) => ff.on('close', r)); await p.close(); }
   }
   await b.close();
