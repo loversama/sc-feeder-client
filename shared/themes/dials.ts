@@ -300,24 +300,39 @@ const greycat: Dial = {
   at: (i, n) => middle(i, n, 69.5),
 };
 
-/* ---- Grey's Market: each side patched together from three plates that don't match, riveted at the joints ---- */
-/** where each plate ends along its side, and the edges it was cut to */
-const SCRAP = [[0, 0.29, 75, 90], [0.29, 0.71, 78, 94], [0.71, 1, 76, 88]] as const;
+/* ---- Grey's Market: sides patched from whatever was there. No two alike: crooked cuts, plates that overlap, stitches over the joints ---- */
+/** per side: where a plate begins and ends (0 to 1), its two edges, and how far its cuts lean (degrees at the inner edge) */
+const PATCHES: [number, number, number, number, number, number][][] = [
+  [[0, 0.34, 77, 88, 2, -2.5], [0.3, 0.62, 74, 92, -2, 1.5], [0.6, 1, 79, 89, 1.5, -3]],
+  [[0, 0.52, 76, 91, 3, 1], [0.5, 0.71, 79, 86, 1, -2], [0.69, 1, 75, 89, -2, -1]],
+  [[0, 0.24, 78, 87, 1, 2], [0.22, 0.55, 75, 90, 2, -1.5], [0.53, 0.8, 78, 92, -1.5, 2], [0.78, 1, 76, 87, 2, -2]],
+  [[0, 0.4, 75, 87, 1, -2], [0.38, 1, 77, 91, -2, -3]],
+];
 const greys: Dial = {
-  ship: 0.86,
-  still: [{ d: BETWEEN.map((d) => `M${at(d - 3, 80)}L${at(d + 2.5, 82)}M${at(d - 2.5, 85)}L${at(d + 3, 87)}`).join(''), ink: 'acc2', w: 2 }],
-  turn: [{ d: rays(spread(0, 30, 12), 97, 101), ink: 'line', w: 1.6 }],
+  ship: 0.92,
+  fine: true,
+  still: [
+    // the gaps held together with wire
+    { d: BETWEEN.map((d) => `M${at(d - 4, 79)}L${at(d + 4, 83)}L${at(d - 4, 86)}L${at(d + 4, 89)}`).join(''), ink: 'acc2', w: 1.3 },
+    { d: arc(-52, 74, 95) + arc(81, 168, 95) + arc(172, 297, 95), ink: 'line', w: 0.9 },
+  ],
+  turn: [{ d: rays(spread(0, 10, 36).filter((d) => d % 30 && d % 70), 95, 98), ink: 'line', w: 1 }, { d: rays(spread(0, 30, 12).filter((d) => d % 90), 94, 100), ink: 'line', w: 2 }],
   side: (i, n, level) => {
-    const all = reach(i, n, 14), [c, d] = part(all, i, n, level), deg = (k: number) => all[0] + (all[1] - all[0]) * k;
-    const plates = (from: number, to: number) => SCRAP.map(([a, b, inner, outer]) => {
-      const x = Math.max(deg(a) + 0.7, from), y = Math.min(deg(b) - 0.7, to);
-      return y - x > 0.2 ? band(x, y, inner, outer) : '';
+    const all = reach(i, n, 15), [c, d] = part(all, i, n, level), deg = (k: number) => all[0] + (all[1] - all[0]) * k, set = PATCHES[i % 4];
+    const plates = (from: number, to: number) => set.map(([a, b, inner, outer, lean, tilt]) => {
+      const x = Math.max(deg(a), from), y = Math.min(deg(b), to);
+      if (y - x < 0.4) return '';
+      // a cut made by the strength is straight; only the plate's own ends lean
+      const p = x > deg(a) ? x : x + lean, q = y < deg(b) ? y : y + tilt;
+      return q - p > 0.2 ? `${arc(x, y, outer)}${arc(q, p, inner, 'L')}Z` : '';
     }).join('');
+    const seams = set.slice(1).map(([a], k) => { const m = deg(a) + 0.6; return [79.5 + k, 83.5 + k].map((r) => `M${at(m - 2.6, r - 0.8)}L${at(m + 2.6, r + 0.8)}`).join(''); }).join('');
     return [
-      { d: plates(all[0], all[1]), ink: 'side', o: 0.18 },
-      ...(level > 0 ? [{ d: plates(c, d), ink: 'side' as const, o: 0.85 }] : []),
-      { d: plates(all[0], all[1]), ink: 'side', w: 1.2 },
-      { d: SCRAP.map(([a, b, , outer]) => dot(deg((a + b) / 2), outer - 3, 1.1)).join(''), ink: 'ground' },
+      { d: plates(...all), ink: 'side', o: level > 0 ? 0.17 : 0.28 },
+      ...(level > 0 ? [{ d: plates(c, d), ink: 'side' as const, o: 0.82 }] : []),
+      { d: plates(...all), ink: 'side', w: 1.1 },
+      { d: seams, ink: 'ground', w: 2.6 },
+      { d: seams, ink: 'side', w: 1.1 },
     ];
   },
   at: (i, n) => middle(i, n, 66),
