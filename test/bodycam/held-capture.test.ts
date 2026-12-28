@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { HeldCapture, OPEN_RETRY_MS, MAX_OPENS, CANNOT_CAPTURE, TOO_MANY_OPENS } from '../../electron/modules/held-capture';
+import { HeldCapture, OPEN_RETRY_MS, MAX_OPENS, SPENT_EVERY_MS, cannotCapture, tooManyOpens } from '../../electron/modules/held-capture';
 import { drawScript, MAX_FRAME_AGE_MS } from '../../electron/modules/capture-page';
 import { CaptureGate } from '../../electron/modules/capture-gate';
 import { BodycamSharer, BODYCAM_OFFLINE_RELEASE_MS, type BodycamDeps, type CamImage, type CamSource } from '../../electron/modules/bodycam';
@@ -51,17 +51,23 @@ test('released while opening: it does not stay open', async () => {
   assert.deepEqual(log, ['open window:1:0', 'close', 'close']);
 });
 
-test('a failing open is retried rarely and then not at all, until the body cam is switched on again', async () => {
+test('a failing open is retried more and more rarely, then every half hour, never given up', async () => {
   const { h, log, pass } = held(() => true);
   // a try every second for two hours
   for (let s = 0; s < 7200; s++) {
     await h.ensure('window:1:0').catch(() => {});
     pass(1000);
   }
-  assert.equal(log.length, OPEN_RETRY_MS.length + 1);
+  // at once, after 30 s, 2 min, 10 min, then every 30 min
+  assert.equal(log.length, 4 + Math.floor((7200 - 750) / 1800));
+  const tries = log.length;
   h.reset();
   await assert.rejects(h.ensure('window:1:0'));
-  assert.equal(log.length, OPEN_RETRY_MS.length + 2);
+  assert.equal(log.length, tries + 1, 'off and on: at once');
+  await assert.rejects(h.ensure('window:2:0'));
+  assert.equal(log.length, tries + 2, 'another window: at once');
+  await assert.rejects(h.ensure('window:2:0|5'));
+  assert.equal(log.length, tries + 2, 'another rate is the same window');
 });
 
 test('a stream that keeps ending right after opening is not opened at picture rate', async () => {
@@ -70,7 +76,7 @@ test('a stream that keeps ending right after opening is not opened at picture ra
     await h.ensure('window:1:0').then(() => h.drop(), () => {});
     pass(15_000);
   }
-  assert.equal(log.filter((l) => l.startsWith('open')).length, OPEN_RETRY_MS.length + 1);
+  assert.equal(log.filter((l) => l.startsWith('open')).length, 4 + Math.floor((7200 - 750) / 1800));
 });
 
 test('a picture from the stream forgets earlier failures', async () => {
@@ -154,26 +160,37 @@ test('switched off while the picture was being taken: nothing is sent', async ()
   assert.equal(made.seen.uploads, 0);
 });
 
-test('after the last retry there is a reason to show; off and on tries again', async () => {
+test('during a long wait there is a reason to show; when it is over, it tries again', async () => {
   const { h, pass } = held(() => true);
-  for (let i = 0; i <= OPEN_RETRY_MS.length; i++) {
-    assert.equal(h.blocked, null);
+  for (let i = 0; i < OPEN_RETRY_MS.length - 1; i++) {
     await h.ensure('a').catch(() => {});
-    pass(700_000);
+    assert.equal(h.blocked, null, 'short waits say nothing');
+    pass(OPEN_RETRY_MS[i]);
   }
-  assert.equal(h.blocked, CANNOT_CAPTURE);
+  await h.ensure('a').catch(() => {});
+  assert.equal(h.blocked, cannotCapture(30 * 60_000));
+  pass(30 * 60_000);
+  assert.equal(h.blocked, null);
+  await h.ensure('a').catch(() => {});
   h.reset();
   assert.equal(h.blocked, null);
 });
 
-test('opens are limited per app run, also across off and on', async () => {
-  const { h, log } = held();
+test('after many opens one an hour, also across off and on; a working stream is kept', async () => {
+  const { h, log, pass } = held();
+  const opens = () => log.filter((l) => l.startsWith('open')).length;
   for (let i = 0; i < MAX_OPENS + 20; i++) {
     await h.ensure(`window:${i}:0`).catch(() => {});
     h.reset();
   }
-  assert.equal(log.filter((l) => l.startsWith('open')).length, MAX_OPENS);
-  assert.equal(h.blocked, TOO_MANY_OPENS);
+  assert.equal(opens(), MAX_OPENS);
+  assert.equal(h.blocked, tooManyOpens(SPENT_EVERY_MS));
+  pass(SPENT_EVERY_MS);
+  assert.equal(h.blocked, null);
+  await h.ensure('window:1:0|1');
+  await h.ensure('window:1:0|5');
+  assert.equal(opens(), MAX_OPENS + 1);
+  assert.equal(h.sourceId, 'window:1:0|1');
 });
 
 test('stopped while opening: closed at once and not counted as a failure', async () => {

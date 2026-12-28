@@ -9,13 +9,15 @@
  * Electron-free; wiring: bodycam-manager.ts.
  */
 
-/** Waits after the 1st, 2nd and 3rd failed open in a row; after one more nothing is tried until `reset`. */
-export const OPEN_RETRY_MS = [30_000, 120_000, 600_000];
-/** Opens per app run: whatever makes the stream end again and again, its cost stays below about a gigabyte. */
+/** Waits after the 1st, 2nd, 3rd and every further failed open in a row. It never stops for good. */
+export const OPEN_RETRY_MS = [30_000, 120_000, 600_000, 30 * 60_000];
+/** Opens at will per app run; after these, one an hour: whatever ends the stream again and again, its cost stays bounded. */
 export const MAX_OPENS = 50;
+export const SPENT_EVERY_MS = 60 * 60_000;
 
-export const CANNOT_CAPTURE = 'The body cam cannot capture the game window, so nothing is shared. Switch it off and on to try again.';
-export const TOO_MANY_OPENS = 'The body cam had to restart its capture too often, so nothing is shared. Restart VOIDLOG to use it again.';
+const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
+export const cannotCapture = (ms: number) => `The body cam cannot capture the game window right now, so nothing is shared. It tries again in ${minutes(ms)} min.`;
+export const tooManyOpens = (ms: number) => `The body cam had to restart its capture often, so nothing is shared. Next try in ${minutes(ms)} min; restarting VOIDLOG also helps.`;
 
 export type HeldCaptureDeps = {
   open: (sourceId: string) => Promise<void>;
@@ -23,6 +25,8 @@ export type HeldCaptureDeps = {
   close: () => void;
   /** An open is being tried: how many since the app started (for the log). */
   opening?: (count: number) => void;
+  /** An open failed: why, and in how long the next one may be. */
+  failed?: (why: string, waitMs: number) => void;
   now?: () => number;
 };
 
@@ -34,6 +38,9 @@ export class HeldCapture {
   #fails = 0;
   #notBefore = 0;
   #opens = 0;
+  #openedAt = 0;
+  /** The window of the last try: another one is a fresh start. */
+  #window: string | null = null;
 
   constructor(deps: HeldCaptureDeps) {
     this.#d = deps;
@@ -44,11 +51,25 @@ export class HeldCapture {
     return this.#id;
   }
 
-  /** Why nothing will be tried any more, as a sentence for the player; null = it may try. */
+  #now(): number {
+    return (this.#d.now ?? Date.now)();
+  }
+
+  /** How long the next open has to wait because so many were made already. */
+  #spentFor(): number {
+    return this.#opens < MAX_OPENS ? 0 : Math.max(0, this.#openedAt + SPENT_EVERY_MS - this.#now());
+  }
+
+  /**
+   * Why nothing is tried just now, as a sentence for the player; null = it may try. Only the long waits: while this is
+   * a sentence nothing calls `ensure`.
+   */
   get blocked(): string | null {
     if (this.#id !== null) return null;
-    if (this.#opens >= MAX_OPENS) return TOO_MANY_OPENS;
-    return this.#fails > OPEN_RETRY_MS.length ? CANNOT_CAPTURE : null;
+    const spent = this.#spentFor();
+    if (spent) return tooManyOpens(Math.max(spent, this.#notBefore - this.#now()));
+    const wait = this.#notBefore - this.#now();
+    return this.#fails >= OPEN_RETRY_MS.length && wait > 0 ? cannotCapture(wait) : null;
   }
 
   /** The stream of this window is open afterwards, or this throws. */
@@ -59,11 +80,20 @@ export class HeldCapture {
       await o.done.catch(() => {});
     }
     if (this.#id === sourceId) return;
-    const now = (this.#d.now ?? Date.now)();
-    if (this.#fails > OPEN_RETRY_MS.length) throw new Error(CANNOT_CAPTURE);
+    // what stands behind "|" is the frame rate, not another window
+    const window = sourceId.split('|')[0];
+    if (window !== this.#window) this.forget();
+    this.#window = window;
+    const now = this.#now(), spent = this.#spentFor();
     if (now < this.#notBefore) throw new Error('the game window could not be captured; trying again shortly');
+    if (spent) {
+      // a working stream of this window at another rate is better than none for an hour
+      if (this.#id?.split('|')[0] === window) return;
+      this.release();
+      throw new Error(tooManyOpens(spent));
+    }
     this.release();
-    if (this.#opens >= MAX_OPENS) throw new Error(TOO_MANY_OPENS);
+    this.#openedAt = now;
     this.#opens++; // not inside the optional call: without a listener its argument is not evaluated
     this.#d.opening?.(this.#opens);
     const generation = this.#generation;
@@ -78,7 +108,7 @@ export class HeldCapture {
       },
       (err) => {
         // stopped by us while it was opening: not a failure
-        if (generation === this.#generation) this.#failed();
+        if (generation === this.#generation) this.#failed((err as Error).message);
         throw err;
       },
     );
@@ -90,9 +120,11 @@ export class HeldCapture {
     }
   }
 
-  #failed(): void {
-    this.#notBefore = (this.#d.now ?? Date.now)() + (OPEN_RETRY_MS[this.#fails] ?? 0);
+  #failed(why: string): void {
+    const wait = OPEN_RETRY_MS[Math.min(this.#fails, OPEN_RETRY_MS.length - 1)];
+    this.#notBefore = this.#now() + wait;
     this.#fails++;
+    this.#d.failed?.(why, Math.max(wait, this.#spentFor()));
   }
 
   /** The stream gave a picture: earlier failures are over. (Opening alone does not say that it works.) */
@@ -105,7 +137,7 @@ export class HeldCapture {
   drop(): void {
     if (this.#id === null) return;
     this.release();
-    this.#failed();
+    this.#failed('the stream ended or stopped answering');
   }
 
   /** Stop capturing (sharing off, game closed, stream ended). */
@@ -117,10 +149,15 @@ export class HeldCapture {
     this.#d.close();
   }
 
+  /** A fresh start (another game window, the game closed): earlier failures are over, the count of opens is not. */
+  forget(): void {
+    this.#fails = 0;
+    this.#notBefore = 0;
+  }
+
   /** The player switched the body cam on again: stop and forget earlier failures. */
   reset(): void {
     this.release();
-    this.#fails = 0;
-    this.#notBefore = 0;
+    this.forget();
   }
 }
