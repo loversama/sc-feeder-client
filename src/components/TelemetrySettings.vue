@@ -25,6 +25,8 @@ type Settings = {
   missionGoals: boolean;
   compassMarkers: boolean;
   compassPlaces: number;
+  placeTitle: boolean;
+  placeTitleLook: string;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -376,6 +378,23 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
       </SettingRow>
       <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
+    </SettingsCard>
+
+    <SettingsCard title="Place names on arrival" anchor="place-names" description="When you arrive somewhere, its name appears on screen for a few seconds. Never in a fight. It needs telemetry, and the game in Borderless or Windowed mode.">
+      <SettingRow label="Show place names on arrival">
+        <el-switch :model-value="settings.placeTitle" data-test="place-title-switch" aria-label="Show place names on arrival" @change="(v: boolean) => save({ placeTitle: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.placeTitle" label="Style">
+        <el-select :model-value="settings.placeTitleLook || 'title'" aria-label="Style of the place names" style="width: 300px" @change="(v: string) => save({ placeTitleLook: v === 'title' ? '' : v })">
+          <el-option label="Big title, out of the depth after a jump" value="title" />
+          <el-option label="Big title only" value="title-only" />
+          <el-option label="Film caption, bottom right" value="caption" />
+        </el-select>
+      </SettingRow>
+      <div class="s-actions">
+        <el-button size="small" data-test="place-title-test" @click="api.invoke('place-title:test')">Show it</el-button>
+      </div>
+      <p class="s-note">Some game place names from <a href="https://github.com/GrakePch/star-big-title" target="_blank" rel="noopener">star-big-title</a> by GrakePCH (MIT).</p>
     </SettingsCard>
 
     <!-- Party / org overlay -->

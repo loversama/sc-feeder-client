@@ -304,6 +304,11 @@ export function getPartyOverlayFeed(): PartyOverlayFeed | null {
   return feed;
 }
 
+/** Where the party list is on screen now; null while it is not. */
+export function getPartyOverlayBounds(): Electron.Rectangle | null {
+  return win && !win.isDestroyed() && win.isVisible() ? win.getBounds() : null;
+}
+
 export function initPartyOverlay(): void {
   const migrated = migratePartyOverlayDefaults();
   if (migrated.switchedOn) logger.info(MODULE_NAME, 'Overlay switched on by default (0.3.7 upgrade; the Settings switch turns it off)');

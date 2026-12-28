@@ -7,30 +7,30 @@ import { placeLabel } from '../../shared/place-label';
 
 const view: LearnedPlacesView = {
   places: [
-    { id: 'rmb-zarf', name: 'RMB-ZARF', kind: 'asteroid base', system: 'pyro', parent: null, source: 'game data' },
+    { id: 'zz-base', name: 'ZZ-BASE', kind: 'asteroid base', system: 'pyro', parent: null, source: 'game data' },
     { id: 'nowhere-base', name: 'Nowhere Base', kind: 'outpost', system: 'unknown-system', parent: null },
   ],
-  names: { abminepyroregionamed012: 'rmb-zarf', lorville: 'rmb-zarf', abminestanton4med006: 'lorville' },
+  names: { abminepyroregionamed999: 'zz-base', lorville: 'zz-base', abminestanton4med998: 'lorville' },
 };
 
 test('learned places become unplaced places of ours, only in systems we list', () => {
   const list = learnedAsPlaces(view);
-  assert.deepEqual(list.map((p) => [p.id, p.kind, p.system, p.parent, p.unplaced, p.designation]), [['rmb-zarf', 'outpost', 'pyro', 'pyro', true, 'Asteroid base']]);
+  assert.deepEqual(list.map((p) => [p.id, p.kind, p.system, p.parent, p.unplaced, p.designation]), [['zz-base', 'outpost', 'pyro', 'pyro', true, 'Asteroid base']]);
   assert.deepEqual(learnedAsPlaces(null), []);
   assert.deepEqual(learnedAsPlaces({ places: 'x' } as never), []);
 });
 
 test('after applying, game names resolve to the learned place, and nothing known changes', () => {
-  assert.equal(resolvePlace('RMB-ZARF'), null);
+  assert.equal(resolvePlace('ZZ-BASE'), null);
   applyLearnedPlaces(view);
   applyLearnedPlaces('garbage');
   applyLearnedPlaces({ places: [{ id: 1 }], names: { x: 5 } });
-  assert.equal(getPlace('rmb-zarf')?.name, 'RMB-ZARF');
-  assert.equal(resolvePlace('ab_mine_pyro_regiona_med_012')?.place.id, 'rmb-zarf');
-  assert.equal(resolvePlace('RMB-ZARF')?.place.id, 'rmb-zarf');
+  assert.equal(getPlace('zz-base')?.name, 'ZZ-BASE');
+  assert.equal(resolvePlace('ab_mine_pyro_regiona_med_999')?.place.id, 'zz-base');
+  assert.equal(resolvePlace('ZZ-BASE')?.place.id, 'zz-base');
   assert.equal(resolvePlace('Lorville')?.place.id, 'lorville'); // a known name keeps its meaning
-  assert.equal(resolvePlace('ab_mine_stanton4_med_006')?.place.id, 'lorville'); // a learned name of a known place
-  assert.equal(placeLabel('ab_mine_pyro_regiona_med_012')?.text, 'RMB-ZARF, Pyro');
+  assert.equal(resolvePlace('ab_mine_stanton4_med_998')?.place.id, 'lorville'); // a learned name of a known place
+  assert.equal(placeLabel('ab_mine_pyro_regiona_med_999')?.text, 'ZZ-BASE, Pyro');
   assert.equal(getPlace('nowhere-base'), null);
 });
 
