@@ -56,7 +56,8 @@ const PARTS: Part[] = [
   { name: 'walking and looking about', s: 240, active: true, aboard: false, key: every(5000, 3000), mouse: every(700, 100) },
   { name: 'shooting', s: 120, active: true, aboard: false, gun: true, key: every(9000, 200), hit: every(40_000, 50) },
   { name: 'typing', s: 90, active: true, aboard: false, key: every(400, 120) },
-  { name: 'looting, mouse only', s: 120, active: true, aboard: false, mouse: every(2500, 1200) },
+  // looking around counts for nothing once a reading is due
+  { name: 'looting, mouse only', s: 120, active: false, aboard: false, mouse: every(2500, 1200) },
   { name: 'menu open', s: 60, active: true, aboard: false, menu: true },
   { name: 'turret', s: 90, active: true, aboard: true, turret: true },
 ];

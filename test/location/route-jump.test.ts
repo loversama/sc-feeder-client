@@ -66,7 +66,7 @@ test('after 20 s without a reading: what is in the way, in plain words', () => {
   const { step } = jumped(ended('arrived'));
   assert.equal(step(input(1000 + SAY_WHY_MS - 100, { why: 'keys in use' })).detail, 'Checking your position');
   const late = step(input(1000 + SAY_WHY_MS, { why: 'keys in use' }));
-  assert.deepEqual([late.title, late.detail, late.busy], ["Fly to Tester's Main Site", 'Let go of the keys for a moment', true]);
+  assert.deepEqual([late.title, late.detail, late.busy], ["Fly to Tester's Main Site", 'Checking your position', true]);
   assert.match(step(input(40_000, { why: 'the clipboard holds something that could not be put back' })).detail, /^Copy some text/);
   assert.equal(step(input(41_000)).detail, 'Checking your position', 'nothing to do about it: no typing asked');
 });

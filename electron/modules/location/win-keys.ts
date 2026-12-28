@@ -17,6 +17,8 @@ export type WinKeys = {
   down(vk: number): boolean;
   anyHeld(except?: readonly number[]): boolean;
   mouseHeld(): boolean;
+  /** The codes of the keys and buttons down now, without the ones `anyHeld` never counts. */
+  heldKeys(): number[];
   now(): number;
   /** Since Windows last saw a key, a button or the mouse move. */
   inputIdleMs(): number;
@@ -276,6 +278,11 @@ function load(koffi: any): WinKeys {
       const info = { cbSize: koffi.sizeof(LASTINPUTINFO), dwTime: 0 };
       // both count milliseconds since Windows started, and wrap together
       return GetLastInputInfo(info) ? (GetTickCount() - info.dwTime) >>> 0 : 0;
+    },
+    heldKeys() {
+      const held: number[] = [];
+      for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && down(vk)) held.push(vk);
+      return held;
     },
     anyHeld(except?: readonly number[]) {
       for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && !except?.includes(vk) && down(vk)) return true;
