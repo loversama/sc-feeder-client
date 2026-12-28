@@ -2,6 +2,7 @@
  * What a feed row says: one title, one line under it, an optional amount. Pure, so every kind of row can be
  * tested, and the feed only has to draw it. Kills and deaths keep their own card (see KillFeed.vue).
  */
+import { plainMission } from './plain-mission';
 import type { KillEvent } from './types';
 import { isCombatEvent, plainPlace, quietDeathLine } from './feed-events';
 import { placeLabel, shopLabel } from './place-label';
@@ -16,7 +17,7 @@ export type FeedKind =
 export type RowTone = 'neutral' | 'good' | 'bad';
 /** `places`: names inside title / detail that are places, with their map id, so the feed can link them. `by`: whose event it is, when not the user's own (already in `detail`). */
 export type PlaceRef = { text: string; id: string };
-export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; places?: PlaceRef[]; by?: string; names?: NameRef[] };
+export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; places?: PlaceRef[]; by?: string; names?: NameRef[]; note?: string };
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -42,7 +43,7 @@ export function feedRow(e: KillEvent, me?: string | null): FeedRow | null {
   const quiet = quietDeathLine(e);
   if (quiet) return withPlaces({ kind: 'death', title: quiet, detail: '', tone: 'neutral' }, [plainPlace(e.location)]);
   if (isCombatEvent(e)) return null;
-  const row = describe(e);
+  const row = describe(plainMission(e));
   const owner = e.playerHandle;
   const mine = e.metadata?.source?.local || !owner || !me || owner.toLowerCase() === me.toLowerCase();
   if (mine) return row;
@@ -119,12 +120,13 @@ function describe(e: KillEvent): FeedRow {
     case 'mission_shared': {
       const mission = missionId(e);
       return row('contract', e.missionName || 'Contract', join(MISSION_VERB[e.eventType], formatDuration(e.missionDuration)), {
+        ...(e.missionNote ? { note: e.missionNote } : {}),
         ...(mission && e.missionName ? { names: [{ text: e.missionName, kind: 'mission', id: mission }] } : {}),
         tone: e.eventType === 'mission_complete' ? 'good' : e.eventType === 'mission_failed' ? 'bad' : 'neutral',
       });
     }
     case 'objective_update':
-      return row('objective', e.objectiveText || 'Objective', x.completed ? 'Objective complete' : x.withdrawn ? 'Objective withdrawn' : 'New objective', { tone: x.completed ? 'good' : 'neutral' });
+      return row('objective', e.objectiveText || 'Objective', x.completed ? 'Objective complete' : x.withdrawn ? 'Objective withdrawn' : 'New objective', { tone: x.completed ? 'good' : 'neutral', ...(e.missionNote ? { note: e.missionNote } : {}) });
     case 'party_join': return row('party', e.partyMember || 'Party member', 'Joined the party', { names: player(e.partyMember) });
     case 'party_leave': return row('party', e.partyMember || 'Party member', 'Left the party', { names: player(e.partyMember) });
     case 'party_invite': return row('party', e.partyMember || 'Party invite', 'Invited you to a party', { names: player(e.partyMember) });

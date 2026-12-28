@@ -245,6 +245,7 @@ export interface KillEvent {
   missionName?: string;       // Contract/mission display name (e.g. "Preemptive Strike On Fredrick Kirkman")
   missionType?: string;       // Contract definition type (e.g. "InterSec_Bounty_Nyx_Hard")
   objectiveText?: string;     // Objective description text
+  missionNote?: string;       // What a text pack wrote beside the name ("50 Rep · BP")
   partyMember?: string;       // Player name for party/VOIP events
   destination?: string;       // QT destination or location name
   channelName?: string;       // VOIP channel name (e.g. "Aegis Retaliator : Player_One")
