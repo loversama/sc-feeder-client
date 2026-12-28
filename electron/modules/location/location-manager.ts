@@ -127,6 +127,15 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
   return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: snapshot(now)?.where?.armistice === true }, now);
 }
 
+/** The route's key: a reading asked for on the player's word. false: it can't be asked for here. */
+export function askForRoute(): boolean {
+  if (!auto || hud.working || !getTelemetrySettings().locationFromClipboard) return false;
+  auto.askOnce('route key');
+  return true;
+}
+/** Keys stayed held after it. */
+export const keysInTheWay = (): boolean => !!auto?.letGo;
+
 /** For the route box: is a position on its way, and what is in the way of it. */
 export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
   const s = situation(now);
