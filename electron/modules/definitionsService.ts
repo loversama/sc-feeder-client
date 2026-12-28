@@ -724,7 +724,7 @@ export function isNpcEntity(entityId: string): boolean {
   // Check regex patterns
   for (const pattern of npcIgnorePatterns) {
     if (pattern.test(entityId)) {
-      logger.info('DefinitionsService', `${entityId} -> NPC (pattern: ${pattern.source})`);
+      logger.debug('DefinitionsService', `${entityId} -> NPC (pattern: ${pattern.source})`);
       return true;
     }
   }

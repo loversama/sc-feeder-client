@@ -225,6 +225,8 @@ function listen(): void {
 
 /** The app is about to close its windows (update, restart). */
 export const noteEnding = (): void => void (ending = true);
+/** It did not end after all (an update that would not install). */
+export const noteStaying = (): void => void (ending = false);
 
 /** Forget every place and gather what is open on the main monitor, in case something went wrong. */
 export function resetWindowPlaces(): void {
