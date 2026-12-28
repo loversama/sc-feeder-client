@@ -138,3 +138,32 @@ test('watching starts again while a read is being parsed: every line of the log 
     assert.deepEqual(seen.parsed.slice(from).join('').split('\n').filter(Boolean).slice(1), numbered(0, 5002), `started again after ${ms} ms`);
   }
 });
+
+test('lines written while a piece is being parsed wait for their turn, in order', async () => {
+  await watched();
+  seen.parseMs = 400;
+  seen.most = 0;
+  for (let i = 0; i < 60; i++) {
+    fs.appendFileSync(seen.log, `line ${i}\n`);
+    await wait(40);
+  }
+  await until(() => lines().length >= 60);
+  seen.parseMs = 0;
+  assert.equal(seen.most, 1, 'two reads were parsed side by side');
+  assert.deepEqual(lines(), numbered(0, 60));
+});
+
+test('watching stops while a read is being parsed: nothing of it is sent and the position stays', async () => {
+  await watched();
+  await until(() => seen.positions.length > 0);
+  seen.parseMs = 1500;
+  seen.uploads = [];
+  seen.positions = [];
+  fs.appendFileSync(seen.log, 'line 0\n');
+  await until(() => lines().length > 0);
+  await stopWatchingLogFile();
+  await wait(1800);
+  seen.parseMs = 0;
+  assert.deepEqual(seen.uploads, []);
+  assert.deepEqual(seen.positions, []);
+});

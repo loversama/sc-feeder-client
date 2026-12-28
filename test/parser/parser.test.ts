@@ -892,3 +892,61 @@ test('reading an old log leaves what the live log said alone, also when it is st
   await second;
   assert.equal(getCurrentUsername(), null);
 });
+
+// ---- a long read pauses so the app stays alive: what may run in a pause, and what may not ----
+
+/** Lines that are no events, enough of them that the parser pauses many times between the real ones. */
+const noise = Array.from({ length: 4000 }, (_, i) => `<2026-12-20T10:00:00.000Z> [Notice] <Streaming> Entity [OBJ_${i}] state changed, pos x: 1.0 y: 2.0 z: 3.0 [Team_GameServices][Physics]`).join('\n') + '\n';
+const BUSY = ['vehicle-destroyed-n1.txt', 'vehicle-destroyed-n2.txt', 'mission-end-50.txt', 'objective-complete.txt', 'shop-buy-success-req.txt', 'shop-buy-success-resp.txt', 'hangar-50.txt', 'quantum.txt'];
+/** A whole busy log: a login, then events far apart. */
+const busy = () => fx('login.txt') + '\n' + BUSY.map((f) => noise + fx(f)).join('\n');
+const told = () => emitted.map((e) => JSON.stringify(e.event));
+async function alone(read: () => Promise<void>) {
+  resetParserState();
+  clearEmitted();
+  await read();
+  return told();
+}
+
+test('two pieces asked for at once are read one after the other, in the order asked', async () => {
+  const [first, second] = [busy(), noise + fx('reward.txt') + noise + fx('emergency.txt')];
+  const wanted = await alone(async () => { await parse(first); await parse(second); });
+  assert.ok(wanted.length > 5);
+  assert.deepEqual(await alone(async () => { await Promise.all([parse(first), parse(second)]); }), wanted);
+});
+
+test('a reset asked for in the middle of a piece waits for its end', async () => {
+  const wanted = await alone(() => parse(busy()));
+  const got = await alone(async () => {
+    const reading = parse(busy());
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    resetParserState();
+    await reading;
+  });
+  assert.deepEqual(got, wanted);
+  assert.ok(!getCurrentUsername() || getCurrentUsername() !== '<player>', 'and then it happens');
+});
+
+test('an old log and the live log, read at the same time, tell what each tells alone', async () => {
+  const live = busy();
+  const old = busy().replaceAll('<player>', 'Test_Bo').replaceAll(GEID, '200000000002');
+  const liveAlone = await alone(() => parse(live));
+  const oldAlone = await alone(() => oldLogReader()(old));
+  const both = await alone(async () => { await Promise.all([parse(live), oldLogReader()(old), parse(noise + fx('reward.txt'))]); });
+  const after = (await alone(async () => { await parse(live); await parse(noise + fx('reward.txt')); })).slice(liveAlone.length);
+  assert.deepEqual(both, [...liveAlone, ...oldAlone, ...after]);
+});
+
+test('an old log keeps the open feed quiet only while it is its turn, not in its pauses', async () => {
+  let quiet = false;
+  const seenDuringPause: boolean[] = [];
+  let going = true;
+  const look = () => { if (going) { seenDuringPause.push(quiet); setImmediate(look); } };
+  setImmediate(look);
+  await oldLogReader((on) => (quiet = on))(busy());
+  going = false;
+  assert.ok(seenDuringPause.length > 2);
+  assert.ok(seenDuringPause.every((q) => !q));
+  assert.equal(quiet, false);
+});

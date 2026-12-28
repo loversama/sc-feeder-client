@@ -119,6 +119,7 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
                 const silentMode = isInitialScan && !isInitialReadComplete;
                 logger.debug(MODULE_NAME, `Parsing content. Initial Scan: ${isInitialScan}, Initial Read Complete: ${isInitialReadComplete}, Silent Mode: ${silentMode}`);
                 await parseLogContent(newContent, silentMode); // Call local parser
+                if (gen !== generation) return; // stopped or started over meanwhile: nothing of this read is sent or counted
 
                 // Send the raw chunk to the server if connected
                 // Attempt to send log chunk, ensuring connection is attempted if needed
