@@ -50,7 +50,7 @@ export const gaugesOf = (id: string): Gauges => GAUGES[id] ?? {};
 
 export const W = 200;
 export const H = 60;
-const f = (n: number) => Number(n.toFixed(1));
+const f = (n: number) => Math.round(n * 10) / 10;
 
 export interface Drawn {
   line: string;
