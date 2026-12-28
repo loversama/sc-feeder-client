@@ -25,6 +25,7 @@ export const V050: Release = {
       look('esperia', 'Esperia'),
       look('gatac', 'Gatac'),
       look('greycat', 'Greycat'),
+      look('greys', "Grey's Market"),
       look('kruger', 'Kruger'),
       look('mirai', 'Mirai'),
       look('misc', 'MISC'),
