@@ -311,3 +311,34 @@ test('ServerLink: repeated re-auth backs off; exceptions without an outstanding 
   link.stop();
   await server.stop();
 });
+
+test('offline mode: nothing connects, whoever asks, until it is off again', async () => {
+  let offline = true;
+  let asked = 0;
+  const link = new ServerLink({
+    url: 'http://127.0.0.1:9/client',
+    path: '/socket.io/',
+    io: () => {
+      asked++;
+      return { connected: false, on() {}, off() {}, emit() {}, connect() {}, disconnect() {}, removeAllListeners() {}, timeout() { return this; }, io: { on() {} } } as unknown as LinkSocket;
+    },
+    prepareAuth: async () => ({ ok: true, kind: 'none' }),
+    identity: () => ({}),
+    allowed: () => !offline,
+  });
+  link.start();
+  link.reconnectNow();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked, 0);
+  assert.equal(link.status, 'disconnected');
+  offline = false;
+  link.start();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked, 1);
+  offline = true;
+  link.reconnectNow(); // chosen while connected: the link goes
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked, 1);
+  assert.equal(link.status, 'disconnected');
+  link.stop();
+});

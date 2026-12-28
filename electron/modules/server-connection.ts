@@ -14,7 +14,7 @@ import {
 import { getMainWindow } from './window-manager';
 import { processKillEvent, setSuppressRendererUpdates } from './event-processor';
 import { FeedCatchUp } from './feed-catch-up';
-import { getFeedCaughtUp, setFeedCaughtUp } from './config-manager';
+import { getFeedCaughtUp, getOfflineMode, setFeedCaughtUp } from './config-manager';
 import { getCurrentUsername } from './log-parser';
 import { serverEventToClient } from '../../shared/feed-events';
 import { SERVER_URL } from './server-config';
@@ -58,6 +58,7 @@ const link = new ServerLink({
   prepareAuth,
   onGuestToken: (token) => setGuestToken(token),
   identity: () => ({ clientId: getPersistedClientId() }),
+  allowed: () => !getOfflineMode(),
   log: (level, msg) => logger[level](MODULE_NAME, msg),
 });
 
@@ -187,6 +188,8 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
 
 /** Kept until the server has it (log-piece-queue.ts); meanwhile we make sure we are (re)connecting. */
 export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, hooks: PieceHooks = {}): void {
+  // offline: nothing is held for later either; the log position stays where it was, as after a lost connection
+  if (getOfflineMode()) return hooks.onDropped?.();
   logPieces.add(chunk, channel, hooks);
   if (!link.authenticated) connectToServer();
 }

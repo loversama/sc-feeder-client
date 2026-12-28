@@ -12,7 +12,8 @@ import {
   getGuestModePreference,
   setGuestModePreference,
   clearGuestModePreference,
-  setHasShownInitialLogin
+  setHasShownInitialLogin,
+  getOfflineMode
 } from './config-manager';
 import { updateTrayMenu } from './tray-manager';
 import { getSecureClientId } from './secure-client-id-manager';
@@ -700,13 +701,16 @@ export async function logout(): Promise<boolean> {
 const keeper: LoginKeeper = new LoginKeeper({
     accessToken: () => accessToken,
     refreshToken: () => getRefreshTokenFromStore(),
-    request: async (token) => readRenewal(await fetch(`${SERVER_API_URL}/api/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': getDetailedUserAgent() },
-        body: JSON.stringify({ refreshToken: token }),
-        // A server that accepts the connection but never answers must not stall every reconnect.
-        signal: AbortSignal.timeout(15000),
-    })),
+    request: async (token) => {
+        if (getOfflineMode()) throw new Error('offline mode'); // the same as a server out of reach: the login is kept
+        return readRenewal(await fetch(`${SERVER_API_URL}/api/auth/refresh`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'User-Agent': getDetailedUserAgent() },
+            body: JSON.stringify({ refreshToken: token }),
+            // A server that accepts the connection but never answers must not stall every reconnect.
+            signal: AbortSignal.timeout(15000),
+        }));
+    },
     renewed: async (r) => {
         const same = hasActiveSession && loggedInUser?.userId === r.user.userId;
         await storeTokensAndUser(r.access, r.refresh, r.user);
@@ -731,9 +735,10 @@ export async function refreshToken(): Promise<LoginUser | null> {
 }
 
 /** An access token that will not run out on the way; renews first when needed. Null when signed out or out of reach. */
-export const getFreshAccessToken = (waitMs?: number): Promise<string | null> => keeper.fresh(waitMs);
+export const getFreshAccessToken = (waitMs?: number): Promise<string | null> => (getOfflineMode() ? Promise.resolve(null) : keeper.fresh(waitMs));
 
 export async function requestAndStoreGuestToken(signal: AbortSignal = AbortSignal.timeout(8000)): Promise<boolean> {
+    if (getOfflineMode()) return false;
     const currentClientId = await getPersistedClientIdSecure();
     const currentHostname = os.hostname();
     logger.info(MODULE_NAME, 'Requesting guest token.');

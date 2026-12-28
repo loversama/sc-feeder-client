@@ -40,7 +40,7 @@ import {
 } from './window-manager.ts';
 
 import { setGuestModeAndRemember } from './auth-manager';
-import { connectToServer, reconnectNow } from './server-connection';
+import { connectToServer, disconnectFromServer, reconnectNow } from './server-connection';
 import * as SessionManager from './session-manager.ts'; // Added .ts
 import * as EventProcessor from './event-processor.ts'; // Added .ts
 import * as LogWatcher from './log-watcher.ts'; // Added .ts
@@ -565,6 +565,9 @@ export function registerIpcHandlers() {
     ipcMain.handle('set-api-settings', (event, settings: { offlineMode: boolean }) => {
         // Pass only offlineMode to config manager
         ConfigManager.setOfflineMode(settings.offlineMode); // Assuming a dedicated setter exists or update setApiSettings
+        // at once, not only from the next start
+        if (settings.offlineMode) disconnectFromServer();
+        else connectToServer();
         return true; // Indicate success
     });
 

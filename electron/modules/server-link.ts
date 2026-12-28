@@ -61,6 +61,8 @@ export type ServerLinkOptions = {
   maxAckFailures?: number;
   connectTimeoutMs?: number;
   now?: () => number;
+  /** False: nothing connects, whoever asks (the player chose offline mode). */
+  allowed?: () => boolean;
 };
 
 const AUTH_ERROR_RE = /session required|unauthori[sz]ed|forbidden|jwt|auth/i;
@@ -164,6 +166,7 @@ export class ServerLink extends EventEmitter {
       maxAckFailures: 5,
       connectTimeoutMs: 30000,
       now: Date.now,
+      allowed: () => true,
       ...opts,
     };
   }
@@ -186,6 +189,7 @@ export class ServerLink extends EventEmitter {
 
   /** Start (or keep) the link. Idempotent: does nothing while connecting / connected / waiting to retry. */
   start(): void {
+    if (!this.#o.allowed()) return;
     this.#wanted = true;
     if (this.#socket || this.#connecting || this.#reconnectTimer) return;
     void this.#connect();
@@ -201,6 +205,7 @@ export class ServerLink extends EventEmitter {
 
   /** Drop the current socket and connect again right away (user action, login/logout, new token). */
   reconnectNow(opts: { forceRefresh?: boolean } = {}): void {
+    if (!this.#o.allowed()) return this.stop();
     this.#wanted = true;
     // Replacing a socket the server never authenticated: the same token would fail again.
     if (opts.forceRefresh || (this.#socket?.connected && !this.authenticated)) this.#forceRefresh = true;
