@@ -1,4 +1,4 @@
-/** [as written, name, note]: the same list in the client, the server and the website. */
+/** [as written, name, note]: the same list in the desktop app, the server and the website. */
 export const CASES: Array<[string, string, string]> = [
   ['Missing: Test Hauler <EM4>[50 Rep]</EM4>', 'Missing: Test Hauler', '50 Rep'],
   ['Test Run [50 Rep] [BP]', 'Test Run', '50 Rep · BP'],
