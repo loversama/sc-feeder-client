@@ -58,6 +58,12 @@ export function arrivalAt(p: Place, kind: Arrival['kind']): Arrival {
   return { id: p.id, name: p.name, body: body?.name ?? '', system: getPlace(p.system)?.name ?? '', kind };
 }
 
+/**
+ * Is the game in front? `hidden`: its window is minimised or not to be seen. `foreground`: it is the window in front;
+ * null where the system cannot be asked, and then running is all that is known.
+ */
+export const gameIsInFront = (hidden: boolean, foreground: boolean | null): boolean => !hidden && foreground !== false;
+
 export class PlaceTitleWatch {
   /** the places you were in at the last reading; null = the next one only says where you are */
   #in: Set<string> | null = null;

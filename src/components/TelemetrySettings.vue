@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** Settings → Telemetry & Overlay: game telemetry, sharing, in-game overlay, Game.log diff. */
+import { LOOKS } from '../place-title/looks';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type { OrgChoice } from '../../shared/overlay/org-tag';
 import { MAX_OVERLAY_ORGS, toggleOrg } from '../../shared/overlay/overlay-sections';
@@ -25,6 +26,8 @@ type Settings = {
   missionGoals: boolean;
   compassMarkers: boolean;
   compassPlaces: number;
+  placeTitle: boolean;
+  placeTitleLook: string;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -376,6 +379,21 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
       </SettingRow>
       <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
+    </SettingsCard>
+
+    <SettingsCard title="Place names on arrival" anchor="place-names" description="When you arrive somewhere, its name appears on screen for a few seconds. Never in a fight. It needs telemetry, and the game in Borderless or Windowed mode.">
+      <SettingRow label="Show place names on arrival">
+        <el-switch :model-value="settings.placeTitle" data-test="place-title-switch" aria-label="Show place names on arrival" @change="(v: boolean) => save({ placeTitle: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.placeTitle && LOOKS.length > 1" label="Style">
+        <el-select :model-value="settings.placeTitleLook || LOOKS[0].id" aria-label="Style of the place names" style="width: 180px" @change="(v: string) => save({ placeTitleLook: v })">
+          <el-option v-for="l in LOOKS" :key="l.id" :label="l.label" :value="l.id" />
+        </el-select>
+      </SettingRow>
+      <div class="s-actions">
+        <el-button size="small" data-test="place-title-test" @click="api.invoke('place-title:test')">Show it</el-button>
+      </div>
+      <p class="s-note">Place names from <a href="https://github.com/GrakePch/star-big-title" target="_blank" rel="noopener">star-big-title</a> by GrakePCH (MIT).</p>
     </SettingsCard>
 
     <!-- Party / org overlay -->

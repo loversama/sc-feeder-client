@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
+import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, gameIsInFront, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
 
 const STANTON: Ref = { id: 'Stanton', name: 'Stanton' };
 const HURSTON: Ref = { id: 'Stanton1', name: 'Hurston' };
@@ -129,4 +129,11 @@ test('it waits a moment before showing', () => {
   assert.deepEqual(p.names(), []);
   p.stay(1000);
   assert.deepEqual(p.names(), ['Hurston']);
+});
+
+test('only with the game in front: not behind another window, not minimised', () => {
+  assert.equal(gameIsInFront(false, true), true);
+  assert.equal(gameIsInFront(false, false), false);
+  assert.equal(gameIsInFront(true, true), false);
+  assert.equal(gameIsInFront(false, null), true);
 });

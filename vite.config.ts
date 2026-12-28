@@ -17,6 +17,7 @@ const PRELOADS: Record<string, string> = {
   'overlay-preload': 'electron/overlay-preload.ts', // in-game telemetry overlay
   'party-overlay-preload': 'electron/party-overlay-preload.ts', // in-game party / org overlay
   'compass-preload': 'electron/compass-preload.ts', // in-game compass strip
+  'place-title-preload': 'electron/place-title-preload.ts', // the place's name on arrival
 }
 
 const preloadBuilds = Object.entries(PRELOADS).map(([name, file]) => ({
@@ -132,6 +133,7 @@ export default defineConfig({
         overlay: path.resolve(__dirname, 'overlay.html'),
         partyOverlay: path.resolve(__dirname, 'party-overlay.html'),
         compass: path.resolve(__dirname, 'compass.html'),
+        'place-title': path.resolve(__dirname, 'place-title.html'),
         bodycamLive: path.resolve(__dirname, 'bodycam-live.html'),
       },
       output: {
