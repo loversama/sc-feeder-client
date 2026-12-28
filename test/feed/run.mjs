@@ -24,7 +24,8 @@ const stubs = {
   },
 };
 const outdir = path.join(here, '.out');
-const tests = fs.readdirSync(here).filter((f) => f.endsWith('.test.ts'));
+const only = process.argv.slice(2);
+const tests = fs.readdirSync(here).filter((f) => f.endsWith('.test.ts') && (!only.length || only.some((n) => f.includes(n))));
 await build({
   entryPoints: tests.map((f) => path.join(here, f)), outdir, outExtension: { '.js': '.mjs' },
   bundle: true, platform: 'node', format: 'esm', packages: 'external', plugins: [stubs], logLevel: 'warning',

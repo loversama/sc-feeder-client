@@ -131,7 +131,16 @@ export const REWARD_MATCH_MS = 10_000;
 const TOP = 5;
 
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const ms = (iso: string) => Date.parse(iso);
+/** Date.parse, kept: the same stamps are compared and summed over and over (long histories). */
+const parsed = new Map<string, number>();
+const ms = (iso: string) => {
+  let t = parsed.get(iso);
+  if (t === undefined) {
+    if (parsed.size >= 100_000) parsed.clear();
+    parsed.set(iso, (t = Date.parse(iso)));
+  }
+  return t;
+};
 /** A payment this close to a logged purchase or transfer of the same amount is that one. */
 export const PAYMENT_MATCH_MS = 15_000;
 const sameAmount = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.01);
@@ -167,6 +176,9 @@ function pairWithWallet(trades: Dated[], changes: Array<WalletChange & { used?: 
 }
 
 export function summarizeSpending(purchases: Purchase[], now = new Date(), money: MoneyData = {}): SpendingSummary {
+  // A long history has the same few shops thousands of times.
+  const names = new Map<string | undefined, string>();
+  const shopName = (raw: string | undefined) => names.get(raw) ?? (names.set(raw, shopLabel(raw).text), names.get(raw)!);
   const currency = 'UEC';
   const isUec = (p: Purchase) => /^a?uec$/i.test(p.currency);
   const t = now.getTime();
@@ -185,7 +197,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   const spent: Array<MoneyEntry & { purchase?: Purchase }> = [
     ...uec.filter((p) => !p.commodity || buyOk.has(cargoBuys.indexOf(p))).map((p) => ({
       id: p.id, timestamp: p.timestamp, amount: p.price, purchase: p, kind: (p.commodity ? 'cargo-buy' : 'shop') as MoneyKind,
-      shop: shopLabel(p.shopName).text, item: p.itemName,
+      shop: shopName(p.shopName), item: p.itemName,
       label: `${p.action === 'rent' ? 'Rented' : 'Bought'} ${p.quantity > 1 && !p.commodity ? `${p.quantity} × ` : ''}${p.itemName}`,
     })),
     ...(money.transfers ?? []).filter((x) => x.amount > 0).map((x) => ({ id: x.id, timestamp: x.timestamp, amount: x.amount, label: 'Sent to a player', kind: 'transfer' as MoneyKind })),
@@ -198,7 +210,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   const usedContracts = new Set<ContractDone>();
   sales.forEach((s, i) => {
     if (!saleOk.has(i)) return;
-    earned.push({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}`, kind: 'cargo-sale' });
+    earned.push({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopName(s.shopName)}` : ''}`, kind: 'cargo-sale' });
   });
   // Confirmed sales replaced their wallet change above; the rest of the increases are income of their own.
   // Increases without a reason are one line per day (like "Other money out"), not a wall of identical rows.
@@ -222,7 +234,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   for (const [day, d] of otherIn) {
     earned.push({ id: `win_${day}`, timestamp: d.last, amount: d.amount, changes: d.changes, kind: 'other-in', label: `Other money in${d.changes > 1 ? ` (${d.changes} changes)` : ''}, reason not in the game data` });
   }
-  const incomeEst: MoneyEntry[] = sales.filter((_, i) => !saleOk.has(i)).map((s) => ({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}`, estimate: true, kind: 'cargo-sale' as MoneyKind }));
+  const incomeEst: MoneyEntry[] = sales.filter((_, i) => !saleOk.has(i)).map((s) => ({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopName(s.shopName)}` : ''}`, estimate: true, kind: 'cargo-sale' as MoneyKind }));
 
   // Insurance claims: only the ones with a wallet decrease right after them cost money.
   const claims = (money.claims ?? []).filter((c) => Number.isFinite(ms(c.timestamp))).sort((a, b) => ms(a.timestamp) - ms(b.timestamp));
@@ -310,12 +322,15 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
     return { date: localDay(d), total: 0, count: 0, income: 0, incomeCount: 0 };
   });
   const byDay = new Map(days.map((d) => [d.date, d]));
+  const chartFrom = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (CHART_DAYS - 1)).getTime();
   for (const e of spent) {
-    const d = byDay.get(localDay(new Date(e.timestamp)));
+    if (ms(e.timestamp) < chartFrom) continue;
+    const d = byDay.get(localDay(new Date(ms(e.timestamp))));
     if (d) { d.total += e.amount; d.count += 1; }
   }
   for (const e of earned) {
-    const d = byDay.get(localDay(new Date(e.timestamp)));
+    if (ms(e.timestamp) < chartFrom) continue;
+    const d = byDay.get(localDay(new Date(ms(e.timestamp))));
     if (d) { d.income += e.amount; d.incomeCount += 1; }
   }
   const others = new Map<string, number>();
@@ -331,7 +346,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   ].sort((a, b) => ms(b.timestamp) - ms(a.timestamp) || a.id.localeCompare(b.id));
   return {
     currency, today: spend.today, week: spend.week, month: spend.month, all: spend.all, count: spend.count, days,
-    shops: groupBy((p) => shopLabel(p.shopName).text).slice(0, 5), items: groupBy((p) => p.itemName).slice(0, 5),
+    shops: groupBy((p) => shopName(p.shopName)).slice(0, 5), items: groupBy((p) => p.itemName).slice(0, 5),
     other: [...others].map(([c, total]) => ({ currency: c, total })),
     since: purchases.length ? purchases.reduce((a, p) => (p.timestamp < a ? p.timestamp : a), purchases[0].timestamp) : undefined,
     income, net, incomeSince: wallet?.since ?? null,

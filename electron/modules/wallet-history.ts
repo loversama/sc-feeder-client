@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ServiceAnswer, WalletChange, WalletService } from '../../shared/spending';
+import { spendingChanged } from './spending-live';
 
 /** `since`: when the game's telemetry first streamed to this app (null: never, so income is unknown). */
 export type WalletHistoryData = { since: string | null; changes: WalletChange[] };
@@ -87,6 +88,7 @@ export class WalletHistory {
     } catch {
       /* best effort: the next change tries again */
     }
+    spendingChanged(); // the change is in memory, which is what the page reads
   }
 }
 
