@@ -55,7 +55,15 @@ export const useUpdateStore = defineStore('update', () => {
     dismissed.value = true;
   }
 
+  // The app checks again every hour: what is downloading or ready stays so, and a notice put away stays away.
+  const sameVersion = (info: UpdateInfo) => updateInfo.value?.version === info.version;
+  const keeps = () => state.value === 'downloading' || state.value === 'ready';
+
   function setUpdateAvailable(info: UpdateInfo) {
+    if (sameVersion(info)) {
+      if (!keeps()) state.value = 'available';
+      return;
+    }
     state.value = 'available';
     updateInfo.value = info;
     error.value = null;
@@ -63,6 +71,7 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   function setUpdateNotAvailable() {
+    if (keeps()) return;
     state.value = 'idle';
     updateInfo.value = null;
     error.value = null;
@@ -77,6 +86,7 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   function setUpdateReady(info: UpdateInfo) {
+    if (state.value === 'ready' && sameVersion(info)) return;
     state.value = 'ready';
     updateInfo.value = info;
     downloadProgress.value = 100;
@@ -85,6 +95,7 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   function setError(errorMessage: string) {
+    if (state.value === 'ready') return; // a later check that fails takes nothing from a finished download
     state.value = 'error';
     error.value = errorMessage;
     dismissed.value = false;
@@ -177,8 +188,8 @@ export const useUpdateStore = defineStore('update', () => {
 
   // Listen to IPC events
   window.logMonitorApi.onUpdateChecking(() => {
-    state.value = 'checking';
-    dismissed.value = false;
+    // With an update known there is nothing to announce about looking again.
+    if (!updateInfo.value) state.value = 'checking';
   });
 
   // Handle automatic timeout of checking notification
