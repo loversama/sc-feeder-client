@@ -1,11 +1,11 @@
 /* Titles and values in Archivo Narrow (SIL Open Font License), running text in Inter. */
 :root[data-theme='argo'] {
-  --k-ground: radial-gradient(ellipse at 40% 30%, #1c1408, var(--th-bg) 65%);
+  --k-ground: var(--th-bg);
   --k-bar: #17150f; --k-edge: #5b3d1f; --k-round: 0;
   --k-own: linear-gradient(90deg, #5a3208, #211a10 78%); --k-lost: linear-gradient(90deg, #561820, #221314 78%);
-  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M0 0H60V60H0Z' fill='$panel' fill-opacity='.97'/><path d='M1.500 17V1.500H17M43 58.500H58.500V43' fill='none' stroke='$acc2' stroke-width='3'/></svg>`);
-  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H59.250V59.250H.75Z' fill='#1f1c10' fill-opacity='.97' stroke='#fbbf24' stroke-width='1.5'/><path d='M1.500 17V1.500H17M43 58.500H58.500V43' fill='none' stroke='#fbbf24' stroke-width='3'/></svg>`);
-  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H59.250V59.250H.75Z' fill='#211214' fill-opacity='.97' stroke='$alarm' stroke-width='1.5'/><path d='M1.500 17V1.500H17M43 58.500H58.500V43' fill='none' stroke='$alarm' stroke-width='3'/></svg>`);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M0 0H60V60H0Z' fill='$panel' fill-opacity='.97'/><path d='M2 20V2H20M40 58H58V40' fill='none' stroke='$acc2' stroke-width='4'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H59.250V59.250H.75Z' fill='#1f1c10' fill-opacity='.97' stroke='#fbbf24' stroke-width='1.5'/><path d='M2 20V2H20M40 58H58V40' fill='none' stroke='#fbbf24' stroke-width='4'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H59.250V59.250H.75Z' fill='#211214' fill-opacity='.97' stroke='$alarm' stroke-width='1.5'/><path d='M2 20V2H20M40 58H58V40' fill='none' stroke='$alarm' stroke-width='4'/></svg>`);
 
   /* ---- letters: narrow and heavy, names in capitals ---- */
   & .tl .th-title { font-size: 14px; font-weight: 700; letter-spacing: 0.07em; }
@@ -17,7 +17,7 @@
   /* ---- title row: brown band on an orange line ---- */
   & .tl .th-head { --t: var(--th-acc2); border-bottom-color: transparent;
     /* the row covers the frame, so it draws the top left bracket on */
-    --hook: linear-gradient(var(--t), var(--t)) 0 0 / 16px 2px no-repeat, linear-gradient(var(--t), var(--t)) 0 0 / 2px 16px no-repeat;
+    --hook: linear-gradient(var(--t), var(--t)) 0 0 / 20px 4px no-repeat, linear-gradient(var(--t), var(--t)) 0 0 / 4px 20px no-repeat;
     background: var(--hook), linear-gradient(var(--t), var(--t)) 12px 100% / calc(100% - 24px) 2px no-repeat, linear-gradient(180deg, #33260f, #241c10);
     & .th-mark { visibility: hidden; width: 0; }
     & .th-pattern { visibility: hidden; }
@@ -57,8 +57,8 @@
   & .tl .scope .chevron.north { fill: var(--th-acc2); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: none; }
-  & .tl .scope:has(.labels) > svg:last-of-type { background: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke='$acc2' stroke-width='3'><path d='M52 64V56A4 4 0 0 1 56 52H64M136 52H144A4 4 0 0 1 148 56V64M148 136V144A4 4 0 0 1 144 148H136M64 148H56A4 4 0 0 1 52 144V136'/></svg>`) center / 100% 100% no-repeat; }
-  & .tl .scope.critical > svg:last-of-type { background-image: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke='$alarm' stroke-width='3'><path d='M52 64V56A4 4 0 0 1 56 52H64M136 52H144A4 4 0 0 1 148 56V64M148 136V144A4 4 0 0 1 144 148H136M64 148H56A4 4 0 0 1 52 144V136'/></svg>`); }
+  & .tl .scope:has(.labels) > svg:last-of-type { background: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke='$acc2' stroke-width='4'><path d='M52 64V56A4 4 0 0 1 56 52H64M136 52H144A4 4 0 0 1 148 56V64M148 136V144A4 4 0 0 1 144 148H136M64 148H56A4 4 0 0 1 52 144V136'/></svg>`) center / 100% 100% no-repeat; }
+  & .tl .scope.critical > svg:last-of-type { background-image: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke='$alarm' stroke-width='4'><path d='M52 64V56A4 4 0 0 1 56 52H64M136 52H144A4 4 0 0 1 148 56V64M148 136V144A4 4 0 0 1 144 148H136M64 148H56A4 4 0 0 1 52 144V136'/></svg>`); }
 
   /* ---- kill feed ---- */
   & .status-bar { border-bottom: 1px solid var(--th-acc2); }

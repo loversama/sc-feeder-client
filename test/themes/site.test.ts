@@ -38,6 +38,21 @@ test('words can be read on every ground of the website, in every theme', () => {
 test('greys keep their order from dark to light', () => {
   for (const t of makers) { const light = [0, 10, 21, 38, 66, 115, 139, 167, 236, 255].map((v) => grey(t.color, v).reduce((a, b, i) => a + b * [0.21, 0.72, 0.07][i], 0)); assert.deepEqual([...light].sort((a, b) => a - b), light, t.id); }
 });
-test('every look has its tile in the settings', () => {
-  for (const t of THEME_LIST) assert.ok(fs.statSync(`src/components/settings/looks/${t.id}.webp`).size > 300, t.id);
+test('every look has a tile: the picture of its panel, or its colours until there is one', () => {
+  const card = fs.readFileSync('src/components/settings/AppearanceSettings.vue', 'utf8');
+  assert.match(card, /<img v-if="lookOf\(t\.id\)"[^>]*>\s*<i v-else [^>]*t\.color\.bg/);
+  const have = fs.readdirSync('src/components/settings/looks').map((f) => f.replace('.webp', ''));
+  for (const id of have) { assert.ok(THEME_LIST.some((t) => t.id === id), `${id}: a picture without a look`); assert.ok(fs.statSync(`src/components/settings/looks/${id}.webp`).size > 300, id); }
+  for (const t of THEME_LIST) for (const c of [t.color.bg, t.color.panel, t.color.acc, t.color.data]) assert.match(c, /^#[0-9a-f]{6}$/, t.id);
+});
+test('every maker shows a ship of its own, one the game has', () => {
+  const src = fs.readFileSync('src/components/settings/preview-ship.ts', 'utf8');
+  const seats = fs.readFileSync('shared/telemetry/ship-seats.json', 'utf8');
+  for (const t of makers) {
+    const ship = new RegExp(`\\b${t.id}: \\['([A-Za-z0-9_]+)'`).exec(src)?.[1];
+    if (!ship) continue; // the page's own ship stands in
+    assert.ok(seats.includes(`"${ship}"`), `${t.id}: ${ship}`);
+    assert.ok(t.makers.includes(ship.split('_')[0]), `${t.id}: ${ship}`);
+  }
+  assert.match(src, /greys: \['GLSN_/);
 });

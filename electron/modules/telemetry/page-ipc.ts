@@ -3,6 +3,7 @@
  * The page lives in the main content window (web-content.html) and in the pop-out (telemetry.html);
  * only those two, showing our own files, are answered.
  */
+import { gameFolderFound } from '../channel-manager';
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -154,7 +155,7 @@ function getFeed(): TelemetryPageFeed | null {
   return (feed ??= new TelemetryPageFeed({
     source,
     channel: () => getActiveChannelName(),
-    setup: () => ({ gameRunning: isGameRunning(), cfgEnabled, passphrase: hasPassphrase, error: service.status === 'passphrase_needed' ? service.lastError : null }),
+    setup: () => ({ gameRunning: isGameRunning(), folderFound: gameFolderFound(), cfgEnabled, passphrase: hasPassphrase, error: service.status === 'passphrase_needed' ? service.lastError : null }),
   }));
 }
 

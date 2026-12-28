@@ -3,7 +3,7 @@
   --k-ground: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 4px), radial-gradient(ellipse at 45% 35%, #0c2418, var(--th-bg) 75%);
   --k-bar: #07150e; --k-edge: var(--th-line); --k-round: 0;
   --k-own: #1f4a33; --k-lost: #4a1613;
-  --edge: var(--th-line); --band: #21402f;
+  --edge: #6fb08c; --band: #1b3a2b;
 
   /* ---- letters ---- */
   & .tl :is(.tl-k, .tl-sub, .tl-state, .tl-empty, .th-tag, .chip, .id span, .cells > .cell > span, .link, .rail button, .latest, .run b, .tg, .bar button, dt) { font-family: var(--th-face-title); letter-spacing: 0.06em; }
@@ -13,7 +13,7 @@
   & .tl .hero .tl-v { letter-spacing: -0.05em; text-shadow: 0 0 16px rgba(176, 243, 201, 0.3); }
 
   /* ---- frame: one heavy square line, the title on a solid band ---- */
-  & .tl .th-in::before { border: 2px solid var(--edge); border-image: none; background: rgba(7, 21, 14, 0.92); }
+  & .tl .th-in::before { border: 3px solid var(--edge); border-image: none; background: rgba(7, 21, 14, 0.92); }
   & .tl :is(.ov > .bar, .rail, .tick, .ticker, .log), & .tl.tlp > .bar { box-shadow: inset 0 0 0 1px var(--th-line); }
   & .tl .th-panel.t-bad { --edge: var(--th-alarm); --band: #4b1916; }
   & .tl .th-panel.t-warn { --edge: var(--tl-warn); --band: #463813; }
@@ -60,15 +60,11 @@
   & .tl .hero .bg { -webkit-mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #000 75%, transparent 0) 0 0 / 4px 4px, linear-gradient(#000 75%, transparent 0) 0 0 / 4px 4px; mask-composite: intersect; }
 
   /* ---- ring: a surveyor's circle, each side five square blocks ---- */
-  & .tl .scope .face { stroke-dasharray: 22.4 2.6; }
   & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 1.6; }
   & .tl .scope .inner { stroke: none; }
-  & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: none; opacity: 0.8; }
-  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 5; }
-  & .tl .scope .tick-major { stroke: var(--th-acc); }
   & .tl .scope .chevron { fill: var(--th-acc); }
   @container (min-width: 300px) { & .tl .scope:has(.arm) .compass { background: degrees() center / 100% 100%; } }
-  & .tl .scope > svg:last-of-type { background: svg(`<svg viewBox='-17 -17 234 234' stroke='$line' stroke-width='1'><path d='M124 76L147 53M124 124L147 147M76 124L53 147M76 76L53 53'/></svg>`) center / 100% 100% no-repeat; }
+  & .tl .scope :is(.grid, .ticks, .tick-major) { display: none; }
 
   /* ---- kill feed: solid green bands ---- */
   & :is(.sentence, .title) { font-family: var(--th-face-text); }

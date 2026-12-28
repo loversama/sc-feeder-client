@@ -5,7 +5,7 @@ export const GREYCAT: Theme = {
   id: 'greycat',
   name: 'Greycat',
   color: {
-    bg: '#08090b', panel: '#121418', raise: '#1f2329',
+    bg: '#08090b', panel: '#1d2025', raise: '#25292f',
     strong: '#ffffff', text: '#e8eaee', dim: '#b8bdc6', faint: '#969ca7', title: '#ffffff',
     line: '#666d78', lineSoft: '#30343b', track: '#2a2e35',
     acc: '#d3d9e2', accHi: '#e4e8ee', acc2: '#8a929e', onAcc: '#0b0d10',

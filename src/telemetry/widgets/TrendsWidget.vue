@@ -36,7 +36,7 @@ const span = computed(() => {
     <div class="tr">
       <div v-for="r in rows" :key="r.k" class="t">
         <div class="h"><span class="tl-k">{{ r.k }}</span><b class="tl-v" :class="r.tone">{{ r.v }}</b><em>{{ r.n }}</em></div>
-        <TlSpark :points="r.p" :max="r.max" :min="r.min" :tone="r.tone" />
+        <TlSpark :points="r.p" :max="r.max" :min="r.min" :tone="r.tone" :keep="r.n === 'lowest' ? 'low' : 'high'" :at="trend[trend.length - 1]?.[0]" />
       </div>
     </div>
   </TlPanel>

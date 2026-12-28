@@ -52,13 +52,13 @@ test('the reported flight stays all the way with its height, also from a reading
 test('a long fast flight stays, with a ± that says how far it was flown', () => {
   const r = fly([{ s: 600, speed: 300 }]);
   assert.equal(r.gone, null);
-  assert.ok(r.error > 100_000 && r.error < 400_000, `${r.error}`);
+  assert.ok(r.error > 30_000 && r.error < 100_000, `${r.error}`);
 });
 
 test('it ends when the ± is wider than the body says anything about, or telemetry was really gone', () => {
-  assert.equal(fly([{ s: 1800, speed: 300 }]).ended, 'loose');
   const c = startCarry(pointOf(body, { lat: 10, lon: 20, height: 100 }, T), T, body.system);
   const still: Motion = { aboard: true, coupled: true, landed: false, quantum: false, speed: 0, climb: 0, altitude: 100, heading: 90 };
+  assert.equal(carryOn({ ...c, error: body.radius }, { ...still, speed: 300 }, T + 1000).ended, 'loose');
   assert.equal(carryOn(c, still, T + LOST_MS).ended, null);
   assert.equal(carryOn(c, still, T + LOST_MS + 1000).ended, 'old');
 });
@@ -129,19 +129,37 @@ test('a decoupled ship at a body goes the way its two readings showed, whatever 
   assert.ok(c.lon > 20 + step);
 });
 
-test('a ship that decouples keeps the way it had while its speed stays, with the wide ±', () => {
+test('a ship that decouples keeps the way it had, whatever the nose and the speed do, with the wide ±', () => {
   const fly = (c: Carry, t: number, over: Partial<Motion>) => carryOn(c, { aboard: true, coupled: true, landed: false, quantum: false, speed: 200, climb: 0, altitude: 5000, heading: 90, ...over }, T + t * 1000);
   let c = startCarry(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T, body.system);
   for (let s = 1; s <= 10; s++) c = fly(c, s, {});
   const before = { lon: c.lon, error: c.error };
-  for (let s = 11; s <= 20; s++) c = fly(c, s, { coupled: false, heading: 270 });
+  // the speed stays and only the nose turns round: a minute later it is 12 km on, not where it decoupled
+  for (let s = 11; s <= 70; s++) c = fly(c, s, { coupled: false, heading: (90 + s * 6) % 360 });
   assert.deepEqual([c.course, c.drift], [90, 2]);
-  assert.ok(c.lon > before.lon && c.error > before.error + 3900);
-  for (let s = 21; s <= 25; s++) c = fly(c, s, { coupled: false, speed: 150 });
-  assert.equal(c.course, undefined);
-  // and it does not come back by itself
-  for (let s = 26; s <= 30; s++) c = fly(c, s, { coupled: false, speed: 200 });
-  assert.equal(c.course, undefined);
+  const metres = (lon: number) => ((c.lon - lon) * Math.PI * body.radius) / 180;
+  assert.ok(Math.abs(metres(before.lon) - 12_000) < 200, `${metres(before.lon)}`);
+  assert.ok(c.error > before.error + 23_000);
+  // slower: on along the same way
+  const at = c.lon;
+  for (let s = 71; s <= 80; s++) c = fly(c, s, { coupled: false, speed: 100, heading: 0 });
+  assert.equal(c.course, 90);
+  assert.ok(c.lon > at && metres(at) > 900 && metres(at) < 1200, `${metres(at)}`);
+  // coupled again, the nose says where it goes
+  c = fly(c, 81, { heading: 0 });
+  assert.equal(c.course, 0);
+});
+
+test('a reading in the middle of a decoupled flight does not stop the point', () => {
+  const fly = (c: Carry, t: number, over: Partial<Motion>) => carryOn(c, { aboard: true, coupled: false, landed: false, quantum: false, speed: 200, climb: 0, altitude: 5000, heading: 200, ...over }, T + t * 1000);
+  let c = startCarry(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T, body.system);
+  for (let s = 1; s <= 5; s++) c = fly(c, s, { coupled: true, heading: 90 });
+  for (let s = 6; s <= 20; s++) c = fly(c, s, {});
+  c = learnFrom(c, startCarry(pointOf(body, c, c.at), c.at, body.system));
+  const at = c.lon;
+  for (let s = 21; s <= 30; s++) c = fly(c, s, { speed: 150 });
+  assert.equal(Math.round(c.course!), 90);
+  assert.ok(c.lon > at);
 });
 
 test('decoupled and moving near a body, a reading is asked for at the picked gap', () => {

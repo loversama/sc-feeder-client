@@ -31,6 +31,8 @@ export type PageSetup = {
   cfgEnabled: boolean | null;
   /** The game has saved a passphrase (or user.cfg names one); null = not known yet. Never the passphrase itself. */
   passphrase?: boolean | null;
+  /** False: Star Citizen's folder is nowhere we look, so nothing of the game can be read. */
+  folderFound?: boolean;
   error: string | null;
 };
 

@@ -4,7 +4,7 @@ const SHIPS: Record<string, [className: string, maker: string]> = {
   aegis: ['AEGS_Gladius', 'Aegis Dynamics'], anvil: ['ANVL_Carrack', 'Anvil Aerospace'], argo: ['ARGO_MOLE', 'Argo Astronautics'],
   co: ['CNOU_Nomad', 'Consolidated Outland'], crusader: ['CRUS_Spirit_C1', 'Crusader Industries'], drake: ['DRAK_Cutlass_Black', 'Drake Interplanetary'],
   esperia: ['ESPR_Prowler', 'Esperia'], gatac: ['GAMA_Syulen', 'Gatac Manufacture'], mirai: ['MRAI_Guardian', 'Mirai'],
-  misc: ['MISC_Freelancer', 'MISC'], origin: ['ORIG_300i', 'Origin Jumpworks'], vanduul: ['VNCL_Scythe', 'Vanduul'],
+  misc: ['MISC_Freelancer', 'MISC'], origin: ['ORIG_300i', 'Origin Jumpworks'], vanduul: ['VNCL_Scythe', 'Vanduul'], greys: ['GLSN_Shiv', "Grey's Market"],
 };
 const ON = 'ANNUNCIATOR_STATE_NOMINAL', OFF = 'ANNUNCIATOR_STATE_OFF', BAD = 'ANNUNCIATOR_STATE_MAJOR_ON';
 

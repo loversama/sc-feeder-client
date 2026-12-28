@@ -46,7 +46,7 @@ await cdp('Emulation.setDeviceMetricsOverride', { width: 1930, height: 1080, dev
 const open = async (theme) => {
   await cdp('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?scene=damaged&view=pilot` });
   await sleep(2500);
-  if (theme !== 'default') await run(`(async () => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(fs.readFileSync(path.join(cssDir, `${theme}.css`), 'utf8'))}; document.head.append(s); document.documentElement.dataset.theme = ${JSON.stringify(theme)}; await document.fonts.ready; })()`);
+  if (theme !== 'default') await run(`(async () => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(fs.readFileSync(path.join(cssDir, `${theme}.css`), 'utf8'))}; document.head.append(s); document.documentElement.dataset.theme = ${JSON.stringify(theme)}; window.dispatchEvent(new Event('voidlog:theme')); await document.fonts.ready; })()`);
   await sleep(1500);
 };
 const change = `(async () => { const out = []; const keys = [...document.querySelectorAll('.rail button')].slice(1);

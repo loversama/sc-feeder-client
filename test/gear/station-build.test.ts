@@ -606,7 +606,7 @@ test('the game\'s lamps are read only for a paint file that asks: same container
             ['interior', [0, 0, 0], [1, 1, 1]],
           ];
           await fs.mkdir(path.join(dir, 'station'), { recursive: true });
-          await fs.writeFile(path.join(dir, 'station', `${name.replace('.socpak', '')}.json`), JSON.stringify({ rows: [['alpha', 'data/a.cgf', at]], lamps, failed: [] }));
+          await fs.writeFile(path.join(dir, 'station', `${name.replace('.socpak', '')}.json`), JSON.stringify({ rows: [['alpha', 'data/a.cgf', at], ['alpha', '', at, 'some-class', false], ['alpha', '', at, null, false]], lamps, failed: [] }));
           return { ok: true };
         }),
       ),

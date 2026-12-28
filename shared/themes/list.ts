@@ -11,6 +11,7 @@ import { DRAKE } from './makers/drake';
 import { ESPERIA } from './makers/esperia';
 import { GATAC } from './makers/gatac';
 import { GREYCAT } from './makers/greycat';
+import { GREYS } from './makers/greys';
 import { KRUGER } from './makers/kruger';
 import { MIRAI } from './makers/mirai';
 import { MISC } from './makers/misc';
@@ -41,6 +42,7 @@ export const MAKER_THEMES: readonly (readonly [Theme, ...string[]])[] = [
   [DRAKE, 'DRAK'],
   [ESPERIA, 'ESPR'],
   [GATAC, 'GAMA'],
+  [GREYS, 'GLSN'],
   [GREYCAT, 'GRIN'],
   [KRUGER, 'KRIG'],
   [MIRAI, 'MRAI'],

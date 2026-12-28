@@ -12,7 +12,7 @@ export const FOOT_EVERY_MS = 30_000;
 /** Out of a ship: the second reading this long after the first, so that the two show which way the player walks. */
 export const FOOT_SECOND_MS = 15_000;
 /** Flying at a body: too loose beyond this many metres, or this share of the height, whichever is more. */
-export const LOOSE_METRES = 500;
+export const LOOSE_METRES = 200;
 export const LOOSE_OF_HEIGHT = 0.05;
 /** Decoupled and faster than this, m/s, the nose no longer says where the ship goes: readings have to. */
 export const DECOUPLED_SPEED = 20;

@@ -11,7 +11,8 @@ import { THEME_LIST } from '../../../shared/themes/list';
  *   CLIP=770,56,270,80 SCALE=1.5 node scripts/themes/shoot.mjs <telemetry build> <feed build> <css dir> src/components/settings/looks default,aegis,… pilot-1930
  */
 const looks = import.meta.glob<string>('./looks/*.webp', { eager: true, query: '?url', import: 'default' });
-const lookOf = (id: string) => looks[`./looks/${id}.webp`];
+/** None yet for a new theme: its colours stand there instead. */
+const lookOf = (id: string): string | undefined => looks[`./looks/${id}.webp`];
 
 const api = window.voidlogTheme;
 const choice = ref<ThemeChoice>({ ...START_CHOICE });
@@ -104,7 +105,8 @@ onUnmounted(() => off?.());
           v-for="t in THEME_LIST" :key="t.id" type="button" class="swatch" :class="{ on: chosen === t.id }" :aria-pressed="chosen === t.id"
           @click="pickFor(t.id)" @mouseenter="tried = t.id" @focus="tried = t.id" @blur="tried = ''"
         >
-          <img :src="lookOf(t.id)" :style="{ background: t.color.bg }" alt="" width="270" height="80" decoding="async">
+          <img v-if="lookOf(t.id)" :src="lookOf(t.id)" :style="{ background: t.color.bg }" alt="" width="270" height="80" decoding="async">
+          <i v-else :style="{ background: t.color.bg }" aria-hidden="true"><b :style="{ background: t.color.panel, borderColor: t.color.acc }" /><b :style="{ background: t.color.acc }" /><b :style="{ background: t.color.data }" /></i>
           <span>{{ t.name }}</span>
         </button>
       </div>
@@ -123,6 +125,10 @@ onUnmounted(() => off?.());
 .swatch:focus-visible { outline: 2px solid var(--s-accent-hover); outline-offset: 2px; }
 .swatch.on { border-color: var(--s-accent); box-shadow: inset 0 0 0 1px var(--s-accent); color: var(--s-strong); }
 .swatch img { display: block; width: 100%; height: 34px; object-fit: cover; object-position: 0 50%; }
+.swatch i { display: flex; align-items: flex-end; gap: 4px; height: 34px; padding: 6px; }
+.swatch i b { height: 100%; flex: 1; }
+.swatch i b:nth-child(1) { flex: 3; border: 1px solid; }
+.swatch i b:nth-child(3) { height: 50%; }
 .swatch span { display: block; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .live { height: 300px; } }
 </style>

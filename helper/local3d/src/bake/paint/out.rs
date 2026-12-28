@@ -609,7 +609,7 @@ impl Painting<'_> {
                             }
                         }
                         // on a ground the picture runs out in a soft round, or it lies on the map as a square
-                        let out_round = if self.round { ((1.0 - (px_x + 0.5 - w as f64 / 2.0).hypot(px_y + 0.5 - w as f64 / 2.0) / (w as f64 / 2.0)) / 0.3).clamp(0.0, 1.0) } else { 1.0 };
+                        let out_round = if self.round { ((1.0 - libm::hypot(px_x + 0.5 - w as f64 / 2.0, px_y + 0.5 - w as f64 / 2.0) / (w as f64 / 2.0)) / 0.3).clamp(0.0, 1.0) } else { 1.0 };
                         let fade = if s.ground { 1.0 - warm.clamp(0.0, 1.0) } else { 1.0 } * out_round;
                         for j in 0..3 {
                             px[k * 4 + j] = byte(sky.tone(col[j]) * 255.0 * keep[j]);
@@ -632,7 +632,7 @@ impl Painting<'_> {
                     let mut x = (cx - rad).floor().max(0.0);
                     while x <= (cx + rad).ceil().min(w as f64 - 1.0) {
                         let k = y as usize * w + x as usize;
-                        let d = (x + 0.5 - cx).hypot(y + 0.5 - cy) / rad;
+                        let d = libm::hypot(x + 0.5 - cx, y + 0.5 - cy) / rad;
                         x += 1.0;
                         if d >= 1.0 || px[k * 4 + 3] == 0 || depth_of[k] as f64 > l.at[2] + 40.0 {
                             continue;
@@ -658,7 +658,7 @@ impl Painting<'_> {
                 let mut x = (cx - rad).floor().max(0.0);
                 while x <= (cx + rad).ceil().min(w as f64 - 1.0) {
                     let k = y as usize * w + x as usize;
-                    let d = (x + 0.5 - cx).hypot(y + 0.5 - cy) / rad;
+                    let d = libm::hypot(x + 0.5 - cx, y + 0.5 - cy) / rad;
                     x += 1.0;
                     if d >= 1.0 || depth_of[k] as f64 > l.at[2] + 8.0 {
                         continue;
@@ -738,7 +738,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
                 }
             }
         }
-        let flat = d.sun[0].hypot(d.sun[1]);
+        let flat = libm::hypot(d.sun[0], d.sun[1]);
         let (hx, hy, rise) = (d.sun[0] / flat, d.sun[1] / flat, d.sun[2] / flat);
         cast.par_iter_mut().enumerate().for_each(|(i, cast)| {
             let v = d.corners[i][0] as usize;
@@ -766,7 +766,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
             }
             let v = d.corners[i][0] as usize;
             let (x, y) = (p[v * 3], p[v * 3 + 1]);
-            let t = ((ground.apart(x, y) + wave(x, y) * (to - from) * 0.13 - from) / (to - from)).max((x.hypot(y) - out) / (gone - out)).clamp(0.0, 1.0);
+            let t = ((ground.apart(x, y) + wave(x, y) * (to - from) * 0.13 - from) / (to - from)).max((libm::hypot(x, y) - out) / (gone - out)).clamp(0.0, 1.0);
             shade[i * 3 + 2] = (t * t * (3.0 - 2.0 * t)) as f32;
         }
     }
@@ -953,7 +953,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     if !loose.is_empty() {
         let l = &family["light"]["sun"];
         let (az, el) = (f(&l["az"]) * PI / 180.0, f(&l["el"]) * PI / 180.0);
-        super::crumbs::paint(&mut big, &loose, &loose_shapes, half / r, [az.cos() * el.cos(), el.sin(), az.sin() * el.cos()]);
+        super::crumbs::paint(&mut big, &loose, &loose_shapes, half / r, [libm::cos(az) * libm::cos(el), libm::sin(el), libm::sin(az) * libm::cos(el)]);
     }
     let mut small = resize(&big, 192, 192);
     for px in small.data.chunks_exact_mut(4) {

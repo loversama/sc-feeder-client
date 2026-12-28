@@ -11,6 +11,8 @@ exclude = ["vendor"]
 
 # StarBreaker is fetched at a fixed commit and patched by fetch-starbreaker.mjs.
 [dependencies]
+# the painter's sines, powers and logs: each system's own maths library rounds the last bit its own way
+libm = "0.2"
 starbreaker-3d = { path = "vendor/StarBreaker/crates/starbreaker-3d" }
 starbreaker-p4k = { path = "vendor/StarBreaker/crates/starbreaker-p4k" }
 starbreaker-datacore = { path = "vendor/StarBreaker/crates/starbreaker-datacore" }

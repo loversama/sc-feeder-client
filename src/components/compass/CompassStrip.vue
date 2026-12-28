@@ -184,6 +184,19 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 .pin.mission.right {
   margin-left: -8px;
 }
+/* your own marker: a small square */
+.pin.marker {
+  transform: none;
+  background: #ececf1;
+}
+.pin.marker.left,
+.pin.marker.right {
+  transform: rotate(45deg);
+  background: transparent;
+  border-color: #ececf1;
+  /* white on a bright sky is lost without it */
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+}
 .words.stale .name {
   color: #a1a1ae;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, ROUTE_KEEP_MS, tickDue, CONFIRM_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
+import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, ROUTE_KEEP_MS, tickDue, CONFIRM_MS, DONE_MS, ARRIVE_FIX_MS, ARRIVE_WAIT_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
 import { ALL_BODIES, pointOf } from '../../shared/location/geo';
 import { boxState, cutMiddle, farText } from '../../shared/location/route-words';
 
@@ -39,7 +39,7 @@ test('over the ground: distance, bearing, and done within 200 m with an exact en
   assert.ok(v.distance! > 1000 && v.seconds! > 0);
   run.advance(input({ me: me(1, 0, { error: 900 }) }));
   assert.equal(run.status, 'running');
-  run.advance(input({ me: me(1, 0) }));
+  run.advance(input({ me: me(1, 0), above: 50 }));
   assert.equal(run.status, 'arrived');
 });
 
@@ -224,4 +224,77 @@ test('the key is named only when nothing asks by itself, a minute after, and goe
   assert.equal(run.view(input({ now: T + CONFIRM_MS - 1, byHand: true, me: far(T - 1) })).confirm, false, 'not yet');
   assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T - 1) })).confirm, true);
   assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T + 1) })).confirm, false, 'a reading has come');
+});
+
+test('strafing for 3 minutes on an old reading never arrives: the way stays, and a reading is asked for', () => {
+  const pin = at(1, 0);
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: pin }]), T);
+  const there = (now: number, fixAt: number) => input({ now, speed: 8, above: 50, me: me(1, 0, { fixAt, estimate: true, error: now - fixAt > 1000 ? 600 : 30 }) });
+  for (let t = ARRIVE_FIX_MS + 1000; t <= 180_000; t += 1000) {
+    run.advance(there(T + t, T));
+    assert.equal(run.status, 'running', `after ${t} ms`);
+  }
+  assert.ok(run.doubtSince > T, 'the route wants a reading newer than the old one');
+  assert.equal(run.view(there(T + 180_000, T)).distance! < 200, true);
+  run.advance(there(T + 181_000, T + 180_500));
+  assert.equal(run.status, 'arrived');
+});
+
+test('standing there with an old reading and no answer: arrived after 20 s, not sooner, and not while moving', () => {
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const i = (t: number, speed: number) => input({ now: T + 100_000 + t, speed, above: 50, me: me(1, 0, { fixAt: T, estimate: true, error: 600 }) });
+  run.advance(i(0, 0));
+  run.advance(i(19_000, 0));
+  assert.equal(run.status, 'running');
+  run.advance(i(19_500, 6));
+  run.advance(i(30_000, 0));
+  assert.equal(run.status, 'running', 'the 20 s began again');
+  run.advance(i(30_000 + ARRIVE_WAIT_MS, 0));
+  assert.equal(run.status, 'arrived');
+});
+
+// ---- the last target, in a ship: 300 m is there
+
+/** `metres` north of at(1, 0). */
+const north = (metres: number) => 1 + (metres / moon.radius) * (180 / Math.PI);
+const toPin = (to: RouteSpot = at(1, 0), kind: Route['steps'][number]['kind'] = 'ground') => new RouteRun(route([{ kind, say: 'Head there', to }]), T);
+const arrived = (run: RouteRun, o: Partial<RouteInput>) => (run.advance(input(o)), run.status === 'arrived');
+
+test('in a ship an old reading counts while the ± is at most 300 m', () => {
+  const old = (error: number) => ({ now: T + 200_000, speed: 150, above: 80, me: me(north(250), 0, { height: 80, fixAt: T, estimate: true, error }) });
+  assert.ok(arrived(toPin(), old(300)));
+  const run = toPin();
+  assert.ok(!arrived(run, old(301)));
+  assert.equal(run.doubtSince, T + 200_000, 'a reading is wanted');
+});
+
+test('the straight distance: high above is not there, and without a height the ship is low over the ground', () => {
+  const high = { ...at(1, 0), alt: 0 };
+  assert.ok(!arrived(toPin(high), { me: me(1, 0, { height: 5000 }) }));
+  assert.ok(!arrived(toPin(high), { me: me(north(250), 0, { height: 250 }) }), '354 m straight');
+  assert.ok(arrived(toPin(high), { me: me(north(200), 0, { height: 200 }) }));
+  for (const above of [null, 5000]) assert.ok(!arrived(toPin(), { above, me: me(1, 0) }), `radar ${above}`);
+  assert.ok(arrived(toPin(), { above: 299, me: me(1, 0) }));
+  assert.ok(arrived(toPin(), { landed: true, me: me(1, 0) }));
+});
+
+test('flying past: the nearest point between two looks counts, a jumped position does not', () => {
+  const pin = { ...at(1, 0), alt: 0 };
+  const look = (now: number, x: number, speed: number) => ({ now: T + now, speed, me: me(1, x, { height: 250 }) });
+  const east = (metres: number) => (metres / (moon.radius * Math.cos(Math.PI / 180))) * (180 / Math.PI);
+  const run = toPin(pin);
+  assert.ok(!arrived(run, look(0, east(-400), 800)));
+  assert.ok(arrived(run, look(1000, east(400), 800)), '250 m over it on the way');
+  const set = toPin(pin);
+  assert.ok(!arrived(set, look(0, east(-4000), 200)));
+  assert.ok(!arrived(set, look(1000, east(4000), 200)));
+});
+
+test('a point in space in a ship: 300 m by the carried position; on the way there a step keeps its own rule', () => {
+  const at250 = me(0, 0, { bodyId: null, point: { x: 1250, y: 0, z: 0 }, estimate: true, error: 100 });
+  assert.ok(arrived(toPin(station, 'arrive'), { speed: 200, me: at250 }));
+  assert.ok(!arrived(toPin(station, 'arrive'), { foot: true, me: at250 }));
+  const two = new RouteRun(route([{ kind: 'ground', say: 'x', to: { ...at(1, 0), alt: 0 } }, { kind: 'ground', say: 'y', to: at(2, 0) }]), T);
+  two.advance(input({ me: me(north(250), 0, { height: 0 }) }));
+  assert.equal(two.index, 0);
 });

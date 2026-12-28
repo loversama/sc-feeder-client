@@ -1,6 +1,6 @@
 /* Titles in Goldman, values in Gemunu Libre (both SIL Open Font License), running text in Inter. */
 :root[data-theme='vanduul'] {
-  --k-ground: svg(`<svg viewBox='0 0 900 700' width='900' height='700' fill='$acc2' fill-opacity='.06'><path d='M-20 520Q300 420 620 20Q380 460 -20 620ZM240 720Q560 620 920 180Q640 640 340 740Z'/></svg>`) 0 0 / 900px 700px, radial-gradient(ellipse at 40% 45%, #1c0710, var(--th-bg) 70%);
+  --k-ground: radial-gradient(ellipse at 40% 45%, #1c0710, var(--th-bg) 70%);
   --k-bar: #11050a; --k-edge: var(--th-line); --k-round: 0;
   --k-own: linear-gradient(100deg, #6d2740, #1b0911 75%); --k-lost: linear-gradient(100deg, #7f171c, #22070c 75%);
   /* two corners are hollow, like the inside of a blade */
@@ -10,7 +10,7 @@
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M17 .75H59.250V51M51 59.250H.75V17Q12 12 17 .75' stroke='$alarm' stroke-width='1.4'/><path d='M0 17V22L0 40H1V40L3.5 22V13Q2 14 0 17Z' fill='$alarm'/><path d='M60 51V38L60 20H59V20L56.5 38V51Z' fill='$alarm'/><path d='M60 51Q57.3 52.0 55.3 55.3Q52.0 57.3 51 60H60Z' fill='$bg'/><path d='M60 51Q57.3 52.0 55.3 55.3Q52.0 57.3 51 60' stroke='$alarm' stroke-width='1.6'/></svg>`);
   /* long dark blades across the wine red */
   --blades: svg(`<svg viewBox='0 0 420 260' width='420' height='260' fill='#260914' stroke='#451324' stroke-width='1.2'><path d='M14 256Q214 196 352 8Q270 226 14 256ZM232 257Q344 216 414 92Q386 232 232 257Z'/></svg>`);
-  --surface: var(--blades) 100% 100% / 420px 260px no-repeat, #14060c;
+  --surface: #14060c; --texture: var(--blades) 0 100% / 420px 260px no-repeat;
   --surface-warn: #1b150c; --surface-bad: #240a0c;
   --clip: polygon(16px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 10px), calc(100% - 6px) calc(100% - 6px), calc(100% - 10px) calc(100% + 1px), -1px calc(100% + 1px), -1px 16px, 11px 11px);
   --tab: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M17 .75H79L67 12.500L71 13.500L56 28.250H.75V17Q12 12 17 .75Z' fill='#571327' stroke='$acc2' stroke-width='1.4'/></svg>`);
@@ -69,7 +69,7 @@
   & .tl .hero .bg .area { fill: #8c2442; opacity: 0.45; }
 
   /* ---- ring: four spikes through the rim, four daggers in the gaps ---- */
-  & .tl .scope:not(.critical) { --holo: #dd8294; --holo-hi: #ffe9ea; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #dd8294; --holo-hi: #ffe9ea; }
   & .tl .scope .bg-stop { stop-color: #d01f4c; }
   & .tl .scope .bezel { fill: #15060c; stroke: var(--th-line); stroke-width: 1.4; }
   & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 1.2 7.047; }
@@ -77,11 +77,6 @@
   & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: var(--th-line-soft); }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 2 4; }
-  & .tl .scope:has(.labels) > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, none), var(--s1, none), var(--s2, none), var(--s3, none), svg(`<svg viewBox='-17 -17 234 234'><circle cx='100' cy='100' r='84' fill='none' stroke='#3f1122' stroke-width='7'/><g fill='#d9808f'><path d='M100 -6L102.500 8Q105 13 115 14Q104 15 100 20Q96 15 85 14Q95 13 97.500 8ZM206 100L192 102.500Q187 105 186 115Q185 104 180 100Q185 96 186 85Q187 95 192 97.500ZM100 206L97.500 192Q95 187 85 186Q96 185 100 180Q104 185 115 186Q105 187 102.500 192ZM-6 100L8 97.500Q13 95 14 85Q15 96 20 100Q15 104 14 115Q13 105 8 102.500Z'/><path d='M34 34L44 40L52 52L40 44ZM166 34L160 44L148 52L156 40ZM166 166L156 160L148 148L160 156ZM34 166L40 156L52 148L44 160Z'/></g></svg>`); }
-  & .tl .scope:has(.at0.down) { --s0: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(180 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
-  & .tl .scope:has(.at1.down) { --s1: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(270 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
-  & .tl .scope:has(.at2.down) { --s2: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(0 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
-  & .tl .scope:has(.at3.down) { --s3: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(90 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
 
   /* ---- kill feed ---- */
   & .story { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 9px) calc(100% - 9px), calc(100% - 14px) 100%, 0 100%); }

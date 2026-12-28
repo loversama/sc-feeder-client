@@ -80,7 +80,7 @@
 
 /* segmented bar: ten segments, never higher than 7px. White; colour only for shields (--bar) and faults. */
 .tl-bar { --bar: var(--tl-data); position: relative; height: 7px; max-height: 7px; min-width: 0; background: var(--tl-track); -webkit-mask-image: var(--th-bar-mask, repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%)); mask-image: var(--th-bar-mask, repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%)); }
-.tl-bar i { display: block; height: 100%; width: 100%; background: var(--bar); transform-origin: 0 50%;  }
+.tl-bar i { display: block; height: 100%; width: 100%; background: var(--bar); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; }
 .tl-bar.warn { --bar: var(--tl-warn); }
 .tl-bar.bad { --bar: var(--tl-bad); background: color-mix(in srgb, var(--tl-bad) 22%, transparent); }
 

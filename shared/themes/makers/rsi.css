@@ -3,9 +3,10 @@
   --k-ground: radial-gradient(ellipse at 45% 30%, #14102c, var(--th-bg) 70%);
   --k-bar: #0f0c1f; --k-edge: var(--th-line); --k-round: 0;
   --k-own: #2c2760; --k-lost: #45131f;
-  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='$panel' fill-opacity='.95' stroke='$acc2' stroke-width='1.5'/></svg>`);
-  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='#16121a' fill-opacity='.95' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
-  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='#190c1b' fill-opacity='.95' stroke='$alarm' stroke-width='1.5'/></svg>`);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M.75 14V59.250H59.250V14.500' stroke='$acc2' stroke-width='1.2' stroke-opacity='.5'/><path d='M0 1H45.500L59 14.500V20M1 48V59H12M48 59H59V48' stroke='$acc2' stroke-width='2'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M.75 14V59.250H59.250V14.500' stroke='#fbbf24' stroke-width='1.2' stroke-opacity='.7'/><path d='M0 1H45.500L59 14.500V20M1 48V59H12M48 59H59V48' stroke='#fbbf24' stroke-width='2'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M.75 14V59.250H59.250V14.500' stroke='$alarm' stroke-width='1.2' stroke-opacity='.8'/><path d='M0 1H45.500L59 14.500V20M1 48V59H12M48 59H59V48' stroke='$alarm' stroke-width='2'/></svg>`);
+  --surface: var(--th-panel); --surface-warn: #16121a; --surface-bad: #190c1b;
   --clip: polygon(-1px -1px, calc(100% - 14px) -1px, calc(100% + 1px) 14px, calc(100% + 1px) calc(100% + 1px), -1px calc(100% + 1px));
   --key: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M.75 .75H39.250V30L30 39.250H.75Z' fill='$panel' stroke='$line' stroke-width='1.5'/></svg>`);
   --key-on: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M.75 .75H39.250V30L30 39.250H.75Z' fill='$acc' stroke='$acc' stroke-width='1.5'/></svg>`);
@@ -13,11 +14,16 @@
   /* a ruler: a short line every 6 px, a long one every 30 */
   --ruler: repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 30px) 0 100% / 100% 6px no-repeat, repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 6px) 0 100% / 100% 3px no-repeat;
 
+  /* the same ruler down the left edge of the ship's and the flight panel, clear of every word */
+  @container p (min-width: 480px) { & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.scope, .hero)::before { background: repeating-linear-gradient(180deg, var(--th-line) 0 1px, transparent 1px 40px) 0 40px / 7px calc(100% - 60px) no-repeat, repeating-linear-gradient(180deg, var(--th-line) 0 1px, transparent 1px 8px) 0 40px / 4px calc(100% - 60px) no-repeat; } }
+
   /* ---- letters ---- */
   & .tl .th-title { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; }
   & .tl :is(.tl-k, .tl-sub, .tl-state, .tl-empty, .th-tag, .cells > .cell > span, .latest, .run b, .tg) { letter-spacing: 0.09em; }
   & .tl :is(.id b, .tl-k) { text-transform: uppercase; }
   & .tl .hero .tl-v { letter-spacing: -0.015em; }
+  /* sentences nearly as wide as in Inter: fewer lines break anew */
+  & .tl .tx { letter-spacing: 0.02em; }
 
   /* ---- title row: no band, a line that ends in a dot ---- */
   & .tl .th-head { --t: var(--th-acc2); border-bottom-color: transparent;
@@ -60,17 +66,10 @@
   & .tl .hero .bg .area { opacity: 0.14; }
 
   /* ---- ring: no outer line, a fine scale, long cross hairs; every side a thin arc in its own tray ---- */
-  & .tl .scope .bezel { stroke: none; }
-  & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 0.7 2.739; stroke-width: 5; }
-  & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
   & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: none; }
-  & .tl .scope .grid { stroke: var(--th-line-soft); stroke-dasharray: none; }
-  & .tl .scope:has(.labels.four) {
-    & path.face { stroke-width: 4; }
-    & > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, tray(0, acc2)), var(--s1, tray(90, acc2)), var(--s2, tray(180, acc2)), var(--s3, tray(270, acc2)), svg(`<svg viewBox='-17 -17 234 234' stroke='$line' stroke-width='.9'><path d='M130 70L156 44M130 130L156 156M70 130L44 156M70 70L44 44'/></svg>`); }
-    &:has(.at0.down) { --s0: tray(0, alarm); } &:has(.at1.down) { --s1: tray(90, alarm); } &:has(.at2.down) { --s2: tray(180, alarm); } &:has(.at3.down) { --s3: tray(270, alarm); }
-  }
+  & .tl .scope :is(.ticks, .tick-major, .grid) { display: none; }
+  & .tl .scope .bezel { fill: none; stroke: none; }
 
   /* ---- kill feed ---- */
   & .status-bar { border-bottom-color: transparent; background: var(--ruler); }

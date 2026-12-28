@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { DEFAULT_THEME, GARISH_THEME, THEMES, themeById } from '../../shared/themes';
 import { THEME_LIST, themeForMaker } from '../../shared/themes/list';
 import { themeCss, themeVars } from '../../shared/themes/build';
+import { dialOf } from '../../shared/themes/dials';
 import { checkTheme, contrast, distance, rgb } from '../../shared/themes/check';
 
 test('every theme but the garish one passes the colour check', () => {
@@ -74,7 +75,7 @@ test('the pages fall back to exactly the Default theme', () => {
 
 test('the list a player chooses from: Default first, then the makers by name, no test theme', () => {
   // ids are kept in players' settings
-  assert.deepEqual(THEME_LIST.map((t) => t.id), ['default', 'aegis', 'anvil', 'aopoa', 'argo', 'banu', 'co', 'crusader', 'drake', 'esperia', 'gatac', 'greycat', 'kruger', 'mirai', 'misc', 'origin', 'rsi', 'tumbril', 'vanduul']);
+  assert.deepEqual(THEME_LIST.map((t) => t.id), ['default', 'aegis', 'anvil', 'aopoa', 'argo', 'banu', 'co', 'crusader', 'drake', 'esperia', 'gatac', 'greys', 'greycat', 'kruger', 'mirai', 'misc', 'origin', 'rsi', 'tumbril', 'vanduul']);
   const names = THEME_LIST.slice(1).map((t) => t.name);
   assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
   assert.ok(THEME_LIST.every((t) => !t.id.startsWith('test')));
@@ -86,8 +87,8 @@ test('every maker in the ship list has a theme, one each; the others get Default
   for (const code of codes) assert.equal(THEME_LIST.find((t) => t.id === themeForMaker(code))?.makers.includes(code), true, code);
   const seats = Object.keys(JSON.parse(fs.readFileSync('shared/telemetry/ship-seats.json', 'utf8')).ships ?? JSON.parse(fs.readFileSync('shared/telemetry/ship-seats.json', 'utf8')));
   const missing = new Set(seats.map((s) => /^([A-Z]{3,5})_/.exec(s)?.[1]).filter((c): c is string => !!c && themeForMaker(c) === 'default'));
-  assert.deepEqual([...missing].filter((c) => c !== 'GLSN'), []);
-  assert.equal(themeForMaker('GLSN'), 'default');
+  assert.deepEqual([...missing], []);
+  assert.equal(themeForMaker('GLSN'), 'greys');
   assert.equal(themeForMaker(''), 'default');
 });
 
@@ -143,15 +144,33 @@ test('a shield side at zero still draws its arc, shot down or switched off, in e
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'themes-css-'));
   execFileSync(process.execPath, ['scripts/themes/build.mjs', out]);
   const files = fs.readdirSync(out).filter((f) => f.endsWith('.css'));
-  assert.equal(files.length, 18);
+  assert.equal(files.length, 19);
   for (const f of files) {
     const css = fs.readFileSync(path.join(out, f), 'utf8');
     // Kruger's four cases stand round every side whatever its level
     if (f === 'kruger.css') { assert.match(css, /\.scope:has\(\.labels\.four\)[^}]*[\s\S]*?svg:last-of-type \{ background: url/); continue; }
+    // a dial of its own draws its empty sides in the page (next test)
+    if (dialOf(f.slice(0, -4))) continue;
     for (const side of [0, 1, 2, 3]) {
       assert.match(css, new RegExp(`\\.at${side}\\.down\\) \\{ --[sl]${side}: url`), `${f}: side ${side} down`);
       assert.match(css, new RegExp(`\\.at${side}\\.zero(:not\\(\\.down\\))?\\) \\{ --[sl]${side}: url`), `${f}: side ${side} off`);
     }
   }
   fs.rmSync(out, { recursive: true });
+});
+
+test('a dial of its own shows every side at every strength, also without colour', () => {
+  const own = THEME_LIST.flatMap(({ id }) => { const dial = dialOf(id); return dial ? [{ id, dial }] : []; });
+  assert.ok(own.length >= 3);
+  for (const { id, dial } of own) for (const n of [1, 2, 4, 6]) for (let i = 0; i < n; i++) {
+    const drawn = [0, 18, 41, 82, 100].map((level) => {
+      const lines = dial.side(i, n, level);
+      assert.ok(lines.some((l) => l.d && l.ink === 'side'), `${id}: side ${i} of ${n} at ${level} is drawn`);
+      for (const l of lines) assert.doesNotMatch(l.d, /NaN|undefined|Infinity/, `${id}: side ${i} of ${n} at ${level}`);
+      return JSON.stringify(lines);
+    });
+    assert.equal(new Set(drawn).size, drawn.length, `${id}: side ${i} of ${n} looks different at each strength`);
+    const p = dial.at(i, n);
+    assert.ok(Math.hypot(p.x - 100, p.y - 100) < 90, `${id}: the number of side ${i} stands inside the dial`);
+  }
 });

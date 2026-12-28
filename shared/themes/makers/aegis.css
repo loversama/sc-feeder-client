@@ -1,13 +1,18 @@
 /* Titles and values in Titillium Web (SIL Open Font License), running text in Inter. */
 :root[data-theme='aegis'] {
-  --k-ground: radial-gradient(ellipse at 40% 35%, rgba(32, 92, 98, 0.22), transparent 65%), var(--th-bg);
+  --k-ground: #142e33;
   --k-bar: linear-gradient(180deg, #0c2025, #061216);
   --k-edge: var(--th-line); --k-round: 0;
   --k-own: linear-gradient(90deg, #14504f, #091a1e 72%); --k-lost: linear-gradient(90deg, #561a1c, #180c0f 72%);
-  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M10 .6H59.4V50L50 59.4H.6V10Z' fill='#07151a' fill-opacity='.94' stroke='$line' stroke-width='1.2'/><path d='M1 19V10.300L10.300 1H19M42 1H59V17M59 43V49.800L49.800 59H43' stroke='$acc' stroke-width='2'/></svg>`);
-  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M10 .6H59.4V50L50 59.4H.6V10Z' fill='#12120c' fill-opacity='.94' stroke='#7d6320' stroke-width='1.2'/><path d='M1 19V10.300L10.300 1H19M42 1H59V17M59 43V49.800L49.800 59H43' stroke='#fbbf24' stroke-width='2'/></svg>`);
-  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M10 .6H59.4V50L50 59.4H.6V10Z' fill='#140c10' fill-opacity='.94' stroke='#a03238' stroke-width='1.2'/><path d='M1 19V10.300L10.300 1H19M42 1H59V17M59 43V49.800L49.800 59H43' stroke='$alarm' stroke-width='2'/></svg>`);
-  --clip: polygon(9px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 9px), calc(100% - 9px) calc(100% + 1px), -1px calc(100% + 1px), -1px 9px);
+  /* narrow panels: the upper corner is left to the word in it */
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M.75 .75H50L59.250 10V46L46 59.250H.75Z' stroke='$line' stroke-width='1.3'/><path d='M58.500 13V19M58.500 41V45.700L45.700 58.500H41' stroke='$acc' stroke-width='3'/></svg>`);
+  --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M.75 .75H50L59.250 10V46L46 59.250H.75Z' stroke='$line' stroke-width='1.3'/><path d='M43 1.500H49.700L58.500 10.300V19M58.500 41V45.700L45.700 58.500H41' stroke='$acc' stroke-width='3'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M.75 .75H50L59.250 10V46L46 59.250H.75Z' stroke='#7d6320' stroke-width='1.3'/><path d='M43 1.500H49.700L58.500 10.300V19M58.500 41V45.700L45.700 58.500H41' stroke='#fbbf24' stroke-width='3'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M.75 .75H50L59.250 10V46L46 59.250H.75Z' stroke='#a03238' stroke-width='1.3'/><path d='M43 1.500H49.700L58.500 10.300V19M58.500 41V45.700L45.700 58.500H41' stroke='$alarm' stroke-width='3'/></svg>`);
+  --clip: polygon(-1px -1px, calc(100% - 10px) -1px, calc(100% + 1px) 10px, calc(100% + 1px) calc(100% - 14px), calc(100% - 14px) calc(100% + 1px), -1px calc(100% + 1px));
+  --surface: var(--th-panel); --surface-warn: #15140d; --surface-bad: #170d11;
+  /* armour plates with slanted seams */
+  --texture: linear-gradient(118deg, #10262b 0 30%, #04090b 30% calc(30% + 2px), #0b1c20 calc(30% + 2px) 64%, #04090b 64% calc(64% + 2px), #10262b calc(64% + 2px));
 
   /* ---- letters ---- */
   & .tl .th-title { font-size: 12.5px; font-weight: 600; letter-spacing: 0.14em; }
@@ -62,15 +67,13 @@
   & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 4 3; }
-  & .tl .scope:has(.labels.four) {
-    & path.face { stroke-width: 4.4; }
-    & > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, side(0, acc)), var(--s1, side(90, acc)), var(--s2, side(180, acc)), var(--s3, side(270, acc)), svg(`<svg viewBox='-17 -17 234 234' stroke='$line' stroke-width='.8'><path d='M144.500 55.500L153.500 46.500M144.500 144.500L153.500 153.500M55.500 144.500L46.500 153.500M55.500 55.500L46.500 46.500'/></svg>`); }
-    &:has(.at0.down) { --s0: side(0, alarm); } &:has(.at1.down) { --s1: side(90, alarm); } &:has(.at2.down) { --s2: side(180, alarm); } &:has(.at3.down) { --s3: side(270, alarm); }
-  }
 
   /* ---- kill feed ---- */
   & .story:not(.win, .loss) { background: linear-gradient(90deg, #0d2126, #07151a); }
-  & .story:is(.win, .loss) { position: relative; border-left-color: transparent; &::after { content: ''; position: absolute; inset: 0 0 0 -3px; pointer-events: none; background: corners(var(--tone), 12px, 2px); } }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); }
   & .story .mark { background: corners(var(--th-acc2), 7px, 1.5px); border-color: transparent; }
   & .story:is(.win, .loss) .mark { background: var(--tone); }
+  /* the light ground is for the gaps between plates; the feed's words stand on the dark one */
+  & body, & .kill-feed-container { background: var(--th-bg); }
+  & .story { clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%); }
 }

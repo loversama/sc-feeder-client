@@ -13,11 +13,17 @@ export const FIX_ERROR = 30;
 /** A named site is this big, as far as we know: metres. */
 export const SITE_M = 1500;
 /**
- * Added per metre carried along the nose. Telemetry has no direction of travel: below `FAST_SPEED` a ship can strafe
- * or reverse with its nose still, so the truth may be twice the distance away from the point.
+ * Added to the ± per metre carried along the nose, from a real flight (Dec 27): coupled and flying, the carried point
+ * was 2 to 10 % of the distance off, so a quarter covers it about three times. Slower than `MANOEUVRE_SPEED` a ship
+ * strafes, reverses and lands, and one reading there was off by nearly all it had moved: there, and wherever the
+ * direction is not known, the truth may be twice the distance away (`BLIND_PER_METRE`).
  */
-export const DRIFT_PER_METRE = 0.15;
+export const NOSE_PER_METRE = 0.25;
+export const DRIFT_PER_METRE = 0.1;
 export const BLIND_PER_METRE = 2;
+export const MANOEUVRE_SPEED = 50;
+/** Turning, the ship follows its nose late by about this long, seconds: added to the ± for every turn made. */
+export const TURN_LAG_S = 2;
 export const FAST_SPEED = 400;
 /** A nose turning faster than this, degrees a second, says nothing about where the ship goes; nor for a while after. */
 export const TURN_PER_S = 3;
@@ -26,9 +32,11 @@ export const SETTLE_S = 3;
 export const TRACK_HOLD_DEG = 10;
 /** Two readings show the ship flies where its nose points within this: then the ± is tight while nothing changes. */
 export const NOSE_DEG = 15;
-export const TIGHT_PER_METRE = 0.3;
+export const TIGHT_PER_METRE = 0.15;
 /** Speed counts as unchanged within this share (and at least 10 m/s). */
 export const SAME_SPEED = 0.15;
+/** Slower than this is hovering: speed has no direction, so nothing moves. */
+export const HOVER_SPEED = 1;
 /** How fast somebody can get away on foot, m/s. */
 export const FOOT_SPEED = 5;
 /** Faster than this is quantum travel, not flying, m/s. */
@@ -61,6 +69,8 @@ export type Motion = {
   landed: boolean;
   /** Quantum drive under way. */
   quantum: boolean;
+  /** The ship's radar height over the ground, metres; null when it says none. */
+  above?: number | null;
   /** The flight computer holds the ship to its nose (not decoupled). Absent = not known. */
   coupled?: boolean;
 };
@@ -92,7 +102,7 @@ export type Carry = {
   heading: number | null;
   steadyS: number;
   /** Where the reading was, and whether the nose has been still and the ship coupled ever since. */
-  from: { lat: number; lon: number; height: number; steady: boolean; speed: number | null };
+  from: { lat: number; lon: number; height: number; steady: boolean; speed: number | null; /** The nose at the first frame after it. */ nose?: number | null };
   /** Since the reading: has the speed stayed, and has the ship been decoupled all the way? */
   even: boolean;
   off: boolean;
@@ -105,6 +115,8 @@ export type Carry = {
   straight: { speed: number; v?: Vec; course?: number; held?: boolean } | null;
   /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
   track: { offset: number; heading: number } | null;
+  /** The upward speed of the last frame. */
+  climbed?: number;
   /** For the message: where the point moves along (absent = held), how fast the ± grows with it, and the climb. */
   course?: number;
   drift?: number;
@@ -177,10 +189,20 @@ export function straightFrom(before: Carry, after: Carry): Carry['straight'] {
 export function learnFrom(before: Carry, after: Carry): Carry {
   const track = trackFrom(before, after);
   const tight = track && Math.abs(track.offset) <= NOSE_DEG ? { heading: track.heading, speed: before.speed } : null;
-  return { ...after, track, tight, straight: straightFrom(before, after) };
+  return { ...after, track, tight, straight: straightFrom(before, after) ?? keptWay(before, after) };
 }
 
-const heldSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, 0.1 * b);
+/**
+ * Decoupled, a reading says where the ship is, not that it now goes another way: the direction is kept. Two readings
+ * with the ship decoupled all the way between them give a newer one, even when the speed changed.
+ */
+function keptWay(before: Carry, after: Carry): Carry['straight'] {
+  const s = before.straight;
+  if (!s?.held || before.ended || before.system !== after.system || before.bodyId !== after.bodyId) return null;
+  const body = after.bodyId ? bodyById(after.bodyId) : null;
+  return body && before.off && groundDistance(before.from, after, body.radius) > 200 ? { ...s, course: bearing(before.from, after) } : s;
+}
+
 const sameSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, SAME_SPEED * b);
 
 export function carryOn(c: Carry, m: Motion, now: number): Carry {
@@ -215,44 +237,58 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   n.steadyS = !still || !coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
   n.heading = m.heading;
   const speed0 = c.from.speed ?? n.speed;
-  n.from = { ...c.from, speed: speed0 };
+  n.from = { ...c.from, speed: speed0, nose: c.from.nose ?? m.heading };
+  // a slow turn is a turn: the straight line between its two ends is not where the nose pointed
+  if (m.heading !== null && n.from.nose != null && Math.abs(wrap180(m.heading - n.from.nose)) > TRACK_HOLD_DEG) n.from.steady = false;
   if (!sameSpeed(n.speed, speed0) || m.landed) n.even = false;
   if (m.coupled !== false) n.off = false;
   const s = n.straight;
+  // decoupled and still moving: the ship goes on the way it had, whatever the nose does
+  const drifting = !coupled && !m.landed && n.speed >= HOVER_SPEED;
   if (s) {
-    const over = s.held ? m.landed || !heldSpeed(n.speed, s.speed) : !n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS;
-    if (over || (s.course !== undefined && coupled)) n.straight = null;
-  } else if (!coupled && !m.landed && c.course !== undefined && c.speed >= STRAIGHT_SPEED && heldSpeed(n.speed, c.speed)) {
-    // just decoupled: the ship keeps the way it had, whatever the nose does from here on
-    n.straight = { speed: c.speed, course: c.course, held: true };
-  }
+    if (coupled && (s.course !== undefined || s.held)) n.straight = null;
+    else if (s.held) {
+      if (!drifting) n.straight = null;
+    } else if (!n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS) n.straight = drifting ? { ...s, held: true } : null;
+  } else if (drifting && c.course !== undefined) n.straight = { speed: c.speed, course: c.course, held: true };
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   n.course = n.drift = undefined;
-  n.climb = 0;
-  if (!m.landed) {
+  n.climb = n.climbed = 0;
+  if (!m.landed && n.speed >= HOVER_SPEED) {
     const climb = sane(m.climb) ? m.climb : 0;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
     // coupled, the ship goes where its nose points, a turn included: standing still would be further off
     if (body && coupled && m.heading !== null) {
       const track = c.track && Math.abs(wrap180(m.heading - c.track.heading)) <= TRACK_HOLD_DEG ? c.track.offset : 0;
       n.course = mod(m.heading + track, 360);
-      n.drift = n.steadyS < SETTLE_S ? BLIND_PER_METRE : n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
+      const known = m.coupled === true && n.speed >= MANOEUVRE_SPEED;
+      n.drift = !known ? BLIND_PER_METRE : n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : NOSE_PER_METRE;
+      if (known && turned !== null) n.error += n.speed * TURN_LAG_S * ((turned * Math.PI) / 180);
     }
-    n.climb = climb;
+    n.climb = n.climbed = climb;
     if (body && n.straight?.course !== undefined) {
       n.course = n.straight.course;
       n.drift = BLIND_PER_METRE;
     }
     // the one rule the server and the map carry on with, too
-    const moved = advance({ radius: body?.radius, lat: n.lat, lon: n.lon, alt: c.height, speed: n.speed, climb, course: n.course, drift: n.drift, error: n.error }, stepS);
+    // over the step the ship went at the mean of the frame before and this one, not at where it has just got to
+    const both = c.course !== undefined && n.course !== undefined && dt <= MAX_STEP_S;
+    const moved = advance({
+      radius: body?.radius, lat: n.lat, lon: n.lon, alt: c.height, error: n.error, drift: n.drift,
+      speed: both ? (c.speed + n.speed) / 2 : n.speed,
+      climb: both ? ((c.climbed ?? climb) + climb) / 2 : climb,
+      course: both ? mod(c.course! + wrap180(n.course! - c.course!) / 2, 360) : n.course,
+    }, stepS);
     n.lat = moved.lat!;
     n.lon = moved.lon!;
     n.error = moved.error;
     n.height += climb * stepS;
     const v = !body ? n.straight?.v : undefined;
     if (v) {
-      n.point = { x: n.point.x + v.x * stepS, y: n.point.y + v.y * stepS, z: n.point.z + v.z * stepS };
+      // kept through a change of speed: the same direction, at the speed flown now
+      const t = n.straight!.held ? (stepS * n.speed) / n.straight!.speed : stepS;
+      n.point = { x: n.point.x + v.x * t, y: n.point.y + v.y * t, z: n.point.z + v.z * t };
       // the same upper bound as with a course: the ship may have turned where nothing shows it
       n.error += n.speed * stepS * (BLIND_PER_METRE - 1);
     }

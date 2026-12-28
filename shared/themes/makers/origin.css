@@ -11,6 +11,8 @@
   & .tl :is(h2, h3, .th-title) { font-weight: 600; letter-spacing: 0.09em; font-size-adjust: none; }
   & .tl :is(.tl-k, .tl-sub, .tl-state, .th-tag, .tag, .cells > .cell > span, .rail button, .link, .latest, small, span.w, .tg, .run b, .tl-st > em, .chip) { letter-spacing: 0.08em; font-weight: 500; }
   & .tl :is(.tl-v, .id b, .cells > .cell > b, .kv b, .vm b) { font-weight: 500; }
+  /* the names beside the two bars in Flight: nearly as wide as in Inter, so the bars keep their length */
+  & .tl .g > span { letter-spacing: 0.05em; }
   & .tl .hero .tl-v { font-family: 'Glass Tall', Inter, sans-serif; letter-spacing: 0; }
   & .tl .bar .id b { letter-spacing: 0.1em; text-transform: uppercase; color: var(--th-acc-hi); font-weight: 400; }
   & .tl :is(.tl-v small, .n small) { color: var(--th-dim); }
@@ -108,8 +110,6 @@
   & .tl .hero .bg { opacity: 0.9; }
 
   /* ---- ring: sides in fine slats, folded lines in the corners beside it ---- */
-  & .tl .scope .face { stroke-dasharray: 2.7 1.8; stroke-width: 7.5; }
-  & .tl .scope.compact .face { stroke-width: 9; }
   & .tl .scope .bezel { stroke: var(--th-line-soft); fill: none; }
   & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 2; }
   & .tl .scope .tick-major { stroke: var(--th-acc); }

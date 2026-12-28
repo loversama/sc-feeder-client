@@ -11,7 +11,9 @@ import type { Fx } from '../../../shared/overlay/overlay-effects';
 import ShipDialFx from './ShipDialFx.vue';
 import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
-import { noPicture, shieldArcs, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
+import { noPicture, shieldArcs, shieldColor, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
+import { dialOf, point } from '../../../shared/themes/dials';
+import { themeId } from '../../telemetry/parts/theme-id';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>();
 const dial = ref<Element | null>(null);
@@ -23,6 +25,15 @@ const holo = `sc-dial-holo-${useId()}`;
 watch(url, () => (failed.value = false));
 // shields are always down in a jump: old values the data may still carry are not drawn
 const arcs = computed(() => (props.fx?.jump?.trip.stage === 'travelling' ? [] : shieldArcs(props.faces, props.shields, 50, 40, 14)));
+/** A maker's dial of its own (shared/themes/dials.ts), in that drawing's own units; north is up, so what turns stands still here. */
+const own = computed(() => dialOf(themeId.value));
+const sides = computed(() => {
+  const d = own.value;
+  if (!d || props.fx?.jump?.trip.stage === 'travelling') return [];
+  const levels = props.faces.length ? props.faces : props.shields === null ? [] : [props.shields];
+  return levels.map((level, i) => ({ lines: d.side(i, levels.length, level), color: worn(shieldColor(level)) }));
+});
+const OWN_LETTERS = ['N', 'E', 'S', 'W'].map((l, i) => ({ l, ...point(i * 90, 107) }));
 const hullBad = computed(() => props.hull !== null && props.hull < 25);
 const LETTERS = [
   { l: 'N', x: 50, y: 2.5 },
@@ -34,7 +45,14 @@ const LETTERS = [
 
 <template>
   <div ref="dial" class="dial" :class="{ critical: hullBad }" :style="{ width: `${size}px`, height: `${size}px` }">
-    <svg viewBox="0 0 100 100" class="dial-svg" aria-hidden="true">
+    <svg v-if="own" viewBox="-17 -17 234 234" class="dial-svg own" aria-hidden="true">
+      <path v-for="(l, i) in [...own.still, ...own.turn]" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" />
+      <g v-for="(s, i) in sides" :key="`s${i}`" :style="{ color: s.color }">
+        <path v-for="(l, k) in s.lines" :key="k" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" fill-rule="evenodd" />
+      </g>
+      <text v-for="c in OWN_LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
+    </svg>
+    <svg v-else viewBox="0 0 100 100" class="dial-svg" aria-hidden="true">
       <circle cx="50" cy="50" r="40" class="track" />
       <circle cx="50" cy="50" r="34" class="face" :class="{ bad: hullBad }" />
       <template v-for="(a, i) in arcs" :key="i">
@@ -43,7 +61,7 @@ const LETTERS = [
       </template>
       <text v-for="c in LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
-    <div class="ship">
+    <div class="ship" :style="own ? { inset: `${50 - 26.5 * own.ship}%` } : undefined">
       <svg v-if="url && !failed" class="holo" viewBox="0 0 124 124" aria-hidden="true">
         <defs><ShipHoloFilter :id="holo" /></defs>
         <image :href="url" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 62 62)" :filter="`url(#${holo})`" @error="failed = true; noPicture(url!)" />
@@ -52,7 +70,8 @@ const LETTERS = [
         <path d="M20 4 L27 30 L20 26 L13 30 Z" />
       </svg>
     </div>
-    <ShipDialFx v-if="fx" :fx="fx" :calm="!!calm" :faces="faces" :shields="shields" :hull="hull" />
+    <!-- the ring of a maker's dial is a little smaller: what moves goes with it -->
+    <div v-if="fx" class="moves" :class="{ own }"><ShipDialFx :fx="fx" :calm="!!calm" :faces="faces" :shields="shields" :hull="hull" /></div>
   </div>
 </template>
 
@@ -113,4 +132,11 @@ const LETTERS = [
   stroke: var(--holo);
   stroke-width: 1.5;
 }
+.moves { position: absolute; inset: 0; pointer-events: none; }
+.moves.own { inset: 5%; }
+.own .letter { font-size: 17px; fill: var(--th-dim, #a1a1ae); }
+.dl { fill: none; stroke-linejoin: round; }
+.dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
+.dl.line { stroke: var(--th-line); } .dl.soft { stroke: var(--th-line-soft); } .dl.acc { stroke: var(--th-acc); } .dl.acc2 { stroke: var(--th-acc2); }
+.df.ground { fill: var(--th-bg); } .df.data { fill: var(--th-data); } .df.line { fill: var(--th-line); } .df.soft { fill: var(--th-line-soft); } .df.acc { fill: var(--th-acc); } .df.acc2 { fill: var(--th-acc2); }
 </style>

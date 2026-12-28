@@ -12,6 +12,9 @@ import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, wr
 export const POLL_MS = 250;
 /** Telemetry must have been live this long before the clipboard is looked at. */
 export const SETTLE_MS = 20_000;
+/** A correction up to this far slides over in this long; a bigger one is shown at once. */
+export const SLIDE_MAX_M = 2000;
+export const SLIDE_MS = 1000;
 /** Two sites must say the same turn of a body this closely before it is used, degrees. */
 export const TURN_AGREES_DEG = 0.2;
 /** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
@@ -38,12 +41,22 @@ export type LocationDeps = {
   onEnded?(why: Ended): void;
   /** How good the carried position was when the next reading came: distances and times only, no place. */
   onReading?(r: { off: number; said: number; seconds: number; speed: number; course: boolean }): void;
+  /** Every reading taken, as read: kept on this PC with the telemetry recording, to measure the carried position against. */
+  onFix?(fix: Fix): void;
   now?(): number;
+};
+
+/** A reading, and what the app had carried to just before it. */
+export type Fix = {
+  x: number; y: number; z: number; at: number; system: string; body: string | null;
+  carried: { at: number; fixAt: number; lat: number; lon: number; height: number; point: Vec; body: string | null; error: number; course: number | null } | null;
 };
 
 export class LocationService {
   #d: LocationDeps;
   #carry: Carry | null = null;
+  /** Where the estimate stood when a reading moved it, so that displays slide over instead of jumping. */
+  #slide: { lat: number; lon: number; height: number; at: number } | null = null;
   #liveSince: number | null = null;
   /** The last coordinates line seen (nothing else is ever remembered), so one reading is taken once. */
   #line: Vec | null = null;
@@ -138,11 +151,30 @@ export class LocationService {
       c.checked = true;
     }
     const before = this.#carry;
+    this.#d.onFix?.({
+      x: p.x, y: p.y, z: p.z, at, system: c.system, body: c.bodyId,
+      carried: before && !before.ended ? { at: before.at, fixAt: before.fixAt, lat: before.lat, lon: before.lon, height: before.height, point: before.point, body: before.bodyId, error: before.error, course: before.course ?? null } : null,
+    });
     if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
     }
+    this.#slide = null;
+    if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId) {
+      const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
+      if (off <= SLIDE_MAX_M) this.#slide = { lat: before.lat - c.lat, lon: wrap180(before.lon - c.lon), height: before.height - c.height, at };
+    }
     this.#carry = c;
+  }
+
+  /** The position for the player's own displays: after a small correction it slides over in `SLIDE_MS`. */
+  shown(): LivePosition | null {
+    const p = this.position();
+    const s = this.#slide;
+    if (!p || !s) return p;
+    const left = 1 - ((this.#d.now?.() ?? Date.now()) - s.at) / SLIDE_MS;
+    if (left <= 0 || left > 1 || p.bodyId !== this.#carry?.bodyId) return p;
+    return { ...p, lat: p.lat + s.lat * left, lon: wrap180(p.lon + s.lon * left), height: p.height + s.height * left };
   }
 
   #systemNow(now: number): string | null {

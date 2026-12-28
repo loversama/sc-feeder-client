@@ -5,7 +5,7 @@ export const ARGO: Theme = {
   id: 'argo',
   name: 'Argo',
   color: {
-    bg: '#0b0a07', panel: '#17150f', raise: '#262016',
+    bg: '#0b0a07', panel: '#20211b', raise: '#292720',
     strong: '#ffffff', text: '#f0ebe1', dim: '#c9bca6', faint: '#a89a82', title: '#ffffff',
     line: '#7a4a1c', lineSoft: '#37302a', track: '#3a2a18',
     acc: '#ff951f', accHi: '#ffac52', acc2: '#ff7a14', onAcc: '#1a0c00',

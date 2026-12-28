@@ -31,7 +31,7 @@ import { SCHEMA_GAME_BUILD } from './schema-desc';
 import { getDebugEvents, getUploadCounters, pushDebugEvent, markDebugEventShared } from './debug-bus';
 import { LogDiffTracker, type LogDiffReport } from '../log-diff/log-diff-tracker';
 import { extractBuildInfo, type LogBuildInfo } from '../log-diff/log-signature';
-import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes } from './telemetry-recorder';
+import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes, isTestBuild } from './telemetry-recorder';
 import { loadTelemetryRoot } from './telemetry-client';
 import { gameFilesStamp, PassphraseChoice, readGamePassphrases, readGameSetup } from './passphrase';
 import { isGameRunning } from '../game-state';
@@ -216,6 +216,7 @@ export function initTelemetry(): void {
   recorder = new TelemetryRecorder({
     dir: path.join(app.getPath('userData'), 'telemetry-recordings'),
     isEnabled: () => getTelemetrySettings().telemetryRecord,
+    positions: isTestBuild(app.getName()),
     getContext: () => {
       const b = builds.get(channelNow());
       return { channel: channelNow(), gameVersion: b?.fileVersion, gameBuild: b?.build };
