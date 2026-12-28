@@ -19,7 +19,8 @@ const links = () => [...document.querySelectorAll<HTMLLinkElement>('link[data-lo
 function dress(): void {
   const now = id();
   const wear = (keep: HTMLLinkElement | null) => {
-    if (id() !== now) return keep?.remove();
+    // moved on, or taken out by a twin that came first (a click on another look asks for it twice)
+    if (id() !== now || (keep && !keep.isConnected)) return keep?.remove();
     links().forEach((l) => l !== keep && l.remove());
     if (keep) document.documentElement.dataset.theme = now;
     else document.documentElement.removeAttribute('data-theme');
@@ -31,7 +32,7 @@ function dress(): void {
   next.dataset.look = now;
   next.href = `./themes/${now}.css`;
   next.onload = () => wear(next);
-  next.onerror = () => wear(null);
+  next.onerror = () => next.isConnected && wear(null);
   document.head.append(next);
 }
 
