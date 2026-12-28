@@ -154,6 +154,8 @@ pub struct Done<'a> {
     pub ground: Option<Ground>,
     /// triangles before any ground: the frame is taken from these
     pub built: usize,
+    /// the first triangle of the paint file's `rocks`, which are all behind the station's
+    pub rocks_from: Option<usize>,
     pub lamps: Vec<[f64; 4]>,
     pub own: Vec<Lamp>,
     pub sun: [f64; 3],
@@ -369,6 +371,19 @@ fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>, e
             })
         })
         .collect();
+    (corners, idx)
+}
+
+/// The station and its rocks thinned each to their own number, one behind the other. `rocks`: the first triangle that
+/// is a rock, and how many the rocks get.
+fn level(near: &[Near], index: &[u32], target: usize, rocks: Option<(usize, usize)>, pictures: Option<&[f32]>, error: Option<f32>) -> (Vec<Near>, Vec<u32>) {
+    let Some((from, own)) = rocks else { return thin(near, index, target, pictures, error) };
+    let (station, rock) = index.split_at(from * 3);
+    let (mut corners, mut idx) = thin(near, station, target, pictures, error);
+    let (more, those) = thin(near, rock, own, pictures, error);
+    let base = corners.len() as u32;
+    idx.extend(those.into_iter().map(|i| i + base));
+    corners.extend(more);
     (corners, idx)
 }
 
@@ -868,11 +883,13 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     // with a baked rock: `body` is the rock in the map's baked kind, `port` the station, painted
     let split = d.rock.as_ref().map_or(d.index.len(), |r| r.0 * 3);
     let (station_index, rock_index) = d.index.split_at(split);
-    let rock_mid = target("rockMid", 7000);
-    let rock_far = target("rockFar", 1800);
-    let level = |index: &[u32], target: usize| thin(&near, index, target, pictures, error);
+    let rock_mid = station["rocks"]["mid"].as_u64().map_or(7000, |v| v as usize);
+    let rock_far = station["rocks"]["far"].as_u64().map_or(1800, |v| v as usize);
+    // `rocks` counts apart what is painted; a baked rock has its own numbers
+    let rocks = |name: &str, other: usize| d.rocks_from.filter(|_| d.rock.is_none()).map(|from| (from, station["rocks"][name].as_u64().map_or(other, |v| v as usize)));
+    let (mid_rocks, far_rocks) = (rocks("mid", 12000), rocks("far", 3000));
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| level(station_index, mid_target), || level(station_index, far_target)),
+        || rayon::join(|| level(&near, station_index, mid_target, mid_rocks, pictures, error), || level(&near, station_index, far_target, far_rocks, pictures, error)),
         || paint_mesh(&near, station_index.to_vec(), ext, city),
     );
     let (mut mid_tris, mut far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
@@ -906,6 +923,11 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
                 *v = at(k - 1).max(at(k + 1)).max(at(k - GRID as isize)).max(at(k + GRID as isize));
             }
         }
+    }
+    // `outline`: metres from the middle past which the map counts nothing to the shape, so that loose rocks far out
+    // don't set how large the station opens
+    if let Some(far) = station["outline"].as_f64() {
+        h.iter_mut().for_each(|v| *v = v.min(far / r));
     }
     let low = h.iter().copied().fold(f64::INFINITY, f64::min);
     let high = h.iter().copied().fold(f64::NEG_INFINITY, f64::max);

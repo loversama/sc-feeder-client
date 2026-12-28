@@ -1,7 +1,10 @@
 import { ref, readonly, onMounted, onUnmounted } from 'vue'
+import { ownName } from '../../shared/own-name'
 
 interface UserState {
   username: string
+  /** what to show; username is for matching and addresses */
+  displayName: string
   rsiHandle: string | null
   rsiMoniker: string | null
   avatar: string
@@ -14,6 +17,7 @@ interface UserState {
 // Create a SINGLE reactive state (fix for dual state bug)
 const globalState = ref<UserState>({
   username: '',
+  displayName: '',
   rsiHandle: '',
   rsiMoniker: null,
   avatar: '',
@@ -39,6 +43,7 @@ export function useUserState() {
         if (lastUser) {
           globalState.value.lastLoggedInUser = lastUser
           globalState.value.username = lastUser // Default to last logged in user
+          globalState.value.displayName = lastUser
         }
       }
 
@@ -70,6 +75,7 @@ export function useUserState() {
         const profile = await window.logMonitorApi.getProfile()
         if (profile) {
           globalState.value.username = profile.username
+          globalState.value.displayName = ownName(profile) ?? ''
           globalState.value.rsiHandle = profile.rsiHandle
           globalState.value.rsiMoniker = profile.rsiMoniker
           globalState.value.avatar = profile.avatar || ''
@@ -79,6 +85,7 @@ export function useUserState() {
         } else {
           // If profile data not found, use last known username
           globalState.value.username = globalState.value.lastLoggedInUser || 'User'
+          globalState.value.displayName = globalState.value.lastLoggedInUser || 'User'
           globalState.value.rsiHandle = ''
           globalState.value.rsiMoniker = null
           globalState.value.avatar = ''
@@ -87,6 +94,7 @@ export function useUserState() {
       } else {
         console.warn('logMonitorApi.getProfile not available')
         globalState.value.username = globalState.value.lastLoggedInUser || 'User'
+        globalState.value.displayName = globalState.value.lastLoggedInUser || 'User'
         globalState.value.rsiHandle = ''
         globalState.value.avatar = ''
         globalState.value.roles = []
@@ -95,6 +103,7 @@ export function useUserState() {
       console.error('Failed to sync profile:', error)
       // On error, keep authenticated state but reset profile data
       globalState.value.username = globalState.value.lastLoggedInUser || 'User'
+      globalState.value.displayName = globalState.value.lastLoggedInUser || 'User'
       globalState.value.rsiHandle = ''
       globalState.value.avatar = ''
       globalState.value.roles = []
@@ -105,6 +114,7 @@ export function useUserState() {
   // Reset state to guest mode
   function reset() {
     globalState.value.username = globalState.value.lastLoggedInUser || 'Guest' // Standardize to 'Guest'
+    globalState.value.displayName = globalState.value.lastLoggedInUser || 'Guest'
     globalState.value.rsiHandle = '' // No RSI handle in guest mode
     globalState.value.rsiMoniker = null // No RSI moniker in guest mode
     globalState.value.avatar = '' // No avatar in guest mode

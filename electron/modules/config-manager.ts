@@ -122,6 +122,8 @@ const schema = {
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
   /** Read the game's /showlocation line from the clipboard (only while the game runs) */
   locationFromClipboard: { type: 'boolean', default: true },
+  /** Read the position from the game's own debug text on screen (r_DisplayInfo 2), whenever it is there */
+  locationFromDisplay: { type: 'boolean', default: true },
   /** Compass strip at the top of the game */
   compassOverlay: { type: 'boolean', default: true },
   /** Org members on the compass, too */
@@ -483,6 +485,7 @@ export type TelemetrySettings = {
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
+  locationFromDisplay: boolean;
   compassOverlay: boolean;
   compassOrg: boolean;
   missionGoals: boolean;
@@ -495,7 +498,7 @@ export type TelemetrySettings = {
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'compassOrg', 'missionGoals', 'compassMarkers', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'locationFromDisplay', 'compassOverlay', 'compassOrg', 'missionGoals', 'compassMarkers', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {

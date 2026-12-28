@@ -34,7 +34,7 @@ const displayName = computed(() => {
     return userState.value.lastLoggedInUser || 'Loading...' // Show loading instead of Guest
   }
   if (userState.value.isAuthenticated) {
-    return userState.value.username
+    return userState.value.displayName || userState.value.username
   }
   return userState.value.lastLoggedInUser || 'Guest'
 })

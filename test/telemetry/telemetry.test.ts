@@ -707,9 +707,10 @@ test('recorder: unknown version is only waited for ~10 s, then the file is named
   r.frame({ actor: { vitals: { heart_rate: 70 } } });
   r.tick(11_000);
   r.frame({ actor: { vitals: { heart_rate: 71 } } });
-  await sleep(30);
-  const names = r.fs.readdirSync(r.dir).filter((f) => f.endsWith('.log'));
-  assert.deepEqual(names, ['2026-11-21T19-05-02_LIVE_unknown.log']);
+  // the writing takes as long as the machine needs: wait for the file, not for a time
+  const logs = () => r.fs.readdirSync(r.dir).filter((f) => f.endsWith('.log'));
+  for (let i = 0; !logs().length && i < 1000; i++) await sleep(10);
+  assert.deepEqual(logs(), ['2026-11-21T19-05-02_LIVE_unknown.log']);
   await r.rec.close();
 });
 

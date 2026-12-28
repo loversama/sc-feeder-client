@@ -11,7 +11,10 @@ import { isGameRunning } from '../game-state';
 import { siteFrame } from '../main-view';
 import { mapWindowContents } from '../map-window';
 import { isMapPage } from '../site-guard';
-import { positionOnItsWay, getLivePosition, getCarried } from './location-manager';
+import { positionOnItsWay, getLivePosition, getCarried, askForRoute, keysInTheWay } from './location-manager';
+import { LET_GO } from './auto-ask';
+import * as logger from '../logger';
+import { RouteKey } from './route-key';
 import { motionOf } from './motion';
 import { isGameWindow, type WinKeys } from './win-keys';
 
@@ -25,6 +28,7 @@ let view: RouteView | null = null;
 let told = '';
 let saved = '';
 let keyDown = false;
+const key = new RouteKey(askForRoute, (line) => logger.info('Route', line));
 let lastTick = 0;
 
 /** What the compass window draws; null = no route. */
@@ -95,12 +99,14 @@ function tick(win: WinKeys | null): void {
   // no game, no key to look at
   const vk = running ? getTelemetrySettings().routeNextKey : 0;
   const down = !!vk && !!win?.down(vk);
-  if (down && !keyDown && isGameWindow(win!.foreground())) holder.run?.next(now);
+  if (down && !keyDown && holder.run && isGameWindow(win!.foreground())) key.press(holder.run, view, now);
   keyDown = down;
   const i = holder.run ? input(now) : null;
   if (i) holder.run!.advance(i);
+  key.tick(holder.run, i?.me?.fixAt ?? null, now);
   holder.tick(now, running);
   view = i && holder.run ? holder.run.view(i) : null;
+  if (view) view.note = keysInTheWay() ? LET_GO : key.waiting ? 'Checking your position' : undefined;
   lostSince = view?.stage === 'lost' || view?.waiting ? (lostSince ?? now) : null;
   keep();
   tell();

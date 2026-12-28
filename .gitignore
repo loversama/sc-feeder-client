@@ -140,6 +140,7 @@ test/settings-inputs/.out/
 test/telemetry-page/.out/
 test/cams/.out/
 test/clipboard/.out/
+test/hud-grab/.out/
 scripts/telemetry-preview/.out/
 test/site-scope/.out/
 test/settings-store/.out/

@@ -164,7 +164,7 @@ async function stopAll() {
           <p class="note">Your party sees what you share with My party.</p>
         </div>
       </div>
-      <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
+      <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI name once on voidlog.gg and be a member of the org.</p>
       <div class="s-actions">
         <el-button type="danger" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
       </div>

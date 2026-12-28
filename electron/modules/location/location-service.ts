@@ -6,7 +6,7 @@
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
 import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
-import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, wrap180, type Site, type Vec } from '../../../shared/location/geo';
+import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
 export const POLL_MS = 250;
@@ -19,6 +19,9 @@ export const SLIDE_MS = 1000;
 export const TURN_AGREES_DEG = 0.2;
 /** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
 export const CONFIRMS_DEG = 0.1;
+/** Read off the display: two looks at a body's turn this far apart that agree this closely, degrees. */
+export const TURN_APART_MS = 30_000;
+export const TURN_READ_DEG = 0.1;
 
 export type LocationDeps = {
   readClipboard(): string;
@@ -35,6 +38,8 @@ export type LocationDeps = {
   places?(now: number): string[];
   /** A reading taken at a named site, less the site: degrees of latitude and longitude, never where. */
   onTurn?(body: string, latitude: number, longitude: number, used: boolean, unnamed?: boolean): void;
+  /** The body's turn is off by this many degrees, by the display's own two rows. */
+  onTurnRead?(body: string, degrees: number): void;
   /** A new reading arrived on the clipboard. */
   onRead?(): void;
   /** The carried position has just ended, and why. */
@@ -69,6 +74,9 @@ export class LocationService {
   #turn = new Map<string, number>();
   /** Bodies whose turn a reading at a site without a name has confirmed. */
   #confirmed = new Set<string>();
+  /** A first look at a body's turn through the display, and the bodies it is settled for. */
+  #turnShown = new Map<string, { at: number; degrees: number }>();
+  #turnRead = new Set<string>();
   /** The system last named by the game: in open space it does not always say. */
   #system: string | null = null;
 
@@ -138,15 +146,23 @@ export class LocationService {
     this.#d.onRead?.();
   }
 
-  /** A real reading: the position starts again from here. */
-  take(p: Vec, at: number): void {
-    this.#line = p;
+  /**
+   * A real reading: the position starts again from here. `root`: it was read off the screen (once a second, not
+   * logged), this is the system's row of that picture, and on a body `p` carries the game's own longitude.
+   */
+  take(p: Vec, at: number, root?: Vec): void {
+    const display = !!root;
+    if (!display) this.#line = p;
     const fresh = startCarry(p, at, this.#systemNow(at));
     const c = this.#carry ? learnFrom(this.#carry, fresh) : fresh;
-    this.#checkTurn(c, at);
+    if (!display) this.#checkTurn(c, at);
     if (c.bodyId && this.#confirmed.has(c.bodyId)) c.checked = true;
     const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
-    if (turn !== undefined) {
+    if (root && c.bodyId) {
+      // the game's own longitude: nothing of our turn goes on top
+      c.checked = true;
+      this.#learnTurn(c, root, at);
+    } else if (turn !== undefined) {
       c.lon = c.from.lon = wrap180(c.lon + turn);
       c.checked = true;
     }
@@ -155,7 +171,7 @@ export class LocationService {
       x: p.x, y: p.y, z: p.z, at, system: c.system, body: c.bodyId,
       carried: before && !before.ended ? { at: before.at, fixAt: before.fixAt, lat: before.lat, lon: before.lon, height: before.height, point: before.point, body: before.bodyId, error: before.error, course: before.course ?? null } : null,
     });
-    if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
+    if (!display && before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
     }
@@ -209,6 +225,22 @@ export class LocationService {
     if (used) this.#turn.set(site.body.id, degrees);
     else if (here && !seen) this.#turnSeen.set(site.body.id, { site: site.id, degrees });
     this.#d.onTurn?.(site.body.id, Math.round(north * 100) / 100, Math.round(degrees * 100) / 100, used);
+  }
+
+  /**
+   * The display prints the same place in the system's frame and in the planet's own: what our sums make of the first,
+   * less the second, is what our turn of the body is off by. Two looks that agree settle it, typed readings too.
+   */
+  #learnTurn(c: Carry, root: Vec, at: number): void {
+    const body = bodyById(c.bodyId!);
+    if (!body || this.#turnRead.has(body.id)) return;
+    const degrees = wrap180(c.lon - spotOn(body, root, at).lon);
+    const first = this.#turnShown.get(body.id);
+    if (first && at - first.at < TURN_APART_MS) return;
+    if (!first || Math.abs(wrap180(degrees - first.degrees)) > TURN_READ_DEG) return void this.#turnShown.set(body.id, { at, degrees });
+    this.#turn.set(body.id, degrees);
+    this.#turnRead.add(body.id);
+    this.#d.onTurnRead?.(body.id, Math.round(degrees * 100) / 100);
   }
 
   /**

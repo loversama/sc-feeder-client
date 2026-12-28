@@ -245,6 +245,8 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
 
   // Auth Actions
   authLogin: (identifier: string, password: string): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('auth:login', identifier, password),
+  authLoginInBrowser: (): Promise<{ success: boolean; error?: string; cancelled?: boolean }> => ipcRenderer.invoke('auth:browser-login'),
+  authCancelBrowserLogin: (): Promise<void> => ipcRenderer.invoke('auth:browser-login-cancel'),
   authLogout: (): Promise<boolean> => ipcRenderer.invoke('auth:logout'),
   authGetStatus: (): Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }> => ipcRenderer.invoke('auth:getStatus'),
   authGetAccessToken: (): Promise<string | null> => ipcRenderer.invoke('auth:getAccessToken'),

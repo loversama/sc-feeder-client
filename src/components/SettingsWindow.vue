@@ -820,7 +820,7 @@ const toggleLaunchOnStartup = async () => {
             </SettingsCard>
 
             <SettingsCard v-else-if="userState.isAuthenticated" title="Signed in" tone="success" anchor="account">
-              <template #description>Signed in as <b class="s-strong">{{ userState.username || 'Unknown' }}</b>. Every VOIDLOG window shares this sign-in.</template>
+              <template #description>Signed in as <b class="s-strong">{{ userState.displayName || userState.username || 'Unknown' }}</b>. Every VOIDLOG window shares this sign-in.</template>
               <SettingRow label="Sign out" help="Signs out of VOIDLOG.GG in every window.">
                 <el-button type="danger" @click="handleLogout">Log out</el-button>
               </SettingRow>
@@ -846,7 +846,7 @@ const toggleLaunchOnStartup = async () => {
             <template v-if="activeDebugTab === 'state'">
               <SettingsCard title="User state" anchor="debug-user">
                 <dl class="s-kv s-mono">
-                  <dt>Username</dt><dd>{{ userState.username || 'null' }}</dd>
+                  <dt>Name</dt><dd>{{ userState.displayName || userState.username || 'null' }}</dd>
                   <dt>RSI handle</dt><dd>{{ userState.rsiHandle || 'null' }}</dd>
                   <dt>RSI moniker</dt><dd>{{ userState.rsiMoniker || 'null' }}</dd>
                   <dt>Authenticated</dt><dd>{{ userState.isAuthenticated }}</dd>

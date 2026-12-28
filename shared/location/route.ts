@@ -153,14 +153,16 @@ export const SAME_LENGTH = 0.1;
 /** The reason that is never shown: whoever reads the box is looking at the game. */
 export const AWAY = 'game not in front';
 
+const CHECKING = 'Checking your position';
 const HELP: Record<string, string> = {
   'keys in use': 'Let go of the keys for a moment',
   'menu open': 'Close the menu in the game',
-  'menu or map probably open': 'Close the menu or map (Esc)',
-  'chat probably open': "Close the game's chat",
-  'chat hidden (F12)': "Show the game's chat (F12)",
-  'console probably open': "Close the game's console",
-  'camera mode': 'Leave the camera mode',
+  // guessed from keys, so nothing to close is named
+  'menu or map probably open': CHECKING,
+  'chat probably open': CHECKING,
+  'chat hidden (F12)': CHECKING,
+  'console probably open': CHECKING,
+  'camera mode': CHECKING,
   'caps lock': 'Turn Caps Lock off',
   'the clipboard holds something that could not be put back': "Copy some text: your clipboard can't be given back",
 };
@@ -225,6 +227,8 @@ export type RouteView = {
    * helps, only once it has taken long ('' = nothing to say).
    */
   waiting?: { busy: boolean; line: string };
+  /** Said instead of the box's second line: what became of the route key. */
+  note?: string;
   /** Not in a vehicle. */
   foot?: boolean;
   /** At the named site this step goes to: a direction to a point among buildings says nothing. */

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LocationService, POLL_MS, SETTLE_MS, type Fix } from '../../electron/modules/location/location-service';
+import { TURN_APART_MS, LocationService, POLL_MS, SETTLE_MS, type Fix } from '../../electron/modules/location/location-service';
 import { motionOf } from '../../electron/modules/location/motion';
 import { droppedKeyNote, pickKey } from '../../shared/location/keys';
 import { bodyById, pointOf } from '../../shared/location/geo';
@@ -134,4 +134,24 @@ test('every reading taken is handed on to be kept, as it was read', () => {
   s.take(p, T + 5000);
   const c = fixes[1].carried!;
   assert.deepEqual([c.body, c.fixAt, Math.round(c.lat), Math.round(c.lon), c.course], ['daymar', T, 1, 2, null]);
+});
+
+test('off the display: the game\'s longitude as it is, and two looks settle the body\'s turn for typed readings too', () => {
+  const said: [string, number][] = [];
+  let now = T;
+  const s = new LocationService({ readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => null, system: () => 'stanton', now: () => now, onTurnRead: (b, d) => said.push([b, d]) });
+  // made up: our turn of this body is 3 degrees short of the game's
+  const look = (at: number) => s.take(pointOf(daymar, { lat: 10, lon: 20, height: 10 }, at), at, pointOf(daymar, { lat: 10, lon: 17, height: 10 }, at));
+  const typed = (at: number) => (s.take(pointOf(daymar, { lat: 10, lon: 17, height: 10 }, at), at), s.carried!.lon);
+  look(T);
+  assert.ok(Math.abs(s.carried!.lon - 20) < 1e-6 && s.carried!.checked);
+  look(T + TURN_APART_MS - 1000);
+  assert.equal(said.length, 0, 'too soon to agree');
+  now = T + TURN_APART_MS;
+  look(now);
+  assert.deepEqual(said, [['daymar', 3]]);
+  look(now + 1000);
+  assert.ok(Math.abs(s.carried!.lon - 20) < 1e-6, 'nothing on top of the game\'s own');
+  assert.ok(Math.abs(typed(now + 2000) - 20) < 1e-6, 'a typed reading is turned');
+  assert.equal(said.length, 1);
 });

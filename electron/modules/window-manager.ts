@@ -1,3 +1,4 @@
+import { cancelBrowserSignIn } from './browser-sign-in';
 import type { MainSection } from '../../shared/main-view';
 import { BrowserWindow, shell, app, screen, Rectangle, ipcMain, BaseWindow, WebContentsView } from 'electron'; // Import screen and Rectangle, BaseWindow, WebContentsView, and ipcMain
 import path from 'node:path';
@@ -2051,7 +2052,7 @@ export function createLoginWindow(): BrowserWindow | null {
   
   const loginWindowOptions: Electron.BrowserWindowConstructorOptions = {
     width: 400,
-    height: 500,
+    height: 560,
     minWidth: 350,
     minHeight: 450,
     resizable: true,
@@ -2238,6 +2239,7 @@ export function createLoginWindow(): BrowserWindow | null {
   loginWindow.on('closed', () => {
     logger.info(MODULE_NAME, 'Login window closed');
     loginWindow = null;
+    cancelBrowserSignIn();
   });
 
   return loginWindow;

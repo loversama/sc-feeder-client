@@ -71,7 +71,7 @@
         :closable="false"
       >
         <template #title>
-          Authenticated as {{ authStatus.username }}
+          Authenticated as {{ authStatus.displayName || authStatus.username }}
         </template>
         WebContentsView will use your authentication tokens automatically.
       </el-alert>
@@ -113,6 +113,7 @@ const status = ref<{
 const authStatus = ref<{
   isAuthenticated: boolean;
   username: string | null;
+  displayName?: string | null;
 } | null>(null);
 
 // Get current authentication status

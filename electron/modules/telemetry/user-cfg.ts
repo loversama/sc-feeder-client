@@ -23,6 +23,9 @@ export function cfgValue(text: string, key: string): string | null {
   return m?.[1].trim().replace(/^(["'])(.*)\1$/, '$2') || null;
 }
 
+/** Does this user.cfg switch the game's position text on (r_DisplayInfo 1 to 3)? */
+export const namesDisplayInfo = (text: string): boolean => /^[123](?:\s|;|#|$)/.test(cfgValue(text, 'r_DisplayInfo') ?? '');
+
 /**
  * Set `key=1`. Appends when missing (keeping the file's line endings); when the key exists with
  * another value only that line changes; no-op when already enabled.

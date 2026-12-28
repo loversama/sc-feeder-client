@@ -238,6 +238,10 @@ pub struct Pieces {
 pub struct Maps {
     pub colour: Picture,
     pub normal: Option<Picture>,
+    /// borrowed pictures are laid on by place, this many metres a repeat (0: by the piece's own picture spots)
+    pub tile: f64,
+    /// and their colour this many times as light
+    pub lift: f64,
 }
 
 /// Where the light comes from and how strong, linear colour times strength.
@@ -254,6 +258,8 @@ pub struct Lights {
     pub tint: V,
     /// how strongly the cracks of the original surface show
     pub cracks: f64,
+    /// how much of the star still reaches into a cast shadow (0: none); what is lit is not touched
+    pub shade: f64,
     /// 0 to 1: light falls on the skin's own flat faces instead of its rounded ones, so that edges stay hard
     pub hard: f64,
     /// the most a crack brightens what it turns to the star, so many times
@@ -281,6 +287,7 @@ pub fn baked_lights(az: f64, el: f64) -> Lights {
         reach: LAMP_REACH,
         tint: [1.0; 3],
         cracks: CRACKS,
+        shade: 0.0,
         hard: 0.0,
         pale: 1.7,
         crevice: 0.0,
@@ -331,6 +338,32 @@ struct Spot {
     albedo: V,
 }
 
+/// How far a normal map turns its surface.
+const STRENGTH: f64 = 1.6;
+
+/// Borrowed pictures laid on from three sides, by place in metres, so that their grain has the rock's real size whatever
+/// the mesh's own picture spots are.
+fn laid(maps: &Maps, p: V, n: V) -> Spot {
+    let raw = n.map(|c| c * c * c * c);
+    let all = (raw[0] + raw[1] + raw[2]).max(1e-9);
+    let (mut albedo, mut turned) = ([0.0; 3], n);
+    for axis in 0..3 {
+        let w = raw[axis] / all;
+        if w < 0.02 {
+            continue;
+        }
+        let (i, j) = ((axis + 1) % 3, (axis + 2) % 3);
+        let (u, v) = (p[i] / maps.tile, p[j] / maps.tile);
+        albedo = along(albedo, texel(&maps.colour, u, v).map(lin), w * maps.lift);
+        if let Some(map) = &maps.normal {
+            let c = texel(map, u, v);
+            turned[i] += (c[0] * 2.0 - 1.0) * STRENGTH * w;
+            turned[j] += (c[1] * 2.0 - 1.0) * STRENGTH * w;
+        }
+    }
+    Spot { cracks: sub(unit(turned), n), albedo }
+}
+
 fn original(pieces: &Pieces, t: usize, u: f64, v: f64) -> Spot {
     let share = [1.0 - u - v, u, v];
     let corner = |from: &[f64], k: usize| -> V { [from[t * 9 + k * 3], from[t * 9 + k * 3 + 1], from[t * 9 + k * 3 + 2]] };
@@ -341,6 +374,9 @@ fn original(pieces: &Pieces, t: usize, u: f64, v: f64) -> Spot {
     let q = &pieces.uv[t * 6..t * 6 + 6];
     let at: [f64; 2] = std::array::from_fn(|i| share[0] * q[i] + share[1] * q[2 + i] + share[2] * q[4 + i]);
     let maps = &pieces.maps[pieces.map[t] as usize];
+    if maps.tile > 0.0 {
+        return laid(maps, mix(&pieces.p), smooth);
+    }
     let albedo = texel(&maps.colour, at[0], at[1]).map(lin);
     let mut cracks = [0.0; 3];
     if let Some(map) = &maps.normal {
@@ -354,7 +390,6 @@ fn original(pieces: &Pieces, t: usize, u: f64, v: f64) -> Spot {
             let c = texel(map, at[0], at[1]);
             let (x, y) = (c[0] * 2.0 - 1.0, c[1] * 2.0 - 1.0);
             let z = (1.0 - x * x - y * y).max(0.0).sqrt();
-            const STRENGTH: f64 = 1.6;
             cracks = sub(unit(along(along(smooth.map(|v| v * z), right, x * STRENGTH), down, y * STRENGTH)), smooth);
         }
     }
@@ -499,6 +534,7 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
             let mut add = |c: V, f: f64| (0..3).for_each(|i| light[i] += c[i] * f);
             // four rays a little apart: one alone gives the skin's facets ragged black teeth where the star grazes them
             let facing = dot(n, lights.sun);
+            let mut star = 0.0;
             if facing > 0.0 {
                 let right = unit(cross(lights.sun, [0.0, 0.0, 1.0]));
                 let up = cross(right, lights.sun);
@@ -509,8 +545,10 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                         trees.iter().all(|t| t.ray(start, lights.sun, 1e5, Want::Any) < 0.0)
                     })
                     .count();
-                add(lights.sun_light, facing / PI * seen as f64 / 4.0);
+                star = facing * (lights.shade + (1.0 - lights.shade) * seen as f64 / 4.0);
             }
+            // (and never quite nothing: a face turned away keeps a little too)
+            add(lights.sun_light, star.max(0.3 * lights.shade) / PI);
             let ao = open(&trees, from, n);
             // `skin.crevice`: a closed corner loses of everything
             let shut = 1.0 - lights.crevice * (1.0 - ao);
@@ -589,7 +627,7 @@ mod tests {
                 out.map.push(0);
             }
         }
-        out.maps.push(Maps { colour: Picture { width: 1, height: 1, data: vec![180, 180, 180, 255] }, normal: None });
+        out.maps.push(Maps { colour: Picture { width: 1, height: 1, data: vec![180, 180, 180, 255] }, normal: None, tile: 0.0, lift: 1.0 });
         out
     }
 
@@ -616,7 +654,7 @@ mod tests {
         let skin = melt(&pieces.p, 4.0, 400, 10.0, None).unwrap();
         let mesh = unwrap(&skin, 128);
         let none = Bvh::new(&[]);
-        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), reach: super::LAMP_REACH, tint: [1.0; 3], cracks: super::CRACKS, hard: 0.0, pale: 1.7, crevice: 0.0 };
+        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), reach: super::LAMP_REACH, tint: [1.0; 3], cracks: super::CRACKS, shade: 0.0, hard: 0.0, pale: 1.7, crevice: 0.0 };
         let run = |threads| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
             pool.install(|| paint(&skin, &mesh, &pieces, &none, &lights, 128, 1.0))
