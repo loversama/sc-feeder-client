@@ -167,3 +167,4 @@ test/panels/.out-themes/
 public/themes/
 test/updates/.out/
 test/place-title/.out/
+/scripts/placetitle-preview/out/

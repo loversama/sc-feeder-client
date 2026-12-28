@@ -1,6 +1,5 @@
 <script setup lang="ts">
 /** Settings → Telemetry & Overlay: game telemetry, sharing, in-game overlay, Game.log diff. */
-import { LOOKS } from '../place-title/looks';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type { OrgChoice } from '../../shared/overlay/org-tag';
 import { MAX_OVERLAY_ORGS, toggleOrg } from '../../shared/overlay/overlay-sections';
@@ -385,9 +384,10 @@ onUnmounted(() => clearInterval(timer));
       <SettingRow label="Show place names on arrival">
         <el-switch :model-value="settings.placeTitle" data-test="place-title-switch" aria-label="Show place names on arrival" @change="(v: boolean) => save({ placeTitle: v })" />
       </SettingRow>
-      <SettingRow v-if="settings.placeTitle && LOOKS.length > 1" label="Style">
-        <el-select :model-value="settings.placeTitleLook || LOOKS[0].id" aria-label="Style of the place names" style="width: 180px" @change="(v: string) => save({ placeTitleLook: v })">
-          <el-option v-for="l in LOOKS" :key="l.id" :label="l.label" :value="l.id" />
+      <SettingRow v-if="settings.placeTitle" label="Style" help="Big title when you arrive, and Out of the jump at the end of a quantum jump. Film caption is used for both.">
+        <el-select :model-value="settings.placeTitleLook === 'caption' ? 'caption' : ''" aria-label="Style of the place names" style="width: 180px" @change="(v: string) => save({ placeTitleLook: v })">
+          <el-option label="Big title" value="" />
+          <el-option label="Film caption" value="caption" />
         </el-select>
       </SettingRow>
       <div class="s-actions">

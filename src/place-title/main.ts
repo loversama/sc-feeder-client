@@ -1,3 +1,5 @@
+import './inter.css';
+import '../../shared/themes/fonts.css';
 import type { PlaceTitle } from '../../shared/place-title';
 import { themeById } from '../../shared/themes';
 import { LOOKS } from './looks';
@@ -8,6 +10,13 @@ declare global {
 
 /** The one on screen, and the one waiting for it to fade out. */
 let cancel: (() => void) | null = null;
+/** It is asked once: asking again would start the fade over. */
+let leaving = false;
+const leave = () => {
+  if (leaving || !cancel) return;
+  leaving = true;
+  cancel();
+};
 let next: { title: PlaceTitle; keepRight: number } | null = null;
 
 function play(title: PlaceTitle, keepRight: number): void {
@@ -15,6 +24,7 @@ function play(title: PlaceTitle, keepRight: number): void {
   const root = document.getElementById('title')!;
   const done = () => {
     cancel = null;
+    leaving = false;
     const after = next;
     next = null;
     if (after) play(after.title, after.keepRight);
@@ -30,9 +40,9 @@ function play(title: PlaceTitle, keepRight: number): void {
 window.placeTitleApi.onShow((title, keepRight) => {
   if (!cancel) return play(title, keepRight);
   next = { title, keepRight };
-  cancel();
+  leave();
 });
 window.placeTitleApi.onCancel(() => {
   next = null;
-  cancel?.();
+  leave();
 });

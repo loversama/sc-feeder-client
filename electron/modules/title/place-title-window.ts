@@ -29,7 +29,7 @@ const send = () => { if (win && !win.isDestroyed() && shown) win.webContents.sen
 
 /** An alarm: the name fades out, and the page says when it has. */
 export function cancelPlaceTitle(): void {
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed() || !shown) return;
   if (loaded) win.webContents.send('place-title:cancel');
   else closePlaceTitle();
 }
@@ -48,19 +48,14 @@ export function closePlaceTitle(): void {
   shown = null;
 }
 
-/** `test`: the button in Settings, shown whether or not the game is there. */
-export function showPlaceTitle(title: PlaceTitle, test = false): void {
-  // one still on screen makes way inside the same window
-  if (win && !win.isDestroyed() && shown) {
-    shown = { ...shown, title, test };
-    started = Date.now();
-    if (loaded) send();
-    return;
-  }
-  closePlaceTitle();
-  const now = Date.now();
+/** Where the game's picture is now, or the chosen screen. */
+function picture(now: number): Electron.Rectangle {
   const game = gameWindow(now);
-  const area = compassArea(screen.getAllDisplays(), screen.getPrimaryDisplay(), getPartyOverlaySettings().partyOverlayDisplayId, game && !game.hidden ? screen.screenToDipRect(null, game.area) : null);
+  return compassArea(screen.getAllDisplays(), screen.getPrimaryDisplay(), getPartyOverlaySettings().partyOverlayDisplayId, game && !game.hidden ? screen.screenToDipRect(null, game.area) : null);
+}
+
+/** The window, hidden until there is a name for it. */
+function createWindow(area: Electron.Rectangle): BrowserWindow {
   const w = new BrowserWindow({
     ...area,
     show: false,
@@ -88,29 +83,56 @@ export function showPlaceTitle(title: PlaceTitle, test = false): void {
   });
   win = w;
   loaded = false;
-  shown = { title, area, test };
+  shown = null;
   w.setAlwaysOnTop(true, 'screen-saver');
   w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   w.setIgnoreMouseEvents(true, { forward: false });
-  started = Date.now();
   w.webContents.once('did-finish-load', () => {
     if (w.isDestroyed()) return;
-    // onto a screen with another scaling the first size is the old screen's
-    w.setBounds(area);
-    w.showInactive();
     loaded = true;
-    send();
-    // the compass, the route box, the alarms and the party list stay on top of the name
-    for (const other of BrowserWindow.getAllWindows()) if (other !== w && !other.isDestroyed() && other.isVisible() && other.isAlwaysOnTop()) other.moveTop();
+    if (shown) present();
   });
-  w.on('closed', () => { if (win === w) { win = null; shown = null; } });
-  watching = setInterval(() => {
-    const at = Date.now();
-    if (at - started > LONGEST_MS || (!shown?.test && !gameInFront(at))) closePlaceTitle();
-  }, CHECK_MS);
+  w.on('closed', () => { if (win === w) closePlaceTitle(); });
   const dev = process.env['VITE_DEV_SERVER_URL'];
   const load = dev ? w.loadURL(`${dev}/place-title.html`) : w.loadFile(path.join(app.getAppPath(), 'dist', 'place-title.html'));
   load.catch((err) => logger.error(MODULE_NAME, `Failed to load place-title.html: ${err}`));
+  return w;
+}
+
+function present(): void {
+  if (!win || win.isDestroyed() || !shown) return;
+  // onto a screen with another scaling the first size is the old screen's
+  win.setBounds(shown.area);
+  if (!win.isVisible()) {
+    win.showInactive();
+    // the compass, the route box, the alarms and the party list stay on top of the name
+    for (const other of BrowserWindow.getAllWindows()) if (other !== win && !other.isDestroyed() && other.isVisible() && other.isAlwaysOnTop()) other.moveTop();
+  }
+  send();
+}
+
+/** Make the window ahead of a name that must not wait for it: nothing shows and nothing runs in it. */
+export function preparePlaceTitle(): void {
+  if (!win || win.isDestroyed()) createWindow(picture(Date.now()));
+}
+
+/** The jump ended with no name to show: the window made for it goes. */
+export function discardPlaceTitle(): void {
+  if (!shown) closePlaceTitle();
+}
+
+/** `test`: the button in Settings, shown whether or not the game is there. */
+export function showPlaceTitle(title: PlaceTitle, test = false): void {
+  const now = Date.now();
+  const area = picture(now);
+  if (!win || win.isDestroyed()) createWindow(area);
+  shown = { title, area, test };
+  started = now;
+  watching ??= setInterval(() => {
+    const at = Date.now();
+    if (at - started > LONGEST_MS || (!shown?.test && !gameInFront(at))) closePlaceTitle();
+  }, CHECK_MS);
+  if (loaded) present();
 }
 
 export function registerPlaceTitleWindow(): void {

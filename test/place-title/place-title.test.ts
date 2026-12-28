@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, gameIsInFront, keepRight, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
+import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, PlaceTitleDriver, gameIsInFront, keepRight, lookFor, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
 
 const STANTON: Ref = { id: 'Stanton', name: 'Stanton' };
 const HURSTON: Ref = { id: 'Stanton1', name: 'Hurston' };
@@ -144,4 +144,34 @@ test('the film caption keeps clear of a party list that reaches low', () => {
   assert.equal(keepRight(picture, { x: 1600, y: 100, width: 320, height: 300 }), 0);
   assert.equal(keepRight(picture, { x: 2000, y: 100, width: 320, height: 900 }), 0);
   assert.equal(keepRight(picture, null), 0);
+});
+
+test('out of a jump the name is there at once, and its planet gets no second one', () => {
+  const p = player([STANTON, HURSTON]);
+  p.go(SPACE).stay(5000, { trip: { stage: 'travelling', target: BABBAGE, since: 1 } });
+  p.read({ trip: { stage: 'arrived', target: BABBAGE, since: 2 } });
+  assert.deepEqual(p.shown.map((s) => [s.name, s.kind]), [['New Babbage', 'jump']]);
+  p.go([STANTON, MICRO]).stay(5000).go([STANTON, MICRO, BABBAGE]).stay(5000);
+  assert.deepEqual(p.names(), ['New Babbage']);
+});
+
+test('the look follows the kind of arrival; Film caption is for both', () => {
+  assert.equal(lookFor('', 'arrive'), 'title');
+  assert.equal(lookFor('', 'jump'), 'jump');
+  assert.equal(lookFor('caption', 'arrive'), 'caption');
+  assert.equal(lookFor('caption', 'jump'), 'caption');
+});
+
+test('a missile or a hit takes the name down in the very frame or event that says so', () => {
+  let cancelled = 0;
+  const driver = new PlaceTitleDriver(0, { show: () => {}, cancel: () => cancelled++ });
+  const read = () => ({ playing: true, down: false, path: SPACE, trip: null });
+  driver.frame(1000, false, '', read);
+  assert.equal(cancelled, 0);
+  driver.frame(1010, true, '', read); // within the pause between two readings
+  assert.equal(cancelled, 1);
+  for (const type of ['shields_down', 'vehicle_damaged', 'countermeasure_used', 'low_health', 'player_downed', 'player_dead']) driver.event(type, 2000);
+  assert.equal(cancelled, 7);
+  driver.event('vehicle_entered', 2000);
+  assert.equal(cancelled, 7);
 });

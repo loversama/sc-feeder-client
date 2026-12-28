@@ -33,10 +33,13 @@ export type TitleReading = {
 export const START_MS = 15_000;
 export const RESUME_MS = 8_000;
 /** Several arrivals within this: only the last is shown. */
-export const SETTLE_MS = 2_500;
+export const SETTLE_MS = 1_500;
 export const SAME_AGAIN_MS = 60_000;
 /** No name for this long after the last hit. */
 export const FIGHT_MS = 20_000;
+const DANGER = new Set(['vehicle_damaged', 'shields_down', 'countermeasure_used', 'low_health']);
+/** The game says down or dead once; its readings catch up within this. */
+export const DOWN_MS = 20_000;
 
 /** The place a name is, exactly. "Near" something is not being there, and a system or a star is no arrival. */
 export function namedPlace(ref: Ref | null | undefined): Place | null {
@@ -71,6 +74,9 @@ export function keepRight(picture: Box, list: Box | null): number {
   if (!list || list.x >= picture.x + picture.width || list.x + list.width <= picture.x || list.y + list.height <= picture.y + picture.height * 0.6) return 0;
   return Math.max(0, Math.round(picture.x + picture.width - list.x));
 }
+
+/** Which look: the chosen "Film caption" for both, else the big title on arrival and out of the jump at a jump's end. */
+export const lookFor = (chosen: string, kind: Arrival['kind']): string => (chosen === 'caption' ? 'caption' : kind === 'jump' ? 'jump' : 'title');
 
 export class PlaceTitleWatch {
   /** the places you were in at the last reading; null = the next one only says where you are */
@@ -129,17 +135,59 @@ export class PlaceTitleWatch {
     this.#pending = null;
     if (r.now < this.#fightUntil || r.now - (this.#shown.get(due.place.id) ?? -Infinity) < SAME_AGAIN_MS) return null;
     this.#shown.set(due.place.id, r.now);
+    // out of a jump that was the title: its planet does not get a second one
+    if (due.kind === 'jump') for (const up of above(due.place)) this.#shown.set(up.id, r.now);
     return arrivalAt(due.place, due.kind);
   }
 
   #add(place: Place, kind: Arrival['kind'], now: number): void {
     const had = this.#pending;
     if (had?.place.id === place.id) {
-      if (kind === 'jump') had.kind = 'jump';
+      // the end of a jump does not wait
+      if (kind === 'jump') Object.assign(had, { kind, due: now });
       return;
     }
     // the more exact one wins: a city over its planet
     if (had && above(had.place).some((p) => p.id === place.id)) return;
-    this.#pending = { place, kind, due: now + SETTLE_MS };
+    this.#pending = { place, kind, due: kind === 'jump' ? now : now + SETTLE_MS };
+  }
+}
+
+/** Readings this close together say the same; a missile and the end of a jump are looked at every time. */
+export const READ_MS = 200;
+
+/** Telemetry's frames and alarms on one side, the window on the other. */
+export class PlaceTitleDriver {
+  #watch: PlaceTitleWatch;
+  #readAt = -Infinity;
+  #stage = '';
+  #downUntil = 0;
+
+  constructor(startedAt: number, private readonly io: { show(a: Arrival): void; cancel(): void }) {
+    this.#watch = new PlaceTitleWatch(startedAt);
+  }
+
+  /** An event of the player's own telemetry. */
+  event(type: string, now: number): void {
+    if (type === 'player_respawn') this.#downUntil = 0;
+    const down = type === 'player_downed' || type === 'player_dead';
+    if (down) this.#downUntil = now + DOWN_MS;
+    if (!down && !DANGER.has(type)) return;
+    this.#watch.danger(now);
+    this.io.cancel();
+  }
+
+  /** One frame. `read` is only asked when the frame is looked at. */
+  frame(now: number, missile: boolean, stage: string, read: () => Omit<TitleReading, 'now' | 'missile'>): void {
+    if (missile) {
+      this.#watch.danger(now);
+      this.io.cancel();
+    }
+    if (stage === this.#stage && now - this.#readAt < READ_MS) return;
+    this.#stage = stage;
+    this.#readAt = now;
+    const r = read();
+    const shown = this.#watch.next({ ...r, now, missile, down: r.down || now < this.#downUntil });
+    if (shown) this.io.show(shown);
   }
 }
