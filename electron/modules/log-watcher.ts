@@ -119,6 +119,7 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
                 const silentMode = isInitialScan && !isInitialReadComplete;
                 logger.debug(MODULE_NAME, `Parsing content. Initial Scan: ${isInitialScan}, Initial Read Complete: ${isInitialReadComplete}, Silent Mode: ${silentMode}`);
                 await parseLogContent(newContent, silentMode); // Call local parser
+                if (gen !== generation) return; // stopped or started over meanwhile: nothing of this read is sent or counted
 
                 // Send the raw chunk to the server if connected
                 // Attempt to send log chunk, ensuring connection is attempted if needed
@@ -356,7 +357,6 @@ export async function rescanLogFile() {
  */
 export async function applyGameRootChange() {
     await initChannels({ reset: true });
-    await readChain; // a read in flight ends first: the rest of the old log belongs to the old memory
     resetParserState();
     getMainWindow()?.webContents.send('log-reset');
     await startWatchingLogFile();
@@ -370,7 +370,6 @@ export async function applyGameRootChange() {
 function switchChannel(c: ChannelInfo, prev: string | null) {
     switchChain = switchChain.then(async () => {
         logger.info(MODULE_NAME, `Star Citizen channel changed ${prev ?? '(none)'} -> ${c.name}; watching ${c.logPath}`);
-        await readChain;
         resetParserState();
         const win = getMainWindow();
         win?.webContents.send('log-reset');

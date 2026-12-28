@@ -837,22 +837,30 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
     turns = result.catch(() => undefined);
     return result;
 }
+/** Pieces of the live log asked for and not finished. */
+let reading = 0;
 /** The live memory while an old log has its turn, else null. */
 let aside: ParserState | null = null;
 
 export function parseLogContent(content: string, silentMode = false): Promise<void> {
-    return inTurn(() => parseNow(content, silentMode));
+    reading++;
+    return inTurn(() => parseNow(content, silentMode)).finally(() => reading--);
 }
 
-/** For one old log, piece by piece: it starts with nothing remembered and leaves the live log's memory alone. */
-export function oldLogReader(): (content: string) => Promise<void> {
+/**
+ * For one old log, piece by piece: it starts with nothing remembered and leaves the live log's memory alone.
+ * `quiet` is told while the old log is being read, so that only its own events stay out of the open feed.
+ */
+export function oldLogReader(quiet: (on: boolean) => void = () => {}): (content: string) => Promise<void> {
     let own: ParserState | null = null;
     return (content) => inTurn(async () => {
         aside = takeState();
         putState(own ?? freshState());
+        quiet(true);
         try {
-            await parseNow(content, true);
+            await parseNow(content, true, quiet);
         } finally {
+            quiet(false);
             own = takeState();
             putState(aside);
             aside = null;
@@ -861,15 +869,16 @@ export function oldLogReader(): (content: string) => Promise<void> {
 }
 
 /** How long a big piece of log may hold the app before the windows, clicks and the server get a turn. */
-const SLICE_MS = 12;
+const SLICE_MS = 8;
 
 /**
  * A pause in the middle of a parse. An old log's turn puts the live memory back for it, so that whoever runs
  * meanwhile (the server's events, the windows) sees the live name and ship, never the old log's.
  */
-async function breathe(): Promise<void> {
+async function breathe(quiet?: (on: boolean) => void): Promise<void> {
     const old = aside && takeState();
     if (old) {
+        quiet?.(false);
         putState(aside!);
         aside = null;
     }
@@ -877,10 +886,11 @@ async function breathe(): Promise<void> {
     if (old) {
         aside = takeState();
         putState(old);
+        quiet?.(true);
     }
 }
 
-async function parseNow(content: string, silentMode: boolean) {
+async function parseNow(content: string, silentMode: boolean, quiet?: (on: boolean) => void) {
     // Initialize zone system on first parse
     initializeZoneSystem();
     
@@ -888,11 +898,11 @@ async function parseNow(content: string, silentMode: boolean) {
     const win = aside ? null : getMainWindow(); // an old log says nothing to the windows
 
     // A whole Game.log or a piece of an old one is one call: without a pause the app stands still until the last line.
-    // (Parsing takes turns, so nothing else touches the parser's memory meanwhile.)
+    // (Parsing takes turns and a reset waits for its own, so nothing else touches the parser's memory meanwhile.)
     let paused = performance.now();
     for (const line of lines) {
         if (performance.now() - paused > SLICE_MS) {
-            await breathe();
+            await breathe(quiet);
             paused = performance.now();
         }
         if (!aside) ownVehicle.noteLine(line); // the vehicle the player is in, for exact crew grouping (own-vehicle.ts)
@@ -2191,6 +2201,12 @@ export function resetParserState() {
         aside = freshState();
         return;
     }
+    // Not in the middle of a piece: the rest of it would be read with half a memory.
+    if (reading) void inTurn(async () => forget());
+    else forget();
+}
+
+function forget() {
     zoneHistoryManager?.clearHistory();
     putState(freshState());
 
