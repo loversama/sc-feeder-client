@@ -6,15 +6,8 @@ import './place-title.css';
 import { FACES } from '../../shared/themes/faces';
 import type { Theme } from '../../shared/themes/types';
 
-export type PlaceTitle = {
-  name: string;
-  body?: string;
-  system?: string;
-  /** The finished words, only when really known. */
-  localTime?: string;
-  kind: 'arrive' | 'jump';
-  look: 'title' | 'caption' | 'jump';
-};
+/** `localTime` is the finished text, only when really known. */
+export type PlaceTitle = { name: string; body?: string; system?: string; localTime?: string; kind: 'arrive' | 'jump'; look: string };
 
 export const PLACE_TITLE_MS = 3800;
 const CANCEL_MS = 180;
@@ -119,11 +112,14 @@ export function showPlaceTitle(host: HTMLElement, p: PlaceTitle, theme: Theme, o
   host.append(root);
 
   // as large as the look allows, as small as the longest row needs
-  const most = caption ? 52 : p.look === 'jump' ? 112 : 104;
+  const most = caption ? 52 : (p.look === 'jump' ? 112 : 104) * (rows.length > 1 ? 0.76 : 1);
   const room = caption ? Math.min(660 * u, w * 0.45) : Math.min((hand === 'term' && p.look === 'title' ? 1040 : 1240) * u, w * 0.8);
   root.style.setProperty('--ns', `${most * u}px`);
   const wide = Math.max(...[...name.children].map((r) => (r as HTMLElement).offsetWidth));
   root.style.setProperty('--ns', `${Math.min(most, (most * room) / wide) * u}px`);
+
+  // everything comes from, and leaves towards, the middle of the picture
+  root.style.setProperty('--ahead', `${h / 2 - box.offsetTop}px`);
 
   let finish!: () => void;
   const done = new Promise<void>((r) => (finish = r));

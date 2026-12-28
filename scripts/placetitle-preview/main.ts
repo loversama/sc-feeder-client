@@ -2,7 +2,7 @@
 import './inter.css';
 import '../../shared/themes/fonts.css';
 import { themeById } from '../../shared/themes';
-import { showPlaceTitle, type PlaceTitle } from '../../src/placetitle/place-title';
+import { showPlaceTitle, type PlaceTitle } from '../../src/place-title/place-title';
 
 type Scene = 'snow' | 'space' | 'cockpit';
 let seed = 1;
