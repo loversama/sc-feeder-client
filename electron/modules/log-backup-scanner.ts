@@ -327,7 +327,8 @@ async function processBackupFile(
 ): Promise<'done' | 'stopped' | 'unsent'> {
   const fh = await fs.open(filePath, 'r');
   let offset = 0;
-  const parse = oldLogReader();
+  // read silently (no notifications for old events); the open feed stays still meanwhile
+  const parse = oldLogReader(setSuppressRendererUpdates);
   // one answer per piece: true once the server has it
   const pieces: Array<Promise<boolean>> = [];
 
@@ -345,13 +346,7 @@ async function processBackupFile(
         const { bytesRead } = await fh.read(buffer, 0, readSize, offset);
         if (bytesRead === 0) return false;
         const content = buffer.toString('utf-8', 0, bytesRead);
-        // read here silently (no notifications for old events); the open feed stays still meanwhile
-        setSuppressRendererUpdates(true);
-        try {
-          await parse(content);
-        } finally {
-          setSuppressRendererUpdates(false);
-        }
+        await parse(content);
         return () => {
           pieces.push(new Promise((stored) => ensureConnectedAndSendLogChunk(content, undefined, { onSent: () => stored(true), onDropped: () => stored(false) })));
           offset += bytesRead;

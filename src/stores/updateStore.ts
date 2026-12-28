@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
+import { STALLED_MS } from '../../shared/update-state';
 
 export interface UpdateInfo {
   version: string;
@@ -19,6 +20,10 @@ export const useUpdateStore = defineStore('update', () => {
   const totalBytes = ref(0);
   const error = ref<string | null>(null);
   const dismissed = ref(false); // User dismissed the notification
+
+  /** The player asked to install and has heard nothing back: an error now is about that. */
+  let installAsked = false;
+  let movedAt = 0;
 
   // Computed
   const isUpdateAvailable = computed(() => state.value === 'available' || state.value === 'downloading' || state.value === 'ready' || state.value === 'error');
@@ -41,12 +46,14 @@ export const useUpdateStore = defineStore('update', () => {
   function startDownload() {
     if (state.value === 'available') {
       state.value = 'downloading';
+      movedAt = Date.now();
       window.logMonitorApi.downloadUpdate();
     }
   }
 
   function installUpdate() {
     if (state.value === 'ready') {
+      installAsked = true;
       window.logMonitorApi.installUpdate();
     }
   }
@@ -55,7 +62,16 @@ export const useUpdateStore = defineStore('update', () => {
     dismissed.value = true;
   }
 
+  // The app checks again every hour: what is downloading or ready stays so, and a notice put away stays away.
+  const sameVersion = (info: UpdateInfo) => updateInfo.value?.version === info.version;
+  const keeps = () => state.value === 'downloading' || state.value === 'ready';
+
   function setUpdateAvailable(info: UpdateInfo) {
+    if (sameVersion(info)) {
+      const stalled = state.value === 'downloading' && Date.now() - movedAt >= STALLED_MS;
+      if (stalled || !keeps()) state.value = 'available';
+      return;
+    }
     state.value = 'available';
     updateInfo.value = info;
     error.value = null;
@@ -63,6 +79,7 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   function setUpdateNotAvailable() {
+    if (keeps()) return;
     state.value = 'idle';
     updateInfo.value = null;
     error.value = null;
@@ -70,6 +87,7 @@ export const useUpdateStore = defineStore('update', () => {
 
   function setDownloadProgress(progress: number, speed: number, transferred: number, total: number) {
     state.value = 'downloading';
+    movedAt = Date.now();
     downloadProgress.value = progress;
     downloadSpeed.value = speed;
     bytesDownloaded.value = transferred;
@@ -77,6 +95,7 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   function setUpdateReady(info: UpdateInfo) {
+    if (state.value === 'ready' && sameVersion(info)) return;
     state.value = 'ready';
     updateInfo.value = info;
     downloadProgress.value = 100;
@@ -85,6 +104,9 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   function setError(errorMessage: string) {
+    // A later check that fails takes nothing from a finished download; a failed install is said.
+    if (state.value === 'ready' && !installAsked) return;
+    installAsked = false;
     state.value = 'error';
     error.value = errorMessage;
     dismissed.value = false;
@@ -177,8 +199,8 @@ export const useUpdateStore = defineStore('update', () => {
 
   // Listen to IPC events
   window.logMonitorApi.onUpdateChecking(() => {
-    state.value = 'checking';
-    dismissed.value = false;
+    // With an update known there is nothing to announce about looking again.
+    if (!updateInfo.value) state.value = 'checking';
   });
 
   // Handle automatic timeout of checking notification

@@ -4,7 +4,7 @@ import { autoUpdater } from 'electron-updater';
 import { nextUpdateStatus, type UpdateSignal, type UpdateStatus } from '../../shared/update-state';
 import { releasesFrom, type ReleaseNotes } from '../../shared/release-notes';
 import { senderIsOwnPage } from './site-guard';
-import { getSettingsWindow } from './window-manager';
+import { getMainWindow, getSettingsWindow } from './window-manager';
 import * as logger from './logger';
 import { stopLocal3d } from './local3d-stop';
 
@@ -41,9 +41,10 @@ export function registerUpdateStatus(): void {
   autoUpdater.on('checking-for-update', () => signal({ kind: 'check' }));
   autoUpdater.on('update-not-available', () => signal({ kind: 'none', at: Date.now() }));
   autoUpdater.on('update-available', (i) => signal({ kind: 'found', version: i.version, at: Date.now(), autoDownload: autoUpdater.autoDownload }));
-  autoUpdater.on('download-progress', (p) => signal({ kind: 'progress', percent: p.percent }));
+  autoUpdater.on('download-progress', (p) => signal({ kind: 'progress', percent: p.percent, at: Date.now() }));
   autoUpdater.on('update-downloaded', (i) => signal({ kind: 'downloaded', version: i.version }));
-  autoUpdater.on('error', () => signal({ kind: 'error' }));
+  // An error while installing is the install's: electron-updater has no event of its own for it.
+  autoUpdater.on('error', () => (installing ? void installFailed() : void signal({ kind: 'error' })));
 
   ipcMain.handle('updates:get', (e) => (senderIsOwnPage(e) ? status : null));
   ipcMain.handle('updates:releases', (e) => (senderIsOwnPage(e) ? releaseNotes() : null));
@@ -68,6 +69,25 @@ export function updatesSupported(): boolean {
 }
 
 let installing = false;
+let installTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The app stays: say so, and put back what was set for leaving, so that another try (or a new download) works. */
+async function installFailed(): Promise<void> {
+  installing = false;
+  clearTimeout(installTimer);
+  signal({ kind: 'install-failed' });
+  const { setIsQuitting } = await import('./app-lifecycle');
+  const { noteStaying } = await import('./window-places');
+  setIsQuitting(false);
+  noteStaying();
+}
+
+/** For the failures electron-updater does not report itself (app-main.ts passes its own on). */
+function tellBanner(why: string): void {
+  const w = getMainWindow();
+  if (w && !w.isDestroyed()) w.webContents.send('update-error', why);
+}
+
 /**
  * "Restart and update". electron-updater quits the app itself and runs the installer, which starts VOIDLOG
  * again afterwards. We must not close the windows first: that starts an ordinary quit, which installs
@@ -86,15 +106,16 @@ export async function installUpdateNow(): Promise<void> {
     await stopLocal3d();
     autoUpdater.quitAndInstall(false, true);
   } catch (err) {
-    installing = false;
     logger.error(MODULE_NAME, `Could not install the update: ${err instanceof Error ? err.message : err}`);
-    signal({ kind: 'error' });
+    tellBanner('The update could not be installed.');
+    await installFailed();
   }
   // If nothing happened within 20 s, say so instead of leaving the player waiting.
-  setTimeout(() => {
-    if (!installing) return;
-    installing = false;
+  if (!installing) return; // already failed and said
+  installTimer = setTimeout(() => {
     logger.error(MODULE_NAME, 'The update did not start within 20 s');
-    signal({ kind: 'error' });
-  }, 20_000).unref?.();
+    tellBanner('The update did not start.');
+    void installFailed();
+  }, 20_000);
+  installTimer.unref?.();
 }
