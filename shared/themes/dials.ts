@@ -240,20 +240,30 @@ const aegis: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-/* ---- RSI: four arcs far apart, a fine scale close to the ship, no closed ring ---- */
+/* ---- RSI: a large ship on a fine scale with long diagonals; four short trays far apart, the numbers outside them ---- */
 const rsi: Dial = {
-  ship: 0.88,
-  still: [],
-  turn: [{ d: rays(spread(0, 4, 90).filter((d) => d % 20), 71, 73.5), ink: 'line', w: 0.8 }, { d: rays(spread(0, 20, 18), 69, 75), ink: 'acc', w: 1 }],
+  ship: 1,
+  fine: true,
+  letters: 71,
+  still: [
+    { d: arc(0, 360, 38), ink: 'line', w: 0.8, o: 0.8 },
+    { d: rays(BETWEEN, 38, 65), ink: 'line', w: 0.8 },
+    { d: rays(BETWEEN, 85, 99), ink: 'line', w: 1 },
+  ],
+  turn: [
+    { d: rays(spread(0, 3, 120).filter((d) => d % 15), 79.5, 83), ink: 'line', w: 0.8 },
+    { d: rays(spread(0, 15, 24).filter((d) => d % 45), 77.5, 83), ink: 'acc', w: 0.9 },
+    { d: rays(spread(0, 45, 8), 76.5, 84), ink: 'acc', w: 1.4 },
+  ],
   side: (i, n, level) => {
     const all = short(i, n, 24), [c, d] = part(all, i, n, level);
     return [
-      { d: band(all[0], all[1], 91.5, 98.5), ink: 'side', o: 0.12 },
-      ...(level > 0 ? [{ d: band(c, d, 93.2, 96.8), ink: 'side' as const }] : []),
-      { d: band(all[0], all[1], 91.5, 98.5), ink: 'side', w: 1.1 },
+      { d: band(all[0], all[1], 89.5, 96.5), ink: 'side', o: level > 0 ? 0.12 : 0.28 },
+      ...(level > 0 ? [{ d: arc(c, d, 93), ink: 'side' as const, w: 9, o: 0.12 }, { d: band(c, d, 91.2, 94.8), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 89.5, 96.5), ink: 'side', w: 0.9 },
     ];
   },
-  at: (i, n) => middle(i, n, 82.5),
+  at: (i, n) => middle(i, n, n === 1 ? 70 : i % (n / 2) === 0 ? 104 : 105),
 };
 
 /* ---- Crusader: slim lit troughs, the flanks close to the ship, front and rear further out; two short wings on the ring ---- */

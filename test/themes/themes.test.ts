@@ -169,6 +169,9 @@ test('a dial of its own shows every side at every strength, also without colour'
     });
     assert.equal(new Set(drawn).size, drawn.length, `${id}: side ${i} of ${n} looks different at each strength`);
     const p = dial.at(i, n);
-    assert.ok(Math.hypot(p.x - 100, p.y - 100) < 90, `${id}: the number of side ${i} stands inside the dial`);
+    const far = Math.hypot(p.x - 100, p.y - 100);
+    assert.ok(far < 110, `${id}: the number of side ${i} stands on the picture`);
+    // the compass letters turn: a number may share no circle with them
+    assert.ok(Math.abs(far - (dial.letters ?? 107)) > 9, `${id}: no compass letter runs over the number of side ${i}`);
   }
 });

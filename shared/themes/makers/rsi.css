@@ -66,9 +66,8 @@
   & .tl .hero .bg .area { opacity: 0.14; }
 
   /* ---- ring: no outer line, a fine scale, long cross hairs; every side a thin arc in its own tray ---- */
-  & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: none; }
-  & .tl .scope :is(.ticks, .tick-major, .grid) { display: none; }
+  & .tl .scope :is(.ticks, .tick-major, .grid, .chevron) { display: none; }
   & .tl .scope .bezel { fill: none; stroke: none; }
 
   /* ---- kill feed ---- */

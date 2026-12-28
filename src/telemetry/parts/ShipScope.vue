@@ -298,6 +298,8 @@ g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
   .four .at3 { transform: translateX(5px); }
 }
 @container (max-width: 190px) { .labels text { font-size: 14px; } }
+/* DOWN beside a flank may reach a little over the edge on a small dial */
+.own .layer:last-of-type { overflow: visible; }
 /* the numbers of a dial of its own already stand clear of its sides */
 .own .labels text { transform: none !important; }
 @container (max-width: 250px) { .own .labels text { font-size: 11.5px; stroke-width: 4px; translate: 0 1.8px; } }
