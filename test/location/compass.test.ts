@@ -1,4 +1,4 @@
-import { ownMarkers } from '../../shared/location/own-markers';
+import { handedMarkers, ownMarkers, sharedMarkers } from '../../shared/location/own-markers';
 import { ownMarks } from '../../electron/modules/location/compass-state';
 import { StripGate, Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
@@ -335,4 +335,19 @@ test('own markers: placed from the account list, within a million miles, three a
   assert.equal(Math.round(marks[1].bearing), 90);
   const state = compassState({ strip: 'nose', heading: 90 }, me, null, [], 1000, [], list);
   assert.deepEqual(state.markers.slice(0, 3).map((m) => m.label), ['Your ship', 'Spot 1', 'Spot 2']);
+});
+
+test('markers handed over by the page, and those shared with the player', () => {
+  const body = bodyById('daymar')!;
+  const spot = (name: string) => ({ name, system: body.system, body: 'daymar', lat: 0, lon: 1 });
+  const pin = { id: 'made-up-pin', spot: spot('Pin') };
+  const theirs = { id: 's-0123456789abcdef0123', spot: spot('Camp') };
+  assert.equal(handedMarkers({ owner: 'test-bo', markers: [pin] }, 'test-ava'), null);
+  assert.equal(handedMarkers({ owner: 'test-ava' }, 'test-ava'), null);
+  assert.equal(handedMarkers({ owner: '', markers: [] }, ''), null);
+  const got = handedMarkers({ owner: 'test-ava', markers: [pin, null, { id: 7 }, { id: 'x', spot: { name: 'Nowhere' } }], shared: [theirs, pin] }, 'test-ava')!;
+  assert.deepEqual([got.own.map((m) => m.name), got.shared!.map((m) => m.name)], [['Pin'], ['Camp']]);
+  assert.equal(handedMarkers({ owner: 'test-ava', markers: [] }, 'test-ava')!.shared, undefined);
+  const read = sharedMarkers({ shared: [{ ref: '0123456789abcdef0123', spot: spot('Camp') }, { ref: 'no', spot: spot('Bad') }] });
+  assert.deepEqual(read.map((m) => m.key), got.shared!.map((m) => m.key));
 });

@@ -158,6 +158,10 @@ contextBridge.exposeInMainWorld('voidlogLocal3d', {
 });
 
 contextBridge.exposeInMainWorld('voidlogMap', {
+    // The page's markers the moment they change, for the compass (electron/modules/location/own-markers.ts checks).
+    markers: {
+        set: (list: unknown): void => ipcRenderer.send('voidlog-map:markers-set', list),
+    },
     // A route for the step line under the compass (electron/modules/location/route-manager.ts checks who asks and what).
     route: {
         takes: { steps: 64, bytes: 32_768, climb: true },

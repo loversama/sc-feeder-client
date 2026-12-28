@@ -56,7 +56,7 @@ export const routeNeedsReading = (): number | null => (holder.run?.status === 'r
 function mapFrames(): Electron.WebFrameMain[] {
   return [siteFrame(), mapWindowContents()?.mainFrame ?? null].filter((f): f is Electron.WebFrameMain => !!f && isMapPage(f.url));
 }
-const fromMap = (f: Electron.WebFrameMain | null) => !!f && f.parent === null && mapFrames().some((m) => m.processId === f.processId && m.routingId === f.routingId);
+export const fromMap = (f: Electron.WebFrameMain | null) => !!f && f.parent === null && mapFrames().some((m) => m.processId === f.processId && m.routingId === f.routingId);
 
 function input(now: number): RouteInput {
   const s = getTelemetryService();
