@@ -18,6 +18,7 @@ import { updateTrayMenu } from './tray-manager';
 import { getSecureClientId } from './secure-client-id-manager';
 import { LoginKeeper, ownerOf, readRenewal, type LoginUser } from './login-keeper';
 import { sweepRefreshCookies } from './refresh-cookies';
+import { signOut } from './sign-out';
 
 const MODULE_NAME = 'AuthManager';
 import { SERVER_API_URL } from './server-config';
@@ -654,41 +655,40 @@ export async function logout(): Promise<boolean> {
     const currentRefreshToken = getRefreshTokenFromStore();
     setLoginLost(false);
     
-    // Use comprehensive auth clearing instead of just clearAllTokensAndUser
-    await clearAllAuthDataComprehensive();
-    
-    disconnectFromServer();
-    hasActiveSession = false; // Clear active session flag
-    
-    // Clear guest preference to force login popup on next launch
-    clearGuestModePreference();
-
-    if (currentRefreshToken) {
-        try {
-            const response = await fetch(`${SERVER_API_URL}/api/auth/logout`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'User-Agent': getDetailedUserAgent(),
-                },
-                body: JSON.stringify({ refreshToken: currentRefreshToken })
-            });
-            if (!response.ok) {
-                logger.warn(MODULE_NAME, `Server logout endpoint failed (${response.status}), but tokens cleared locally.`);
-            } else {
-                logger.info(MODULE_NAME, 'Server confirmed logout.');
+    await signOut({
+        forget: async () => {
+            hasActiveSession = false; // Clear active session flag
+            // Clear guest preference to force login popup on next launch
+            clearGuestModePreference();
+            await clearAllTokensAndUser();
+        },
+        disconnect: disconnectFromServer,
+        announce: broadcastAuthStatusChange,
+        clearWeb: clearAllAuthDataComprehensive,
+        tellServer: async () => {
+            if (!currentRefreshToken) return;
+            try {
+                const response = await fetch(`${SERVER_API_URL}/api/auth/logout`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'User-Agent': getDetailedUserAgent(),
+                    },
+                    body: JSON.stringify({ refreshToken: currentRefreshToken }),
+                    signal: AbortSignal.timeout(15000),
+                });
+                if (!response.ok) {
+                    logger.warn(MODULE_NAME, `Server logout endpoint failed (${response.status}), but tokens cleared locally.`);
+                } else {
+                    logger.info(MODULE_NAME, 'Server confirmed logout.');
+                }
+            } catch (error: any) {
+                logger.warn(MODULE_NAME, 'Error calling server logout endpoint:', error.message);
             }
-        } catch (error: any) {
-            logger.warn(MODULE_NAME, 'Error calling server logout endpoint:', error.message);
-        }
-    }
-    
-    // Add a small delay to ensure all clearing operations complete
-    await new Promise(resolve => setTimeout(resolve, 100));
-    
-    await requestAndStoreGuestToken();
-    connectToServer();
-    broadcastAuthStatusChange();
+        },
+        guest: requestAndStoreGuestToken,
+        connect: connectToServer,
+    });
     return true;
 }
 
@@ -741,6 +741,7 @@ export async function requestAndStoreGuestToken(): Promise<boolean> {
                 'User-Agent': getDetailedUserAgent(),
             },
             body: JSON.stringify({ clientId: currentClientId, hostname: currentHostname }),
+            signal: AbortSignal.timeout(15000), // a server that never answers must not leave the app unconnected
         });
 
         if (!response.ok) {
