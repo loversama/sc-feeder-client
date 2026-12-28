@@ -1,0 +1,9 @@
+:root[data-theme='rsi'] {
+  /* ---- speed: a hairline on measuring paper ---- */
+  & .tl .hero .bg { opacity: 1; & .area { opacity: 0.1; } & .line { stroke: var(--th-acc-hi); stroke-width: 1.5; } }
+  /* ---- the four sides: ladders side by side ---- */
+  @container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
+    & .tl .uprights .sides .tl-v.tl-v { justify-self: center; }
+    & .tl .uprights .sides .tl-bar.tl-bar { background: color-mix(in srgb, var(--bar) 24%, var(--th-panel)); &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 2.5px, var(--th-panel) 2.5px 4px); } }
+  }
+}
