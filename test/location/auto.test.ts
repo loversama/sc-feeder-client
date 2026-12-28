@@ -1,3 +1,4 @@
+import { OTHER_APP, otherTypist } from '../../shared/location/other-app';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
@@ -1114,4 +1115,21 @@ test('auto: a due position that keys hold back for a minute is said; a long held
   g.state.fixAt = g.state.now;
   await run(1);
   assert.equal(g.a.keysOverdue, false, 'gone with the position');
+});
+
+test('test build: nothing is typed while the installed app or the earlier test app runs', async () => {
+  assert.equal(otherTypist('"explorer.exe","4","x"\r\n"VOIDLOG.GG.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test 050.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test 051.exe","12","Console"'), null);
+  const g = auto({ kind: 'standing' });
+  let other: string | null = OTHER_APP;
+  g.deps.otherApp = () => other;
+  await g.a.tick();
+  assert.equal(g.f.pressed.length, 0);
+  assert.match(g.a.view.reason, /other VOIDLOG/);
+  other = null;
+  g.state.now += 1000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
 });
