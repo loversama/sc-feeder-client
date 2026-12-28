@@ -72,6 +72,7 @@ app.whenReady().then(async () => {
       ['long', { name: "Samson & Son's Salvage Center", body: 'Wala', system: 'Stanton', kind: 'arrive' as const, look: 'title' }],
       ['caption', { name: 'New Babbage', body: 'microTech', system: 'Stanton', kind: 'arrive' as const, look: 'caption' }],
       ['jump', { name: 'Crusader', body: '', system: 'Stanton', kind: 'jump' as const, look: 'title' }],
+      ['movie', { name: 'New Babbage', body: 'microTech', system: 'Stanton', kind: 'arrive' as const, look: 'movie' }],
       // a long list reaching low: the film caption stands to its left
       ['caption-full-list', { name: 'New Babbage', body: 'microTech', system: 'Stanton', kind: 'arrive' as const, look: 'caption' }],
     ] as const;
