@@ -1,6 +1,6 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
 import { UNCONFIRMED_M, wayTo, type LivePosition } from '../../../shared/location/carry';
-import { bearing, bodyById, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
+import { bearing, bodyById, type NearPlace, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
 import { cardinal, GOALS_MAX, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import type { MissionGoal } from '../../../shared/missions/goals';
@@ -126,6 +126,10 @@ export function goalMarkers(me: LivePosition, goals: MissionGoal[]): CompassMark
 /** At most this many of your own markers, nearest first. */
 export const OWN_MAX = 3;
 
+/** The automatic "Your ship", and how near counts as at it. */
+const SHIP_KEY = 'marker:moment-ship';
+export const AT_SHIP_M = 30;
+
 /** Your own markers within a million miles, in your system: on your planet or moon with the way there. */
 export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMarker[], now: number): CompassMarker[] {
   const body = me.bodyId ? bodyById(me.bodyId) : null;
@@ -139,6 +143,8 @@ export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMark
     if (!point || apart(from, point) > NEAR_M) continue;
     const w = o.bodyId ? wayTo(me, o) : null;
     out.push({ key: o.key, label: o.name, kind: 'marker', approx, bearing: w?.bearing ?? (body ? bearing(me, spotOn(body, point, now)) : 0), distance: w?.distance ?? apart(from, point) });
+    // your own ship is no mark while you stand at it, as far as the position can tell
+    if (o.key === SHIP_KEY && out[out.length - 1].distance < Math.max(AT_SHIP_M, me.error)) out.pop();
   }
   return out.sort((a, b) => a.distance - b.distance).slice(0, OWN_MAX);
 }
@@ -146,21 +152,50 @@ export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMark
 /** `seen`: the heading is where the camera looks (read off the screen), which comes in steps. */
 export type Direction = { strip: StripKind; heading: number; ship?: boolean; seen?: boolean };
 
+/** A place this near is where you stand. */
+export const UNDERFOOT_M = 150;
+/** A place takes the spot of one already listed only when it is this much nearer. */
+const CLEARLY = 0.9;
+
+/** The `count` nearest places, without two of nearly the same distance taking turns. */
+export class NearPlaces {
+  #ids = new Set<string>();
+
+  next(all: NearPlace[], count: number): NearPlace[] {
+    const away = all.filter((p) => p.distance > UNDERFOOT_M).sort((a, b) => a.distance - b.distance);
+    const kept = away.filter((p) => this.#ids.has(p.id)).slice(0, count);
+    for (const p of away) {
+      if (kept.includes(p)) continue;
+      if (kept.length < count) kept.push(p);
+      else {
+        const far = kept.reduce((a, b) => (b.distance > a.distance ? b : a), kept[0]);
+        if (!far || p.distance >= far.distance * CLEARLY) break;
+        kept[kept.indexOf(far)] = p;
+      }
+      kept.sort((a, b) => a.distance - b.distance);
+    }
+    this.#ids = new Set(kept.map((p) => p.id));
+    return kept.sort((a, b) => a.distance - b.distance);
+  }
+}
+
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
-export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = []): CompassState {
+export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = [], places?: NearPlace[]): CompassState {
   // a position out in space has no north, whatever is remembered
   const strip: StripKind = me && !me.bodyId ? 'none' : direction.strip;
   const heading = strip === 'none' ? 0 : Math.round(direction.heading * 10) / 10;
   const people = me ? markersFor(me, myPoint, others, now) : [];
   const max = strip === 'none' ? LIST_MAX : PEOPLE_MAX;
-  const markers = people.slice(0, max);
+  // listed places, never one underfoot; the nearest has a spot kept for it
+  const listed = (places ?? (me?.near ? [me.near] : [])).filter((p) => p.distance > UNDERFOOT_M);
+  const room = max - (listed.length ? 1 : 0);
+  const markers = people.slice(0, room);
   const more = people.length - markers.length;
   // goals take what room people leave
-  if (me) markers.push(...goalMarkers(me, goals).slice(0, max - markers.length));
+  if (me) markers.push(...goalMarkers(me, goals).slice(0, room - markers.length));
   // then your own markers
-  if (me) markers.push(...ownMarks(me, myPoint, own, now).slice(0, max - markers.length));
-  // The nearest listed place, as long as it is not underfoot and there is a place left.
-  if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
+  if (me) markers.push(...ownMarks(me, myPoint, own, now).slice(0, room - markers.length));
+  markers.push(...listed.slice(0, max - markers.length).map((p): CompassMarker => ({ key: `place:${p.id}`, label: p.name, bearing: p.bearing, distance: p.distance, kind: 'place' })));
   // a list has no strip to show where: on a planet or moon the direction is said instead
   if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
   return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}) };
@@ -340,6 +375,19 @@ export const DROP_MS = 10_000;
 /** The strip shows once a heading has held this long, and goes this long after it is lost. */
 export const SHOW_AFTER_MS = 2000;
 export const HIDE_AFTER_MS = 3000;
+/**
+ * On foot the direction is read off the screen and drops out at any moment. One reading lasts 4 s, so one alone never
+ * brings the compass up; once up it stays through a gap; and after it has gone it is slower to come back.
+ */
+export const FOOT_SHOW_MS = 5000;
+export const FOOT_HOLD_MS = 10_000;
+export const FOOT_BACK_MS = 10_000;
+export const FOOT_AGAIN_MS = 60_000;
+/**
+ * Without the screen reading there is no compass on foot, and a ship's section that comes and goes there must not
+ * bring one up again and again: soon after it went that way, a ship has to be there this long.
+ */
+export const SHIP_AGAIN_MS = 20_000;
 
 /**
  * No compass where there is no heading to trust: only the ship's own counts, not a direction walked and not none.
@@ -349,22 +397,38 @@ export class StripGate {
   #since: number | null = null;
   #lostSince: number | null = null;
   #shown: CompassState | null = null;
+  #goneAt: number | null = null;
+  /** When a ship was last left, or its section lost. */
+  #leftAt: number | null = null;
+  #aboard = false;
 
-  next(state: CompassState | null, now: number): CompassState | null {
+  /** `aboard`: in a ship, where the heading is the ship's own. `screen`: the screen reading is on and has worked. */
+  next(state: CompassState | null, now: number, aboard = true, screen = true): CompassState | null {
+    if (!screen && !aboard && this.#aboard && (this.#shown || this.#leftAt !== null)) this.#leftAt = now;
+    this.#aboard = aboard;
     if (state?.strip === 'nose') {
       this.#lostSince = null;
       this.#since ??= now;
-      return this.#shown || now - this.#since >= SHOW_AFTER_MS ? (this.#shown = state) : null;
+      const again = this.#goneAt !== null && now - this.#goneAt < FOOT_AGAIN_MS;
+      const flapped = !screen && this.#leftAt !== null && now - this.#leftAt < FOOT_AGAIN_MS;
+      const wait = aboard ? (flapped ? SHIP_AGAIN_MS : SHOW_AFTER_MS) : again ? FOOT_BACK_MS : FOOT_SHOW_MS;
+      return this.#shown || now - this.#since >= wait ? (this.#shown = state) : null;
     }
     this.#since = null;
     if (!this.#shown) return null;
     this.#lostSince ??= now;
-    if (now - this.#lostSince >= HIDE_AFTER_MS) this.#shown = null;
+    if (now - this.#lostSince >= (aboard ? HIDE_AFTER_MS : screen ? FOOT_HOLD_MS : 0)) {
+      this.#shown = null;
+      this.#goneAt = now;
+    }
+    // held on foot: the strip stands where it was, dimmed (a reading is good for 4 s), the marks and distances go on
+    if (!aboard && this.#shown && state) return { ...this.#shown, held: true, markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more };
     return this.#shown;
   }
 
   /** A menu, death or no game: gone at once. */
   reset(): void {
-    this.#since = this.#lostSince = this.#shown = null;
+    this.#since = this.#lostSince = this.#shown = this.#goneAt = this.#leftAt = null;
+    this.#aboard = false;
   }
 }

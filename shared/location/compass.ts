@@ -33,7 +33,10 @@ export type StripKind = 'nose' | 'walked' | 'none';
 /** What the window is sent. `more`: people left out. */
 /** `ship`: a `walked` strip before the first walked direction shows where the ship faced. */
 /** `seen`: a `nose` strip turned by where the camera looks. */
-export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number; ship?: boolean; seen?: boolean };
+export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number; ship?: boolean; seen?: boolean;
+  /** On foot between two readings of the screen: the direction shown is the last one, not the present one. */
+  held?: boolean;
+};
 
 export const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const cardinal = (deg: number) => CARDINALS[Math.round(mod(deg, 360) / 45) % 8];

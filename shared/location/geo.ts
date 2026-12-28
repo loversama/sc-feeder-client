@@ -105,18 +105,19 @@ export const placeHeight = (id: string | undefined): number | undefined => (id ?
 
 export type NearPlace = { id: string; name: string; distance: number; bearing: number };
 
-/** The closest listed place on that body, with the way there. Stations hanging far overhead are not "near". */
-export function nearestPlace(body: Body, s: Spot): NearPlace | null {
-  let best: NearPlace | null = null, score = Infinity;
+/** The listed places on that body, nearest first, with the way there. Stations hanging far overhead are not "near". */
+export function placesNear(body: Body, s: Spot): NearPlace[] {
+  const out: NearPlace[] = [];
   for (const [id, name, on, lat, lon, dist] of SURFACE_PLACES) {
     if (on !== body.id) continue;
     const ground = groundDistance(s, { lat, lon }, body.radius);
     const up = dist ? dist - body.radius - s.height : 0;
-    const d = Math.hypot(ground, up);
-    if (d < score) { score = d; best = { id, name, distance: d, bearing: bearing(s, { lat, lon }) }; }
+    out.push({ id, name, distance: Math.hypot(ground, up), bearing: bearing(s, { lat, lon }) });
   }
-  return best;
+  return out.sort((a, b) => a.distance - b.distance);
 }
+
+export const nearestPlace = (body: Body, s: Spot): NearPlace | null => placesNear(body, s)[0] ?? null;
 
 export type Site = { id: string; name: string; body: Body; lat: number; lon: number; height: number };
 

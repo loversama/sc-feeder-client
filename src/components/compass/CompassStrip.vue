@@ -10,7 +10,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 </script>
 
 <template>
-  <div class="compass" :class="state.strip">
+  <div class="compass" :class="[state.strip, { held: state.held }]">
     <div class="tape">
       <div v-for="t in marks" :key="t.deg" class="tick" :class="{ major: t.major, named: !!t.label }" :style="{ left: pct(t.x) }">
         <i />
@@ -41,6 +41,15 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 </style>
 
 <style scoped>
+/* the last direction, not the present one: plainly dimmed, no degrees, no arrows to what is out of view */
+.compass.held {
+  opacity: 0.4;
+}
+.held .heading,
+.held .pin.left,
+.held .pin.right {
+  display: none;
+}
 .compass {
   position: relative;
   width: 100%;

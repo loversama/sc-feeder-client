@@ -10,12 +10,14 @@ import { RouteBox } from './compass/route-box';
 import type { CompassState } from '../shared/location/compass';
 import type { RouteBoxState } from '../shared/location/route-words';
 
-type Message = { compass: CompassState | null; route: RouteBoxState | null; less: boolean; zoom: number };
+type Message = { compass: CompassState | null; route: RouteBoxState | null; note?: string | null; less: boolean; zoom: number };
 
 const api = (window as any).compassApi as { onState(cb: (s: Message) => void): () => void } | undefined;
 const strip = ref<CompassState | null>(null);
 const list = ref<CompassState | null>(null);
 const under = ref(false);
+/** A line about the position, by the compass; a route's box carries it itself. */
+const note = ref('');
 /** The list stands under a resting strip. */
 const listOf = (s: CompassState | null | undefined) => (s && s.strip === 'none' && s.markers.length ? s : null);
 const host = document.getElementById('route')!;
@@ -27,6 +29,7 @@ function show(m: Message): void {
   latest = m;
   document.body.style.transform = m.zoom === 1 ? '' : `scale(${m.zoom})`;
   under.value = !!m.route;
+  note.value = m.route ? '' : (m.note ?? '');
   // not while the box folds away: it stands where the list would
   list.value = m.route || !box ? listOf(m.compass) : null;
   if (m.route) {
@@ -59,3 +62,4 @@ api?.onState(show);
 
 createApp({ setup: () => () => h(Transition, { name: 'strip', appear: true }, () => (strip.value ? h(CompassStrip, { state: strip.value }) : null)) }).mount('#compass');
 createApp({ setup: () => () => (list.value ? h(CompassList, { state: list.value, under: under.value }) : null) }).mount('#list');
+createApp({ setup: () => () => (note.value ? h('div', { class: ['note', { alone: !strip.value && !list.value }] }, note.value) : null) }).mount('#note');

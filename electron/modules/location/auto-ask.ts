@@ -2,6 +2,7 @@
  * The automatic /showlocation: by need (shared/location/ask.ts), only in a good moment (shared/location/moment.ts),
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
+import { KEYS_OVERDUE_MS } from '../../../shared/location/route-words';
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { badMoment, KeyWatch, MENU_KEYS, MENU_WAIT_MS, QUIET_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { BROKEN_AGAIN_MS, BROKEN_IN_A_ROW, BROKEN_REST_MS, busyWith, alwaysCounts, DUE_QUIET_MS, DUE_STEADY_MS, isDue, keyKind, overLimit, STUCK_MS, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, STEADY_MS, stillEven, unchanged, type ShipSample } from '../../../shared/location/good-moment';
@@ -237,6 +238,13 @@ export class AutoAsk {
   #fixAt: number | null = null;
   /** The game was seen not to be the window in front. */
   #away = false;
+  /** Whether keys have stood in the way of the reading now due, and whether that has lasted. */
+  #keysBlocked = false;
+  #keysOverdue = false;
+  /** A letter long held when the game left the front: did it read up while the game was away? */
+  #leftHolding: { keys: number[]; up: boolean } | null = null;
+  /** The letters down at the last look with the game in front: by the first look elsewhere they may read up. */
+  #lettersInGame: number[] = [];
   #lastKeyAt: number | null = null;
   #lastAskAt: number | null = null;
   /** The player's own key, until this time. */
@@ -406,6 +414,31 @@ export class AutoAsk {
   }
 
   /** The player's own key was given up because keys stayed held. */
+  /** A position has been due for a minute, and keys have stood in its way. */
+  get keysOverdue(): boolean {
+    return this.#keysOverdue;
+  }
+
+  /** For the log: the kind only, never which key. Says whether a key that looks held really stays down elsewhere. */
+  #letterAway(inFront: boolean): void {
+    const held = () => (this.#d.keys.heldKeys?.() ?? []).filter((vk) => keyKind(vk) === 'letter');
+    if (!inFront) {
+      if (!this.#away && this.#heldSaid && this.#lettersInGame.length) this.#leftHolding = { keys: this.#lettersInGame, up: false };
+      const left = this.#leftHolding;
+      if (left && !left.up) {
+        const down = held();
+        left.up = left.keys.some((vk) => !down.includes(vk));
+      }
+      return;
+    }
+    const down = held();
+    this.#lettersInGame = down;
+    const left = this.#leftHolding;
+    if (!left) return;
+    this.#leftHolding = null;
+    this.note(`held letter: up while the game was away ${left.up ? 'yes' : 'no'}, down again on return ${left.keys.some((vk) => down.includes(vk)) ? 'yes' : 'no'}`);
+  }
+
   get letGo(): boolean {
     return this.#d.now() < this.#letGoUntil;
   }
@@ -473,6 +506,7 @@ export class AutoAsk {
       this.#gaps.fill(0);
       return;
     }
+    this.#keysOverdue = false;
     const now = d.now();
     this.#summarise(now);
     if (this.#letGoUntil && now >= this.#letGoUntil) {
@@ -520,6 +554,7 @@ export class AutoAsk {
     this.#gap(inFront && !keyHeld ? now : null, now);
     // keys used elsewhere don't count; back in the game, the quiet starts from there
     if (inFront && (keyHeld || this.#away)) this.#lastKeyAt = this.#lastPressAt = now;
+    this.#letterAway(inFront);
     this.#away = !inFront;
     // the mouse moving counts as much as a key: somebody is looking, aiming or steering
     const idle = d.keys.inputIdleMs?.();
@@ -582,6 +617,9 @@ export class AutoAsk {
     this.#fixAt = situation.fixAt;
     const due = isDue({ ...situation, now, routeSince: d.routeSince?.() ?? null });
     this.#account(due, inFront && !keyHeld, now);
+    if (!due) this.#keysBlocked = false;
+    else if (keyHeld && inFront) this.#keysBlocked = true;
+    this.#keysOverdue = this.#dueSince !== null && this.#keysBlocked && now - this.#dueSince >= KEYS_OVERDUE_MS;
     // a new arrival is worth a try at once; otherwise the next one waits its turn
     if (!once && this.#slow && now < this.#slow.until && !((situation.arrivedAt ?? -Infinity) > this.#slow.since)) return this.#wait(SLOW_WAIT);
     if (!once && now < this.#holdUntil && this.#watch.screenMaybeOpen) return this.#wait(WAITING.screen);

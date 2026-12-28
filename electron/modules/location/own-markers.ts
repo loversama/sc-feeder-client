@@ -1,30 +1,85 @@
-/** Reads the signed-in player's markers from the server now and then, for the compass. Only reads: no change is sent. */
+/**
+ * The signed-in player's markers for the compass, and those others share with them. Only reads: no change is sent.
+ * Three ways in: the app's own Map page hands its list over the moment it changes, the server says `markers_changed`
+ * after a change made anywhere else, and once a minute the list is read in any case.
+ */
+import { ipcMain } from 'electron';
 import { getFreshAccessToken, getLoggedInUser } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
-import { ownMarkers, type OwnMarker } from '../../../shared/location/own-markers';
+import { getServerLink } from '../server-connection';
+import { handedMarkers, ownMarkers, sharedMarkers, type OwnMarker } from '../../../shared/location/own-markers';
 
 const EVERY_MS = 60_000;
-let list: OwnMarker[] = [];
+/** After a word that something changed: at most one read a second; after a change of the party, one in ten. */
+const SOON_MS = 1000;
+const PARTY_MS = 10_000;
+/** The page sends a change to the server a moment after it shows it: until then the server's list is the older one. */
+const HELD_MS = 3000;
+
+let moments: OwnMarker[] = [];
+let own: OwnMarker[] = [];
+let shared: OwnMarker[] = [];
 let owner = '';
 let askedAt = -Infinity;
+/** How long after the last read the next one may go; EVERY_MS unless something changed. */
+let wait = EVERY_MS;
+let heldUntil = 0;
 let asking = false;
+
+function account(): string {
+  const who = getLoggedInUser()?.userId ?? '';
+  if (who !== owner) {
+    owner = who;
+    moments = own = shared = [];
+    askedAt = -Infinity;
+    heldUntil = 0;
+    wait = EVERY_MS;
+  }
+  return who;
+}
+
+const changed = (within: number) => { wait = Math.min(wait, within); };
+
+async function post(path: string, token: string, body: unknown): Promise<Response> {
+  return fetch(`${SERVER_API_URL}/api/starmap/markers/${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  });
+}
+
+async function readOwn(who: string, token: string): Promise<void> {
+  const res = await post('sync', token, { owner: who, changes: [] });
+  // too many at once: again shortly
+  if (res.status === 429) changed(5000);
+  if (!res.ok) return;
+  const got = ownMarkers(await res.json(), Date.now());
+  if (who !== owner) return;
+  moments = got.filter((m) => m.until);
+  if (Date.now() >= heldUntil) own = got.filter((m) => !m.until);
+  else changed(SOON_MS);
+}
+
+async function readShared(who: string, token: string): Promise<void> {
+  const res = await post('shared', token, { owner: who });
+  const refused = res.status === 401 || res.status === 403 || res.status === 409;
+  if (res.status === 429) changed(5000);
+  if (!res.ok && !refused) return;
+  const got = refused ? [] : sharedMarkers(await res.json());
+  if (who !== owner) return;
+  if (Date.now() >= heldUntil) shared = got;
+  else changed(SOON_MS);
+}
 
 async function read(who: string): Promise<void> {
   asking = true;
   try {
     const token = await getFreshAccessToken();
-    if (!token) return;
-    const res = await fetch(`${SERVER_API_URL}/api/starmap/markers/sync`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ owner: who, changes: [] }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return;
-    const got = ownMarkers(await res.json(), Date.now());
-    if (who === owner) list = got;
+    // out of reach: the last lists stay
+    if (token) await Promise.allSettled([readOwn(who, token), readShared(who, token)]);
   } catch {
-    // out of reach: the last list stays
+    // not signed in just now: the same
   } finally {
     asking = false;
   }
@@ -32,15 +87,29 @@ async function read(who: string): Promise<void> {
 
 /** What is known now; a fresh list is fetched behind it. Nothing for somebody signed out. */
 export function myMarkers(now: number): OwnMarker[] {
-  const who = getLoggedInUser()?.userId ?? '';
-  if (who !== owner) {
-    owner = who;
-    list = [];
-    askedAt = -Infinity;
-  }
-  if (who && !asking && now - askedAt >= EVERY_MS) {
+  const who = account();
+  if (who && !asking && now >= heldUntil && now - askedAt >= wait) {
     askedAt = now;
+    wait = EVERY_MS;
     void read(who);
   }
-  return list.filter((m) => !m.until || m.until > now);
+  return [...moments, ...own, ...shared].filter((m) => !m.until || m.until > now);
+}
+
+/** `fromMap`: only the app's own Map page may hand a list over. */
+export function initOwnMarkers(fromMap: (frame: Electron.WebFrameMain | null) => boolean): void {
+  ipcMain.on('voidlog-map:markers-set', (e, list: unknown) => {
+    if (!fromMap(e.senderFrame)) return;
+    const got = handedMarkers(list, account());
+    if (!got) return;
+    own = got.own;
+    shared = got.shared ?? shared;
+    heldUntil = Date.now() + HELD_MS;
+  });
+  const link = getServerLink();
+  link.on('authenticated', () => changed(SOON_MS));
+  link.onServer('markers_changed', () => changed(SOON_MS));
+  // somebody left or joined: what is shared with the party changes with it
+  link.onServer('overlay_party', () => changed(PARTY_MS));
+  link.onServer('overlay_revoked', () => changed(PARTY_MS));
 }
