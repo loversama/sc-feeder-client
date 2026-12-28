@@ -43,7 +43,7 @@ test('the drive in two words, with its hint', () => {
 
 test('cells: what the game does not send is not a zero; VTOL only for a ship that has it', () => {
   const bare = buildShip({ class_name: 'RSI_Galaxy', flight: { state: {} } }, undefined);
-  assert.deepEqual(read(bare), { Altitude: '—', Climb: '—', Heading: '—', Gear: '—' });
+  assert.deepEqual(read(bare), { Altitude: '—', Climb: '—', Gear: '—' });
   const s = ship({ lights_enabled: true, flight: { instruments: { radar_altitude: 41_200, vertical_speed_indicator: -12, heading: 47 }, state: { gear: 'DEPLOYMENT_STATE_RETRACTED', vtol: 'DEPLOYMENT_STATE_RETRACTED' } } });
   assert.deepEqual(read(s), { Altitude: '41.2 km', Climb: '-12 m/s', Heading: '47° NE', Gear: 'Up', VTOL: 'Off' });
   // the height is the big reading then

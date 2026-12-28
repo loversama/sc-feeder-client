@@ -239,7 +239,7 @@ const jump = computed(() => {
         <div class="g"><span><ReadingIcon kind="boost" />{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
       </div>
       <dl class="cells">
-        <div v-for="c in cells" :key="c.key" :data-cell="c.key"><dt class="tl-k"><ReadingIcon :kind="c.key" />{{ c.name }}</dt><dd class="tl-v" :class="{ unknown: c.value === '—' }"><span v-if="c.word" class="word">{{ c.value }}</span><template v-else>{{ c.value }}</template><small v-if="c.unit">{{ c.unit }}</small></dd></div>
+        <div v-for="c in cells" :key="c.key" :data-cell="c.key" :class="{ wide: c.wide }"><dt class="tl-k"><ReadingIcon :kind="c.key" />{{ c.name }}</dt><dd class="tl-v" :class="{ unknown: c.value === '—' }"><span v-if="c.word" class="word">{{ c.value }}</span><template v-else>{{ c.value }}</template><small v-if="c.unit">{{ c.unit }}</small></dd></div>
       </dl>
     </div>
     <div v-else key="none" class="none"><p class="tl-empty">{{ ship ? 'No flight readings in this seat' : 'No ship' }}</p></div>
@@ -337,6 +337,7 @@ dl, dd { margin: 0; }
 .ends b.no { font-weight: 400; color: var(--tl-faint); }
 
 .cells { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
+.cells > div.wide { grid-column: span 2; }
 .cells > div { container: cell / inline-size; min-width: 0; padding: clamp(4px, 1.6cqh, 8px) 11px; overflow: hidden; background: var(--tl-panel); }
 .cells dd { margin-top: 2px; font-size: 21px; overflow: hidden; text-overflow: ellipsis; }
 .cells dd small { font-size: 11px; margin-left: 0.2em; }

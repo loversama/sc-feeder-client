@@ -2,8 +2,8 @@
 /**
  * Mini ship dial for the in-game overlay, matching the website's compact ShipScope: the FleetYards top
  * view of the ship (nose up) as the same line drawing as the big scope, inside a perfect circle, the shield faces as separate ring segments with
- * visible gaps (a face at 0 is left out), and N/E/S/W letters outside the ring (no heading in the
- * roster, so the bezel rests with N up). Deliberately cheap: the drawing is its own layer, so it is filtered once
+ * visible gaps (a face at 0 is left out), and no compass letters: the roster carries no
+ * heading. Deliberately cheap: the drawing is its own layer, so it is filtered once
  * per ship and hull state and a shield change does not repaint it. What moves lies over it (ShipDialFx.vue).
  */
 import { computed, ref, useId, watch } from 'vue';
@@ -12,7 +12,7 @@ import ShipDialFx from './ShipDialFx.vue';
 import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
 import { noPicture, shieldArcs, shieldColor, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
-import { dialOf, FADE, holding, LOST, painted, point } from '../../../shared/themes/dials';
+import { dialOf, FADE, holding, LOST, painted } from '../../../shared/themes/dials';
 import { themeId } from '../../telemetry/parts/theme-id';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>();
@@ -25,7 +25,7 @@ const holo = `sc-dial-holo-${useId()}`;
 watch(url, () => (failed.value = false));
 // shields are always down in a jump: old values the data may still carry are not drawn
 const arcs = computed(() => (props.fx?.jump?.trip.stage === 'travelling' ? [] : shieldArcs(props.faces, props.shields, 50, 40, 14).map((a) => ({ ...a, holds: holding(themeId.value, a.i, a.n, a.level, 14) }))));
-/** A maker's dial of its own (shared/themes/dials.ts), in that drawing's own units; north is up, so what turns stands still here. */
+/** A maker's dial of its own (shared/themes/dials.ts), in that drawing's own units; what turns stands still here: there is no heading. */
 const own = computed(() => dialOf(themeId.value));
 const sides = computed(() => {
   const d = own.value;
@@ -33,28 +33,20 @@ const sides = computed(() => {
   const levels = props.faces.length ? props.faces : props.shields === null ? [] : [props.shields];
   return levels.map((level, i) => ({ lines: d.side(i, levels.length, level), color: worn(shieldColor(level)) }));
 });
-const ownLetters = computed(() => ['N', 'E', 'S', 'W'].map((l, i) => ({ l, ...point(i * 90, own.value?.letters ?? 107) })));
 const hullBad = computed(() => props.hull !== null && props.hull < 25);
-const LETTERS = [
-  { l: 'N', x: 50, y: 2.5 },
-  { l: 'E', x: 97.5, y: 50 },
-  { l: 'S', x: 50, y: 97.5 },
-  { l: 'W', x: 2.5, y: 50 },
-];
 </script>
 
 <template>
   <div ref="dial" class="dial" :class="{ critical: hullBad }" :style="{ width: `${size}px`, height: `${size}px` }">
     <svg v-if="own" viewBox="-17 -17 234 234" class="dial-svg own" aria-hidden="true">
       <path v-for="(l, i) in [...own.still, ...own.turn]" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" />
-      <circle v-if="own.ring" cx="100" cy="100" :r="own.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" stroke-dashoffset="-7.5" stroke-width="1.2" />
+      <circle v-if="own.ring" cx="100" cy="100" :r="own.ring" class="dl acc2" stroke-width="1.2" />
       <g v-for="(s, i) in sides" :key="`s${i}`" :style="{ color: s.color }">
         <template v-for="(l, k) in s.lines" :key="k">
           <radialGradient v-if="l.fade" :id="`${holo}-f${i}`" gradientUnits="userSpaceOnUse" cx="100" cy="100" :r="l.fade"><stop v-for="[o, a] in FADE" :key="o" :offset="o" stop-color="currentColor" :stop-opacity="a" /></radialGradient>
           <path :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="painted(l, `${holo}-f${i}`, own.under ? 2.5 : 1)" fill-rule="evenodd" />
         </template>
       </g>
-      <text v-for="c in ownLetters" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
     <svg v-else viewBox="0 0 100 100" class="dial-svg" aria-hidden="true">
       <circle cx="50" cy="50" r="40" class="track" />
@@ -67,7 +59,6 @@ const LETTERS = [
           <g :clip-path="`url(#${holo}-${i})`"><path :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" /></g>
         </template>
       </template>
-      <text v-for="c in LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
     <div class="ship" :style="own ? { inset: `${50 - 26.5 * own.ship}%` } : undefined">
       <svg v-if="url && !failed" class="holo" viewBox="0 0 124 124" aria-hidden="true">
@@ -113,11 +104,6 @@ const LETTERS = [
 }
 .face.bad {
   fill: rgba(239, 68, 68, 0.16);
-}
-.letter {
-  font-size: 8px;
-  font-weight: 700;
-  fill: #a1a1ae;
 }
 .ship {
   position: absolute;
