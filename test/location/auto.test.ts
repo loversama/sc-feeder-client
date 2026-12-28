@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
-import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
+import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, NO_FOLDER, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
@@ -41,12 +41,12 @@ test('need: none during a jump, one after it', () => {
 
 test('need: flying by how loose the estimate is, open space seldom', () => {
   const flying = { ...base, situation: 'flying' as const, fixAt: T - 60_000 };
-  assert.equal(needAsk({ ...flying, position: { error: 400, height: 1000 } }), null);
-  assert.equal(needAsk({ ...flying, position: { error: 600, height: 1000 } }), 'loose');
+  assert.equal(needAsk({ ...flying, position: { error: 150, height: 1000 } }), null);
+  assert.equal(needAsk({ ...flying, position: { error: 250, height: 1000 } }), 'loose');
   assert.equal(needAsk({ ...flying, position: { error: 900, height: 40_000 } }), null);
   assert.equal(needAsk(flying), 'lost');
   const near = { error: 4000, height: 0 };
-  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 59_000, position: near }), null);
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 29_000, position: near }), null);
   assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000 }), 'lost');
   assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 121_000, position: near }), 'space');
 });
@@ -106,7 +106,8 @@ test('moment: the chat, its hiding and open screens are followed by the keys pre
   w.press(VK.enter, T + 1000);
   assert.equal(w.open(T + 1000), null);
   w.press(VK.f12, T);
-  assert.equal(w.open(T + 3_600_000), 'hidden-chat');
+  assert.equal(w.open(T + GUESS_MS - 1), 'hidden-chat');
+  assert.equal(w.open(T + GUESS_MS), null, 'a guess does not last for ever');
   w.press(VK.f12, T);
   w.press(VK.f2, T);
   assert.equal(w.open(T), 'screen');
@@ -176,8 +177,8 @@ test('typing: interrupted at any point, the box is shut and nothing is pasted af
       else f.held = true;
       assert.equal(await sendShowLocation(f.keys, likely), 'interrupted', what);
       const more = f.pressed.slice(after);
-      // one key and no other: Escape where the chat is proven, Enter where not
-      const close = likely ? SCAN.escape : SCAN.enter;
+      // one key and no other: Escape, which sends nothing, since a key may be in the box
+      const close = SCAN.escape;
       assert.deepEqual(more, after ? [`${close}d`, `${close}u`] : [], what);
       assert.equal(isOpen(), false, what);
       // only an Enter after our own paste can still send the command; nothing else is ever sent
@@ -236,7 +237,7 @@ function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['sit
     status: (t) => status.push(t),
     log: (l) => lines.push(l),
   };
-  return { a: new AutoAsk(deps), f, got, status, lines, state, isOpen };
+  return { a: new AutoAsk(deps), f, got, status, lines, state, isOpen, deps };
 }
 
 test('auto: nothing has to be seen or answered first; asks, takes the reading, gives the copied text back', async () => {
@@ -524,9 +525,10 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
   await good.a.tick();
   good.state.on = true;
   await good.a.tick();
-  assert.equal(good.lines.length, 3);
-  assert.deepEqual(good.lines.slice(0, 2), ['waiting: switched off', 'asked (standing)']);
-  assert.match(good.lines[2], /^answered after \d+ ms$/);
+  const said = good.lines.filter((l) => !l.startsWith('typed in'));
+  assert.equal(said.length, 3);
+  assert.deepEqual(said.slice(0, 2), ['waiting: switched off', 'asked (standing)']);
+  assert.match(said[2], /^answered after \d+ ms$/);
 
   const silent = auto({ answer: null });
   await silent.a.tick();
@@ -534,7 +536,7 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
   await silent.a.tick();
   silent.state.now += 60_000;
   await silent.a.tick();
-  assert.deepEqual(silent.lines, ['asked (standing)', 'no answer', 'asked (standing)', 'no answer twice, stopped']);
+  assert.deepEqual(silent.lines.filter((l) => !/^(last minute:|typed in|the chat is not)/.test(l)), ['asked (standing)', 'no answer', 'asked (standing)', 'no answer twice, stopped']);
   assert.ok(![...good.lines, ...silent.lines].some((l) => /1000|-2000|my own note|Coordinates:/.test(l)));
 });
 
@@ -591,4 +593,275 @@ test('the two numbered marks: 0, too short and unreadable keep a copy out, 1 and
     assert.equal(saveClipboard(win) !== null, allowed, name);
     assert.equal(reads > 0, allowed, `${name}: only read when allowed`);
   }
+});
+
+test('auto: without the game folder that is the reason said, not the telemetry', async () => {
+  const g = auto();
+  g.deps.situation = () => null;
+  g.deps.noTelemetryWhy = () => NO_FOLDER;
+  await g.a.tick();
+  assert.match(g.a.view.reason, /folder not found/);
+});
+
+test('keys: typing in the chat opens nothing; an apostrophe there is not the console', () => {
+  const w = new KeyWatch();
+  w.press(VK.enter, T);
+  for (const vk of [VK.grave, VK.f12, VK.i, VK.f2, VK.tab]) assert.equal(w.press(vk, T + 1000), false);
+  w.press(VK.enter, T + 2000);
+  assert.equal(w.open(T + 2000), null);
+});
+
+test('keys: coordinates arriving end every guess of a chat, console or screen', () => {
+  const w = new KeyWatch();
+  w.press(VK.f12, T);
+  w.press(VK.grave, T);
+  w.press(VK.f2, T);
+  w.proven();
+  assert.equal(w.open(T), null);
+});
+
+test('auto: the console key is taken where it is on the layout, not by its character', async () => {
+  // UK: the key left of 1 is 0xDF, and 0xC0 is the apostrophe
+  for (const [vk, waits] of [[VK.grave, false], [0xdf, true]] as const) {
+    const g = auto({ kind: 'standing' });
+    (g.deps.keys as any).consoleVk = () => 0xdf;
+    g.a.playerRead();
+    await tap(g, vk);
+    g.state.now += 5000;
+    await g.a.tick();
+    assert.equal(g.f.sent.length, waits ? 0 : 1, String(vk));
+  }
+});
+
+test('auto: a reading of the player’s own ends the guess of a hidden chat at once', async () => {
+  const g = auto({ kind: 'flying', fixAt: T - 60_000 });
+  g.a.playerRead();
+  await tap(g, VK.f12);
+  g.a.playerRead();
+  g.state.now += 5000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
+});
+
+test('auto: a guess of a hidden chat ends by itself, and one careful try follows, also in flight', async () => {
+  const g = auto({ kind: 'flying', fixAt: T - 60_000, answer: null });
+  g.a.playerRead();
+  await tap(g, VK.f12);
+  g.state.now += 30_000;
+  await g.a.tick();
+  assert.equal(g.f.pressed.length, 0, 'still believed');
+  g.state.now += GUESS_MS;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
+  g.state.now += 60_000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1, 'one only');
+  assert.equal(g.a.view.last?.result, 'no answer');
+});
+
+test('auto: a key held for long is said, never which one, and unsaid when let go', async () => {
+  const g = auto({ kind: 'standing' });
+  g.f.held = true;
+  await g.a.tick();
+  g.state.now += HELD_SAY_MS;
+  await g.a.tick();
+  assert.equal(g.status.at(-1), HELD_TEXT);
+  assert.equal(g.a.view.reason, HELD_TEXT);
+  g.f.held = false;
+  g.state.now += 100;
+  await g.a.tick();
+  assert.notEqual(g.a.view.reason, HELD_TEXT);
+});
+
+test('auto: "Copy what happened" holds times and fixed words only, the last 60 lines', async () => {
+  const g = auto({ kind: 'standing' });
+  await g.a.tick();
+  g.a.note('clipboard not taken: kind not known (Some Program Format)');
+  const h = g.a.history;
+  assert.ok(h.every((l) => /^\d\d:\d\d:\d\d /.test(l)) && h.some((l) => l.endsWith('asked (standing)')));
+  assert.ok(h.at(-1)!.endsWith('clipboard not taken: kind not known'));
+  assert.doesNotMatch(h.join('\n'), /1000\.5|my own note|Some Program/);
+  for (let i = 0; i < 80; i++) g.a.note('x');
+  assert.equal(g.a.history.length, 60);
+});
+
+/** A jump ends while the player flies with a proven chat: ms until the position, ticking every 50 ms. */
+async function afterJump(opts: { asked?: number; heldMs?: number }) {
+  const g = auto({ kind: 'flying', fixAt: T - 120_000 });
+  g.a.playerRead();
+  if (opts.asked !== undefined) {
+    // a try just before the jump: its gap must not hold the arrival back
+    g.state.now = T - opts.asked;
+    await g.a.tick();
+    g.state.now = T;
+  }
+  const before = g.f.sent.length;
+  g.state.arrivedAt = T;
+  g.state.fixAt = T - 120_000;
+  for (let t = 0; t <= 40_000; t += 50) {
+    g.state.now = T + t;
+    g.f.held = t < (opts.heldMs ?? 0);
+    await g.a.tick();
+    if (g.f.sent.length > before) return { ms: t, lines: g.lines };
+  }
+  return { ms: Infinity, lines: g.lines };
+}
+
+test('auto: after a jump it asks at the first calm moment, also right after a try before the jump', async () => {
+  assert.equal((await afterJump({})).ms, 0);
+  assert.equal((await afterJump({ asked: 8000 })).ms, 0, 'the gap of 30 s does not apply');
+  const held = await afterJump({ heldMs: 3000 });
+  assert.equal(held.ms, 4450, '1.5 s after the last moment the key was down');
+  assert.ok(held.lines.some((l) => l === 'position 4450 ms after the jump, waited for keys in use'), held.lines.join('|'));
+});
+
+test('auto: an answer with the place from before the jump is asked again shortly', async () => {
+  const g = auto({ kind: 'space', fixAt: T - 120_000 });
+  let takes = 0;
+  g.deps.take = () => ++takes > 1;
+  g.a.playerRead();
+  g.state.arrivedAt = T;
+  await g.a.tick();
+  assert.ok(g.lines.includes('that was the place from before the jump: asking again'));
+  g.state.now += 2500;
+  await g.a.tick();
+  assert.equal(takes, 2);
+});
+
+test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min, until an answer', async () => {
+  const g = auto({ kind: 'flying', fixAt: T - 120_000, answer: null });
+  g.a.playerRead();
+  const run = async (ms: number) => {
+    const before = g.f.sent.length;
+    for (let t = 0; t < ms; t += 1000) {
+      g.state.now += 1000;
+      await g.a.tick();
+    }
+    return g.f.sent.length - before;
+  };
+  await g.a.tick();
+  // in flight a minute apart at the least
+  await run(65_000);
+  assert.equal(g.f.sent.length, 2);
+  assert.equal(g.a.stopped, false);
+  assert.equal(g.a.unanswered, true, 'the way by hand is offered meanwhile');
+  for (const gap of [60, 120, 300, 300]) assert.ok(g.lines.length && (await run(gap * 1000 + 5000)) === 1, `one try after ${gap} s: ${g.lines.join('|')}`);
+  assert.ok(g.lines.includes('no answer again: next try in 300 s'));
+  assert.ok(g.lines.some((l) => /^last minute: tries \d+, answered 0, not sent 0, broken by the player 0, waited: .*no answer lately \d+ s/.test(l)), g.lines.join('|'));
+  // an arrival does not wait its turn
+  g.state.now += 1000;
+  g.state.arrivedAt = g.state.now;
+  await g.a.tick();
+  assert.equal(g.a.view.last?.result, 'no answer');
+  assert.equal(g.a.view.last?.at, g.state.now);
+});
+
+/** A try on a clock of its own: `at` ms after the first key something happens for 12 ms and is gone again. */
+async function disturbed(at: number, what: 'key' | 'mouse' | 'window' | 'copy', boxLikelyOpen: boolean) {
+  const { f } = fake();
+  let now = 0;
+  let copied = false;
+  const on = () => now >= at && now < at + 12;
+  const why: string[] = [];
+  const keys: Keys = {
+    ...f.keys,
+    now: () => now,
+    sleep: async (ms) => void (now += ms),
+    anyHeld: () => (what === 'key' || what === 'mouse') && on(),
+    mouseHeld: () => what === 'mouse' && on(),
+    gameInFront: () => !(what === 'window' && on()),
+    clipboardSeq: () => {
+      if (what === 'copy' && !copied && now >= at) (copied = true), f.seq++;
+      return f.seq;
+    },
+  };
+  const result = await sendShowLocation(keys, boxLikelyOpen, (w) => why.push(w));
+  return { result, f, why: why[0] };
+}
+
+test('typing: something tapped and gone between two looks, at every wait, never sends the chat line', async () => {
+  // first Enter down 0-30, box opening 30-230, paste 230-260, before the sending Enter 260-360
+  for (const what of ['key', 'mouse', 'copy'] as const) {
+    for (const at of [5, 60, 120, 200, 240, 280, 330]) {
+      for (const likely of [true, false]) {
+        const { result, f, why } = await disturbed(at, what, likely);
+        const label = `${what} at ${at}, likely ${likely}`;
+        assert.equal(result, 'interrupted', label);
+        assert.equal(why, what === 'mouse' ? 'mouse button' : what, label);
+        assert.equal(f.sent.filter((s) => s === COMMAND && !likely && at < 230).length, 0, label);
+        const downs = f.pressed.filter((p) => p.endsWith('d'));
+        if (at < 230) assert.ok(!downs.includes(`${V}d`), `${label}: nothing pasted`);
+        // two keys that can close or send: the one that opened and the one that shuts
+        assert.equal(downs.filter((p) => p !== `${V}d` && p !== `${SCAN.ctrl}d`).length, 2, label);
+        const last = downs.at(-1);
+        const escape = likely || at >= 230 || what === 'key';
+        assert.equal(last, `${escape ? SCAN.escape : SCAN.enter}d`, label);
+      }
+    }
+  }
+});
+
+test('typing: another window at any wait ends it with nothing more pressed', async () => {
+  for (const at of [60, 280]) {
+    const { f } = fake();
+    let now = 0;
+    const keys: Keys = { ...f.keys, now: () => now, sleep: async (ms) => void (now += ms), gameInFront: () => now < at };
+    assert.equal(await sendShowLocation(keys, true), 'away');
+    assert.equal(f.pressed.filter((p) => p === `${SCAN.enter}d`).length, 1);
+  }
+});
+
+test('typing: the whole try is under 400 ms of waits', async () => {
+  const { f } = fake();
+  let now = 0;
+  assert.equal(await sendShowLocation({ ...f.keys, now: () => now, sleep: async (ms) => void (now += ms) }, true), 'typed');
+  assert.ok(now <= 400, String(now));
+});
+
+test('auto: Tab in a ship\'s seat is no map; on foot it is', async () => {
+  for (const [seated, sends] of [[true, 1], [false, 0]] as const) {
+    const g = auto({ kind: 'standing', moment: { seated } });
+    await tap(g, VK.tab);
+    await g.a.tick();
+    assert.equal(g.f.sent.length, sends, String(seated));
+  }
+});
+
+
+test('auto: after a try without an answer, typing within 10 s holds the next one back', async () => {
+  const g = auto({ kind: 'space', fixAt: T - 120_000, answer: null });
+  g.a.playerRead();
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
+  assert.ok(g.lines.includes('the chat is not proven for 10 s'));
+  // an arrival would be asked about at once
+  g.state.now += 1000;
+  g.state.arrivedAt = g.state.now;
+  g.f.held = true;
+  await g.a.tick();
+  g.f.held = false;
+  g.state.now += 5000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
+  assert.ok(g.lines.includes('waiting: the chat may be open'), g.lines.join('|'));
+  g.state.now += 5000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 2);
+});
+
+test('log: the minute line counts the gaps between keys', async () => {
+  const g = auto({ on: true, kind: 'standing' });
+  for (const gap of [100, 300, 500, 700, 2000]) {
+    g.f.held = true;
+    await g.a.tick();
+    g.f.held = false;
+    await g.a.tick();
+    g.state.now += gap;
+  }
+  g.f.held = true;
+  for (let i = 0; i < 65; i++) {
+    g.state.now += 1000;
+    await g.a.tick();
+  }
+  assert.ok(g.lines.some((l) => l.endsWith('gaps of 250/400/600/1500 ms: 4/3/2/1')), g.lines.join('|'));
 });

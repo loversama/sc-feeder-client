@@ -12,11 +12,14 @@ import { isGameRunning } from '../game-state';
 import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
-import { Calm, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
+import { Calm, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
+import { myMarkers } from './own-markers';
+import type { OwnMarker } from '../../../shared/location/own-markers';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import { getCarried, getLivePosition } from './location-manager';
 import { motionOf } from './motion';
+import { missionGoals } from './mission-goals';
 import { getRouteView } from './route-manager';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
@@ -36,10 +39,13 @@ let timer: NodeJS.Timeout | null = null;
 let last = '';
 let routed = false;
 const calm = new Calm();
+const gate = new StripGate();
 const direction = new Heading();
 /** The last one drawn, and when telemetry was last there. */
 let held: CompassState | null = null;
 let heldAt = 0;
+/** The strip was drawn at the last look. */
+let stripDrawn = false;
 let hideAt = 0;
 /** When each roster was first seen here, to know how old its positions are. */
 const seen = new WeakMap<OverlayRoster, number>();
@@ -115,6 +121,12 @@ function createWindow(): BrowserWindow {
   return w;
 }
 
+/** Your own markers for the compass; the one a route goes to has its ring already. */
+function ownFor(now: number, routed: string | undefined): OwnMarker[] {
+  if (!getTelemetrySettings().compassMarkers) return [];
+  return myMarkers(now).filter((m) => m.name.toLowerCase() !== routed?.toLowerCase());
+}
+
 function tick(): void {
   const on = getTelemetrySettings().compassOverlay;
   const running = isGameRunning();
@@ -138,6 +150,7 @@ function tick(): void {
     const may = compassMay({ streaming, stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead });
     if (!may) {
       direction.reset();
+      gate.reset();
       held = null;
     } else if (motion) {
       const moving = motion.aboard && !motion.landed && (motion.speed ?? 0) >= 1;
@@ -145,11 +158,18 @@ function tick(): void {
       const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-      held = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now), now);
+      const drawn = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target)), now);
+      held = gate.next(drawn, now);
+      // gone softly: the window stays for the fade
+      if (stripDrawn && !held) hideAt = now + GOING_MS;
+      stripDrawn = !!held;
     }
     compass = held;
   } else if (on && running && now - heldAt < DROP_MS) compass = held;
-  else held = null;
+  else {
+    held = null;
+    gate.reset();
+  }
   const route = view ? boxState(view, heading, keyName(getTelemetrySettings().routeNextKey)) : null;
   if (!route && routed) {
     routed = false;

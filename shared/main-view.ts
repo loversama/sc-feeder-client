@@ -12,10 +12,11 @@ export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats',
  */
 export const LEADERBOARD_IN_MENUS: boolean = false;
 export type WebSection = (typeof WEB_SECTIONS)[number];
-export type MainSection = 'telemetry' | WebSection;
+/** `whats-new`: the news of this version, drawn by the client; in no menu. */
+export type MainSection = 'telemetry' | 'whats-new' | WebSection;
 
 export const isWebSection = (s: unknown): s is WebSection => (WEB_SECTIONS as readonly unknown[]).includes(s);
-export const isMainSection = (s: unknown): s is MainSection => s === 'telemetry' || isWebSection(s);
+export const isMainSection = (s: unknown): s is MainSection => s === 'telemetry' || s === 'whats-new' || isWebSection(s);
 
 /** `offline` = this PC has no connection; `server` = the website failed; `timeout` = no answer in time. */
 /** `internal` = the view itself could not be made; `missing` = the website has no page for this tab. */

@@ -3,7 +3,7 @@
  * words; the app checks every field, says how far and which way from its own position, and moves the steps on by
  * what the game says. Pure; nothing here ever goes to a server.
  */
-import { bearing, bodyAt, bodyById, groundDistance, placeHeight, pointOf, type Vec } from './geo';
+import { bearing, bodyAt, bodyById, groundDistance, placeHeight, pointOf, type Vec, rad } from './geo';
 
 export type RouteSpot = {
   name: string;
@@ -15,17 +15,19 @@ export type RouteSpot = {
   alt?: number;
   space?: Vec;
 };
-export type StepKind = 'quantum' | 'gate' | 'descend' | 'ground' | 'arrive';
+export type StepKind = 'climb' | 'quantum' | 'gate' | 'descend' | 'ground' | 'arrive';
 export type TargetKind = 'place' | 'ground' | 'space' | 'person';
 export type RouteStep = { kind: StepKind; say: string; to: RouteSpot; match?: string[] };
 export type Route = { v: 1; id: string; rev: number; target: RouteSpot & { kind: TargetKind }; steps: RouteStep[] };
 export type RouteStatus = 'running' | 'arrived' | 'ended';
 
-export const MAX_BYTES = 4096;
-export const MAX_STEPS = 8;
+export const MAX_BYTES = 32_768;
+export const MAX_STEPS = 64;
+/** Told to the page: what this app takes. An app that says nothing takes 8 steps, 4096 bytes and no 'climb'. */
+export const TAKES = { steps: MAX_STEPS, bytes: MAX_BYTES, climb: true } as const;
 
 const SYSTEMS = ['stanton', 'pyro', 'nyx'];
-const STEP_KINDS = ['quantum', 'gate', 'descend', 'ground', 'arrive'];
+const STEP_KINDS = ['climb', 'quantum', 'gate', 'descend', 'ground', 'arrive'];
 const TARGET_KINDS = ['place', 'ground', 'space', 'person'];
 
 class Bad extends Error {}
@@ -115,18 +117,33 @@ export type RouteInput = {
   auto?: string;
   /** What it is waiting on, in the log's words; '' = nothing. */
   why?: string;
+  /** Automatic position is off, or has stopped after two tries without an answer: only the player can get a reading. */
+  byHand?: boolean;
   /** Not in a vehicle. */
   foot?: boolean;
   /** The ship is on the ground. */
   landed?: boolean;
+  /** Height over the ground below, metres, from the ship's own radar; null when it says none. */
+  above?: number | null;
 };
 
+/** This far above where it began, a climb away is done. */
+export const CLIMBED_M = 5000;
 /** How near counts as there, metres. */
-export const NEAR = { quantum: 100_000, ground: 200, arrive: 1000, below: 5000 };
+export const NEAR = { quantum: 100_000, ground: 200, ship: 300, arrive: 1000, below: 5000 };
+/** A distance says "arrived" only with a reading this recent: the carried point can be well off its ± by then. */
+export const ARRIVE_FIX_MS = 45_000;
+/** Standing there with an older one and nothing answering for this long: taken as there, not waited for without end. */
+export const ARRIVE_WAIT_MS = 20_000;
+/** Slower than this is standing, m/s. */
+const STILL = 1;
 /** A named site is several hundred metres wide: there at any speed, or a little farther out when stopping. */
 export const SITE = { there: 500, stopping: 1000, slow: 20 };
-/** A gate or a last stretch shows its key after this long. */
-export const CONFIRM_MS = 5000;
+/**
+ * The key is a last resort: named only when nothing asks for a reading by itself any more, this long after the step
+ * could have ended.
+ */
+export const CONFIRM_MS = 60_000;
 /** Without a position for this long it is called lost; the game itself goes silent for a few seconds. */
 export const LOST_MS = 5000;
 /** A position asked for takes this long at most before the box says what is in the way. */
@@ -175,6 +192,8 @@ export type RouteView = {
   of: number;
   kind: StepKind;
   say: string;
+  /** What the step after this one says; '' on the last. */
+  then: string;
   target: string;
   /** The body the target is on, by name; '' elsewhere. */
   targetPlace: string;
@@ -187,8 +206,10 @@ export type RouteView = {
   targetBearing: number | null;
   /** 0..100 */
   spool: number;
-  /** The game may not say when this step is over: name the key. */
+  /** The game did not say this step is over and no reading is to come by itself: name the key. */
   confirm: boolean;
+  /** The step may be over, and a reading that tells is being got. */
+  checking?: boolean;
   /** Metres; null = not known. */
   distance: number | null;
   /** Compass degrees to the step's end, only over the ground. */
@@ -221,6 +242,12 @@ export class RouteRun {
   #noPositionSince: number | null = null;
   #lastDistance: number | null = null;
   #stepSince = 0;
+  /** Since when the carried point has been at the step's end on a reading too old to say so. */
+  #oldNear: number | null = null;
+  /** And since when, like that, the player has been standing. */
+  #stoodSince: number | null = null;
+  /** When the jump that may have ended this step was over. */
+  #jumpOverAt: number | null = null;
   /** Of the jump under way or just ended: its length, and how far this step's end was when it began. */
   #jumpLength: number | null = null;
   #jumpGap: number | null = null;
@@ -233,6 +260,11 @@ export class RouteRun {
   /** When the step being flown began (or the route was set). */
   get stepSince(): number {
     return this.#stepSince;
+  }
+
+  /** Since when a reading could say this step is over: its begin, the end of its jump, or being there on an old one. */
+  get doubtSince(): number {
+    return this.#oldNear ?? this.#jumpOverAt ?? this.#stepSince;
   }
 
   constructor(public route: Route, now: number) {
@@ -251,6 +283,9 @@ export class RouteRun {
     this.#fresh(now);
   }
 
+  /** Where the ship stood from the last target at the look before. */
+  #was: { from: Vec; at: number } | null = null;
+
   /** A step begins: nothing seen of the one before counts for it. */
   #fresh(now: number): void {
     this.#afterJump ||= this.#jumped;
@@ -258,6 +293,7 @@ export class RouteRun {
     this.#noPositionSince = this.#lastDistance = this.#jumpLength = this.#jumpGap = null;
     this.#line = '';
     this.#missed = false;
+    this.#jumpOverAt = this.#oldNear = this.#stoodSince = this.#was = null;
     this.#stepSince = now;
   }
 
@@ -290,34 +326,95 @@ export class RouteRun {
     return groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius);
   }
 
+  /** Metres from a step's end as east, north and up of it (or the system's axes out in space); null where that says nothing. */
+  #from(to: RouteSpot, me: NonNullable<RouteInput['me']>): Vec | null {
+    if (to.space) return { x: me.point.x - to.space.x, y: me.point.y - to.space.y, z: me.point.z - to.space.z };
+    if (!to.body || me.bodyId !== to.body || to.lat === undefined || to.lon === undefined) return null;
+    const end = { lat: to.lat, lon: to.lon }, d = groundDistance(me, end, bodyById(to.body)!.radius), way = rad(bearing(end, me)), h = heightOf(to);
+    return { x: d * Math.sin(way), y: d * Math.cos(way), z: h === undefined ? 0 : me.height - h };
+  }
+
+  /**
+   * A ship within 300 m of the last target, straight line, now or on the way there from the look before: at 200 m/s it
+   * is past in three seconds. Without a height for the target it has to be under 300 m over the ground.
+   */
+  #shipAt(to: RouteSpot, me: NonNullable<RouteInput['me']>, i: RouteInput): boolean {
+    const from = this.#from(to, me), was = this.#was;
+    this.#was = from && { from, at: i.now };
+    if (!from) return false;
+    if (!to.space && heightOf(to) === undefined && !i.landed && !((i.above ?? Infinity) < NEAR.ship)) return false;
+    let d = Math.hypot(from.x, from.y, from.z);
+    if (was && i.now - was.at <= LOST_MS) {
+      const x = from.x - was.from.x, y = from.y - was.from.y, z = from.z - was.from.z, length = Math.hypot(x, y, z);
+      // only a way that can have been flown: a new reading may set the position far off at once
+      if (length > 0 && length <= ((i.speed ?? 0) * 1.5 * (i.now - was.at)) / 1000 + 100) {
+        const t = Math.max(0, Math.min(1, -(was.from.x * x + was.from.y * y + was.from.z * z) / (length * length)));
+        d = Math.min(d, Math.hypot(was.from.x + t * x, was.from.y + t * y, was.from.z + t * z));
+      }
+    }
+    return d <= NEAR.ship;
+  }
+
   /** True when the step is over by what the game says. */
   #done(step: RouteStep, i: RouteInput): boolean {
     const to = step.to;
     // a point in open space may come without a system: taken as the telemetry's, or the step's
     const me = i.me && (i.me.system || i.system || to.system) === to.system ? i.me : null;
+    // the last target, in a ship: 300 m is there, whatever kind it is; a reading may be old while the ± is that small
+    const last = this.index + 1 >= this.route.steps.length;
+    if (last && !i.foot && me && step.kind !== 'climb' && step.kind !== 'gate' && this.#shipAt(to, me, i)) return me.error <= NEAR.ship || this.#standingThere(i);
     switch (step.kind) {
+      case 'climb': {
+        // off the body; "Take off" also by height, a way round only ends with the jump
+        if (!me) return false;
+        if (me.bodyId !== to.body) return true;
+        const h = heightOf(to);
+        return step.say.startsWith('Take off') && h !== undefined && me.height - h > CLIMBED_M;
+      }
       case 'quantum':
         // there already, or a jump that ended and something says it ended there
         if (onPath(step, i.path) && i.jump.phase !== 'travelling') return true;
         if (this.#jumpEndedThere(step, i)) return true;
         return this.#arrivedJump && !!me && me.fixAt > this.#stepSince && (dist3(me.point, pointAt(to, i.now)) < NEAR.quantum || (!!me.bodyId && me.bodyId === (to.body ?? bodyItself(to))));
       case 'gate':
-        return i.system === to.system && (!step.match || onPath(step, i.path));
+        // the log's change of system says it
+        return i.system === to.system;
       case 'descend':
         return !!me && me.bodyId === to.body && me.height < NEAR.below;
       case 'ground': {
         const named = this.#named(step);
         // the game names the site
         if (named && (onPath(step, i.path) || i.path.some((x) => plain(x) === plain(to.name)))) return true;
-        if (!me || me.bodyId !== to.body) return false;
-        if (!named) return me.error < NEAR.ground && groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) < NEAR.ground;
+        if (!me || me.bodyId !== to.body) return this.#there(false, me, i);
+        if (!named && last && !i.foot) return this.#there(false, me, i);
+        if (!named) return this.#there(me.error < NEAR.ground && groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) < NEAR.ground, me, i);
         const d = this.#fromSite(to, me);
-        if (d === null || me.error > SITE.stopping) return false;
-        return d < SITE.there || (d < SITE.stopping && (!!i.landed || !!i.foot || (i.speed !== null && i.speed < SITE.slow)));
+        const near = d !== null && me.error <= SITE.stopping && (d < SITE.there || (d < SITE.stopping && (!!i.landed || !!i.foot || (i.speed !== null && i.speed < SITE.slow))));
+        return this.#there(near, me, i);
       }
       case 'arrive':
-        return !!me && !me.estimate && dist3(me.point, pointAt(to, i.now)) < NEAR.arrive;
+        return this.#there(!!me && !me.estimate && dist3(me.point, pointAt(to, i.now)) < NEAR.arrive, me, i);
     }
+  }
+
+  /** `near` by distance: it counts with a recent reading (in a ship also with a small ±), else as standing there. */
+  #there(near: boolean, me: RouteInput['me'], i: RouteInput): boolean {
+    if (!near || !me || i.now - me.fixAt <= ARRIVE_FIX_MS || (!i.foot && me.error <= NEAR.ship)) {
+      this.#oldNear = this.#stoodSince = null;
+      return near && !!me;
+    }
+    return this.#standingThere(i);
+  }
+
+  /** Near by distance but not surely: a reading is wanted, and standing there with none coming counts in the end. */
+  #standingThere(i: RouteInput): boolean {
+    this.#oldNear ??= i.now;
+    if (!(i.landed || i.foot || (i.speed !== null && i.speed < STILL))) {
+      this.#stoodSince = null;
+      return false;
+    }
+    this.#stoodSince ??= i.now;
+    return i.now - this.#stoodSince >= ARRIVE_WAIT_MS;
   }
 
   /** The game says the jump arrived (not broken off), and it was this step's: no reading needed. */
@@ -332,6 +429,8 @@ export class RouteRun {
 
   advance(i: RouteInput): void {
     if (this.status !== 'running') return;
+    // a jump under way says the climb is over, and belongs to the step after it
+    if (i.jump.phase === 'travelling' && this.route.steps[this.index].kind === 'climb') this.next(i.now);
     if (i.jump.phase === 'travelling') {
       if (!this.#jumped) {
         this.#jumpGap = this.#lastDistance;
@@ -340,12 +439,14 @@ export class RouteRun {
       }
       this.#jumped = this.#afterJump = true;
       this.#arrivedJump = false;
+      this.#jumpOverAt = null;
       this.#jumpLength ??= i.jump.distance;
       // what was measured before a jump is nothing after it
       this.#lastDistance = this.#noPositionSince = null;
       this.#line = '';
     } else if (this.#jumped) {
       this.#arrivedJump = true;
+      this.#jumpOverAt ??= i.now;
       const t = i.jump.trip, step = this.route.steps[this.index];
       // the game holds its word for a few seconds only: kept here
       if (t?.stage === 'interrupted' || (t?.stage === 'arrived' && t.target && step.kind === 'quantum' && !jumpsTo(step, t.target))) this.#missed = true;
@@ -358,17 +459,22 @@ export class RouteRun {
     const step = this.route.steps[this.index];
     const to = step.to;
     const out: RouteView = {
-      id: this.route.id, stage: 'go', step: this.index, of: this.route.steps.length, kind: step.kind, say: step.say,
+      id: this.route.id, stage: 'go', step: this.index, of: this.route.steps.length, kind: step.kind, say: step.say, then: this.route.steps[this.index + 1]?.say ?? '',
       target: this.route.target.name, distance: null, bearing: null, rise: null, seconds: null, needsReading: false,
       targetPlace: this.route.target.body ? (bodyById(this.route.target.body)?.name ?? '') : '',
       to: to.name, toSystem: to.system, from: i.system ?? '', targetBearing: null, spool: i.jump.spool ?? 0,
-      confirm: (this.#arrivedJump && !this.#missed) || ((step.kind === 'gate' || step.kind === 'arrive') && i.now - this.#stepSince >= CONFIRM_MS),
+      confirm: false,
       ...(i.foot ? { foot: true } : {}),
     };
     const target = this.route.target;
     if (i.me && target.body === i.me.bodyId) out.targetBearing = bearing(i.me, { lat: target.lat!, lon: target.lon! });
     if (this.status !== 'running') return { ...out, stage: this.status };
     const me = i.me && (i.me.system || i.system || to.system) === to.system ? i.me : null;
+    // may the step be over without the game having said so, with no reading since to tell?
+    const jumpOver = this.#arrivedJump && !this.#missed;
+    const unsure = (jumpOver || step.kind === 'gate' || step.kind === 'arrive') && !(i.me && i.me.fixAt > this.doubtSince);
+    out.confirm = unsure && !!i.byHand && i.now - this.doubtSince >= CONFIRM_MS;
+    if (jumpOver && unsure && !i.byHand && (i.auto !== undefined || !!i.fetching)) out.checking = true;
     if (this.#off(step, i)) {
       // no wrong step: only the way to the target
       const t = i.me && i.me.system === target.system ? i.me : null;
@@ -380,6 +486,8 @@ export class RouteRun {
       if (i.jump.phase === 'travelling') return { ...out, stage: 'jumping', distance: i.jump.distance, seconds: i.jump.eta };
       out.stage = i.jump.phase === 'aligning' ? 'aligning' : out.spool > 0 && out.spool < 100 ? 'spooling' : 'set';
     }
+    // getting away from somewhere has no distance to go
+    if (step.kind === 'climb') return out;
     if (me) {
       const overGround = step.kind === 'ground' && me.bodyId === to.body;
       out.distance = overGround ? groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) : dist3(me.point, pointAt(to, i.now));
@@ -387,7 +495,8 @@ export class RouteRun {
         out.bearing = bearing(me, { lat: to.lat!, lon: to.lon! });
         const h = heightOf(to);
         out.rise = h === undefined ? null : h - me.height;
-        if (this.#named(step) && (this.#fromSite(to, me) ?? Infinity) < SITE.stopping) out.near = true;
+        // "You're at ..." is as much a claim as "Arrived"
+        if (this.#named(step) && (i.now - me.fixAt <= ARRIVE_FIX_MS || (!i.foot && me.error <= NEAR.ship)) && (this.#fromSite(to, me) ?? Infinity) < SITE.stopping) out.near = true;
         if (i.speed !== null && i.speed > 20) out.seconds = out.distance / i.speed;
       }
       this.#noPositionSince = null;
@@ -416,7 +525,7 @@ export class RouteRun {
     // with another window in front the box stays as it was
     if (i.why !== AWAY) {
       if (!busy) this.#line = BY_HAND;
-      else if (i.now - this.#noPositionSince >= SAY_WHY_MS) this.#line = HELP[i.why ?? ''] ?? BY_HAND;
+      else if (i.now - this.#noPositionSince >= SAY_WHY_MS) this.#line = HELP[i.why ?? ''] ?? '';
       else this.#line = '';
     }
     return { busy, line: this.#line };

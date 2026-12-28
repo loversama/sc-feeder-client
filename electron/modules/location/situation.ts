@@ -1,6 +1,6 @@
 /** What the player is doing, as the need for a new reading wants it; follows jumps. No Electron import. */
 import type { Carry, Motion } from '../../../shared/location/carry';
-import type { AskInput, Situation } from '../../../shared/location/ask';
+import { DECOUPLED_SPEED, type AskInput, type Situation } from '../../../shared/location/ask';
 
 export type SituationFacts = { gapS: number; liveSince: number; inTown: boolean };
 
@@ -40,6 +40,7 @@ export class SituationWatch {
       fixAt: carry?.readAt ?? null,
       position: carry && !carry.ended ? { error: carry.error, height: carry.height } : null,
       situation: kind,
+      decoupled: m.coupled === false && (m.speed ?? 0) > DECOUPLED_SPEED,
       standingSince: this.#standingSince,
       arrivedAt: this.#arrivedAt,
     };

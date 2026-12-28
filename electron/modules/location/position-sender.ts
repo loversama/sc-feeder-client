@@ -33,6 +33,10 @@ export type Position = {
   /** See shared/location/advance.ts: where the point moves along (absent = held) and how fast the ± grows. */
   course?: number;
   drift?: number;
+  /** Open space: m/s in the frame of `space`, from two readings. */
+  vx?: number;
+  vy?: number;
+  vz?: number;
   error: number;
   place?: string;
   mode?: 'ship' | 'foot';
@@ -48,6 +52,7 @@ export type Source = {
   climb?: number;
   course?: number;
   drift?: number;
+  velocity?: { x: number; y: number; z: number };
 } | null;
 
 const round = (x: number, places: number) => Math.round(x * 10 ** places) / 10 ** places;
@@ -63,6 +68,7 @@ export function positionOf(s: NonNullable<Source>, now: number): Position | null
     ...(p.bodyId
       ? { body: p.bodyId, lat: round(p.lat, 6), lon: round(p.lon, 6), alt: Math.round(p.height) }
       : { space: { x: Math.round(s.point.x), y: Math.round(s.point.y), z: Math.round(s.point.z) } }),
+    ...(s.velocity && !p.bodyId ? { vx: Math.round(s.velocity.x), vy: Math.round(s.velocity.y), vz: Math.round(s.velocity.z) } : {}),
     ...(s.heading !== null ? { heading: round(s.heading, 1) } : {}),
     ...(s.speed !== null ? { speed: Math.round(s.speed) } : {}),
     ...(s.climb !== undefined && s.aboard ? { climb: Math.max(-2500, Math.min(2500, Math.round(s.climb))) } : {}),

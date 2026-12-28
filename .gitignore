@@ -158,6 +158,8 @@ test/panels/.out-people
 test/overlay-parity/.out/
 test/location/.out/
 test/themes/.out/
+test/whats-new/.out/
+scripts/whats-new/.out/
 test/panels/.out-feed
 test/panels/.out-themes/
 

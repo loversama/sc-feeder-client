@@ -18,7 +18,7 @@ const check = (name, ok, extra = '') => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${
 const site = http.createServer((q, r) => r.writeHead(200, { 'content-type': 'text/html' }).end(`<div id="__nuxt">${q.url}</div>`)).listen(0, '127.0.0.1');
 await new Promise((r) => site.once('listening', r));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-places-'));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false }));
 const saved = () => JSON.parse(fs.readFileSync(path.join(dir, 'window-places.json'), 'utf8')).windows;
 
 let app, log, port;

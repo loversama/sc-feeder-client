@@ -39,7 +39,7 @@ const HTML = `
 <div class="tapebg"></div><div class="tape"><div class="reel"></div><div class="needle"></div></div>
 <div class="lane"><div class="lanebg" style="opacity:0"></div><div class="mark greyable" style="opacity:0"><i></i><i class="full"></i><b class="pulse"></b></div><div class="edge l">${EDGE}</div><div class="edge r">${EDGE}</div><div class="chip"></div></div>
 <div class="body"><div class="bodybg" style="opacity:0"></div><div class="topline"></div><div class="dial" style="opacity:0"></div>
-<div class="mid"><div class="steps" style="opacity:0"><div class="words"></div><div class="segs"></div></div><div class="title" style="opacity:0"></div><div class="detail" style="opacity:0"></div></div>
+<div class="mid"><div class="steps" style="opacity:0"><div class="words"></div><div class="segs"></div></div><div class="title" style="opacity:0"></div><div class="detail" style="opacity:0"></div><div class="then" style="opacity:0"></div></div>
 <div class="num greyable" style="opacity:0"><div class="big"></div><div class="small"></div></div></div>`;
 
 type Pin = { el: HTMLElement; marker: CompassMarker; x: number; on: boolean; side: number; level: number; push: number; w?: [number, number]; text: string };
@@ -187,7 +187,9 @@ export class RouteBox {
       p.push = 0;
       if (p.on) {
         const rects = [...names, ...ring, ...dots(p, pins)];
-        for (const l of [2, 1]) for (const k of [p.side, -p.side]) if (!side && clear(box(p, k, l), rects, l > p.level || k !== p.side ? PLAY : 2)) [side, level] = [k, l];
+        // a person's words go where they leave a goal's sign free; where there is no such room the sign gives way (below)
+        const clearOfGoals = [...names, ...ring, ...dots(p, pins.filter((o) => o.marker.kind !== 'mission'))];
+        for (const l of [2, 1]) for (const free of [rects, clearOfGoals]) for (const k of [p.side, -p.side]) if (!side && clear(box(p, k, l), free, l > p.level || k !== p.side ? PLAY : 2)) [side, level] = [k, l];
         if (!side && p.marker.kind === 'party') {
           // a party member gives way only to another one; the name moves out from under the target's ring
           const past = (k: number) => {
@@ -215,7 +217,8 @@ export class RouteBox {
       p.level = p.on ? level : -1;
       if (level) names.push(box(p, p.side, level));
       p.el.style.transform = `translateX(${p.x}px)`;
-      p.el.style.opacity = p.on ? '1' : '0';
+      const covered = p.marker.kind === 'mission' && !level && names.some(([l, r]) => p.x + 6 > l && p.x - 6 < r);
+      p.el.style.opacity = p.on && !covered ? '1' : '0';
       p.el.classList.toggle('flip', p.side < 0);
       p.el.classList.toggle('bare', !level);
       p.el.classList.toggle('short', level < 2);
@@ -300,6 +303,7 @@ export class RouteBox {
 
   #segs(of: number, done: number, now: number): void {
     const host = this.#$('.segs');
+    host.style.gap = of > 20 ? '1px' : '';
     while (host.children.length < of) host.append(document.createElement('u'));
     while (host.children.length > of) host.lastElementChild!.remove();
     [...(host.children as unknown as HTMLElement[])].forEach((u, i) => {
@@ -323,6 +327,7 @@ export class RouteBox {
       this.#glyph('done');
       this.#segs(s.of, this.#step + 1, -1);
       this.#swap(this.#$('.detail'), '');
+      this.#swap(this.#$('.then'), '');
       this.#swap(this.#$('.big'), '');
       this.#swap(this.#$('.small'), '');
       this.#step = s.step;
@@ -345,6 +350,9 @@ export class RouteBox {
     this.#fit(this.#$('.title'), s.names, '14px');
     this.#swap(this.#$('.detail'), s.detail, dir, s.key);
     if (!s.key) this.#fit(this.#$('.detail'), s.names);
+    this.#root.classList.toggle('more', !!s.then);
+    this.#swap(this.#$('.then'), s.then, dir);
+    this.#fit(this.#$('.then'), s.names);
     this.#swap(this.#$('.small'), s.small);
     // the distance is written as it is: it runs, it does not swap
     const big = this.#$('.big');
@@ -370,7 +378,7 @@ export class RouteBox {
     this.#words();
   }
 
-  #parts = () => ['.dial', '.steps', '.title', '.detail', '.num'].map((s) => this.#$(s));
+  #parts = () => ['.dial', '.steps', '.title', '.detail', '.then', '.num'].map((s) => this.#$(s));
 
   #strip(on: boolean): void {
     if (!this.#space) this.#animate(this.#$('.tapebg'), on ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], on ? 130 : 80, on ? 0 : 280, 'linear');

@@ -1,15 +1,24 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
-import { clipboard, ipcMain } from 'electron';
+import { gameFolderFound } from '../channel-manager';
+import { app, clipboard, ipcMain } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getTelemetrySettings } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
-import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
+import { getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
-import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
+import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
-import { motionOf } from './motion';
+import { sendMoment } from './moments-sender';
+import { MomentWatch, type MomentEvent } from './moment-watch';
+import { onOwnShipLost } from './ship-lost';
+import type { MomentFacts } from '../../../shared/location/moments';
+import { siteNamed } from '../../../shared/location/geo';
+import { motionOf, shipSample } from './motion';
+import { kitStore } from '../kit-live';
 import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Gone, type Source } from './position-sender';
@@ -24,6 +33,10 @@ const AUTO_TICK_MS = 50;
 const FIGHT = new Set(['vehicle_damaged', 'shields_down', 'countermeasure_used', 'player_downed', 'low_health']);
 
 const streaming = () => getTelemetryService()?.status === 'streaming';
+/** A jump shorter than this is not checked for an answer from before it. */
+const EARLY_JUMP_M = 100_000;
+/** How long the jump under way, or the last one, is, in metres; 0 = not known. */
+let jumped = 0;
 const snapshot = (now: number) => getTelemetryService()?.local.snapshot(now);
 const motion = (now: number) => {
   const s = getTelemetryService();
@@ -44,6 +57,7 @@ const service = new LocationService({
   onRead: () => auto?.playerRead(),
   onEnded: (why) => logger.info(MODULE_NAME, `position ended: ${why}`),
   onReading: (r) => logger.info(MODULE_NAME, `reading: the carried position was ${r.off} m off (± said ${r.said} m) after ${r.seconds} s, at ${r.speed} m/s, direction ${r.course ? 'known' : 'not known'}`),
+  onFix: (fix) => getTelemetryRecorder()?.notePosition(fix),
   gameRunning: isGameRunning,
   streaming,
   motion,
@@ -56,12 +70,17 @@ let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
 let autoStatus = '';
 let lastFightAt: number | null = null;
+let lastHealth: number | null = null;
+/** Operator modes in which the seat is busy with something else than flying. */
+const WORKED = new Set(['Turret', 'Missiles', 'Scanning', 'Mining', 'Refuelling', 'Salvage']);
 const watch = new SituationWatch();
 let keyDown = false;
 
 /** What the need for a new reading is worked out from. */
 function situation(now: number): ReturnType<AutoDeps['situation']> {
   const m = motion(now);
+  const trip = snapshot(now)?.trip;
+  if (trip?.stage === 'travelling' && trip.distance) jumped = Math.max(jumped, trip.distance);
   const liveSince = service.liveSince;
   if (!m || liveSince === null) return null;
   // stations and cities are armistice zones; this stays on this PC
@@ -69,10 +88,13 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
 }
 
 /** For the route box: is a position on its way, and what is in the way of it. */
-export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string } {
+export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
   const s = situation(now);
-  if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { fetching: !!auto?.asking };
-  return { fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
+  const settings = getTelemetrySettings();
+  // off, or two tries in a row without an answer: the player's own reading is the sure way now
+  const byHand = !auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard;
+  if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { byHand, fetching: !!auto?.asking };
+  return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
 }
 
 function moment(now: number): ReturnType<AutoDeps['moment']> {
@@ -82,7 +104,15 @@ function moment(now: number): ReturnType<AutoDeps['moment']> {
   const vehicle = (s?.state.section('vehicle', now)?.state ?? {}) as { flight?: { state?: { gear?: unknown; is_landed?: unknown } } };
   const flight = vehicle.flight?.state;
   const landed = flight?.is_landed === true || flight?.is_landed === 'true';
+  const actor = (s?.state.section('actor', now)?.state ?? {}) as { seat_name?: unknown; crew_role?: unknown };
+  // on foot the game has no event for being hurt short of low health: losing any counts
+  if (foot?.health != null && lastHealth !== null && foot.health < lastHealth) lastFightAt = now;
+  lastHealth = foot?.health ?? null;
   return {
+    seated: !!motion(now)?.aboard,
+    ship: s ? shipSample(s.state, now) : undefined,
+    gunInHand: !!kitStore.kit.slots.hand,
+    turret: WORKED.has(snap?.operator ?? '') || /turret/i.test(`${actor.seat_name ?? ''} ${actor.crew_role ?? ''}`),
     menu: snap?.game?.menu === true || (!!snap?.game?.stage && snap.game.stage !== 'In game'),
     down: !!(foot?.downed || foot?.dead),
     lastFightAt,
@@ -97,7 +127,11 @@ function autoAsk(win: WinKeys): AutoAsk {
       send: win.send,
       pasteScan: win.pasteScan,
       down: win.down,
-      anyHeld: () => win.anyHeld(),
+      anyHeld: (except) => win.anyHeld(except),
+      mouseHeld: win.mouseHeld,
+      now: win.now,
+      inputIdleMs: win.inputIdleMs,
+      sticks: win.sticks ?? undefined,
       capsLock: win.capsLock,
       clipboardSeq: win.clipboardSeq,
       writeClipboard: (text) => clipboard.writeText(text),
@@ -113,12 +147,22 @@ function autoAsk(win: WinKeys): AutoAsk {
     situation,
     moment,
     readClipboard: () => readOpenText(clipboard, win),
-    saveClipboard: () => saveClipboard(win, (line) => logger.info(MODULE_NAME, line)),
+    saveClipboard: () => saveClipboard(win, (line) => auto?.note(line)),
     routeSince: routeNeedsReading,
     clipboardPrivate: () => win.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
     clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
-    take: (p, at) => service.take(p, at),
+    noTelemetryWhy: () => (gameFolderFound() ? null : NO_FOLDER),
+    take: (p, at) => {
+      // asked the moment a jump ends, the game could still name the place it left: not a tenth of the way from there
+      const old = service.carried;
+      // said once only: a second answer from there is believed, the jump's length may be what is wrong
+      const length = jumped;
+      jumped = 0;
+      if (old?.ended === 'quantum' && length > EARLY_JUMP_M && Math.hypot(p.x - old.point.x, p.y - old.point.y, p.z - old.point.z) < length / 10) return false;
+      service.take(p, at);
+      return true;
+    },
     ignoreClipboard: () => service.ignoreClipboard(),
     status: (text) => (autoStatus = text),
     log: (line) => logger.info(MODULE_NAME, line),
@@ -136,16 +180,59 @@ function gone(): Gone {
 }
 let sendTimer: NodeJS.Timeout | null = null;
 
+function momentFacts(now: number): MomentFacts {
+  const names = snapshot(now)?.where?.path.map((x) => x.name) ?? [];
+  const system = systemOf(now);
+  return { now, position: service.position(), point: service.carried?.point ?? null, site: siteNamed(names, system), system };
+}
+
+/** Own death and the ship left behind, for the private markers on the map (the website's switch decides whether they are kept). */
+function momentWatch(): MomentWatch {
+  const file = path.join(app.getPath('userData'), 'ship-marker.json');
+  return new MomentWatch({
+    // only from the running game (when it closes, telemetry reports the ship as left too), and only while shared
+    wanted: () => streaming() && isGameRunning() && getTelemetrySettings().telemetryShare,
+    facts: momentFacts,
+    motion,
+    ship: (now) => getTelemetryService()?.state.self(now).ship?.className ?? null,
+    send: (moment) => void sendMoment(moment),
+    store: {
+      load: () => {
+        try {
+          const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+          return typeof m?.ship === 'string' && typeof m?.at === 'number' ? { ship: m.ship, at: m.at } : null;
+        } catch {
+          return null;
+        }
+      },
+      save: (mark) => {
+        try {
+          if (mark) fs.writeFileSync(file, JSON.stringify(mark));
+          else fs.rmSync(file, { force: true });
+        } catch (err) {
+          logger.info(MODULE_NAME, `ship marker not remembered: ${(err as Error).message}`);
+        }
+      },
+    },
+  });
+}
+let moments: MomentWatch | null = null;
+
 function source(): Source {
   const position = service.position();
   const carry = service.carried;
   if (!position || !carry) return null;
   const m = motion(Date.now());
-  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift };
+  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift, velocity: carry.straight?.v };
 }
 
 function registerIpc(): void {
-  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus }));
+  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view }));
+  ipcMain.handle('location:copy-history', () => {
+    const lines = auto?.history ?? [];
+    if (lines.length) clipboard.writeText(lines.join('\n'));
+    return lines.length;
+  });
 }
 
 export function initLocation(): void {
@@ -154,13 +241,16 @@ export function initLocation(): void {
     if (status === 'streaming') watchGame('location');
     else unwatchGame('location');
   });
-  getTelemetryService()?.on('event', (e: { type: string }) => {
+  moments = momentWatch();
+  onOwnShipLost((name) => moments?.shipLost(name));
+  getTelemetryService()?.on('event', (e: MomentEvent) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
+    moments?.event(e);
   });
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone()), 500);
+  sendTimer = setInterval(() => (moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
   const win = winKeys();
   if (!win) return;
   auto = autoAsk(win);
@@ -193,4 +283,4 @@ export function stopLocation(): void {
 export const getCarried = () => service.carried;
 
 /** The player's own position now; null when there is nothing honest to say. */
-export const getLivePosition = (): LivePosition | null => service.position();
+export const getLivePosition = (): LivePosition | null => service.shown();

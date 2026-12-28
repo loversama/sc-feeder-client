@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LocationService, POLL_MS, SETTLE_MS } from '../../electron/modules/location/location-service';
+import { LocationService, POLL_MS, SETTLE_MS, type Fix } from '../../electron/modules/location/location-service';
 import { motionOf } from '../../electron/modules/location/motion';
 import { droppedKeyNote, pickKey } from '../../shared/location/keys';
 import { bodyById, pointOf } from '../../shared/location/geo';
@@ -83,7 +83,7 @@ test('motion from the telemetry sections', () => {
   assert.equal(motionOf(quiet(5000), T, false), null);
   assert.equal(motionOf(state(null), T, false)!.aboard, false);
   const m = motionOf(state({ flight: { state: {}, instruments: { speed: 120, heading: 90, altitude: 3.4e38, radar_altitude: 5 } } }), T, false)!;
-  assert.deepEqual(m, { aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false });
+  assert.deepEqual(m, { aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false, above: 5 });
   assert.equal(motionOf(state({ flight: { instruments: { speed: 30_000 } } }), T, false)!.quantum, true);
   // the game sends the switch empty when it is off
   const coupled = (ifcs_coupled: unknown) => motionOf(state({ flight: { instruments: {}, settings: { ifcs_coupled } } }), T, false)!.coupled;
@@ -123,4 +123,15 @@ test('with the change counter the same line copied again is a fresh reading, and
   s.take(p, now);
   clip = 'something';
   assert.ok(s.position(), 'a reading our own try brought counts even before the first look');
+});
+
+test('every reading taken is handed on to be kept, as it was read', () => {
+  const fixes: Fix[] = [];
+  const s = new LocationService({ readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => null, system: () => 'stanton', onFix: (f) => fixes.push(f), now: () => T });
+  const p = pointOf(daymar, { lat: 1, lon: 2, height: 10 }, T);
+  s.take(p, T);
+  assert.deepEqual(fixes, [{ ...p, at: T, system: 'stanton', body: 'daymar', carried: null }]);
+  s.take(p, T + 5000);
+  const c = fixes[1].carried!;
+  assert.deepEqual([c.body, c.fixAt, Math.round(c.lat), Math.round(c.lon), c.course], ['daymar', T, 1, 2, null]);
 });

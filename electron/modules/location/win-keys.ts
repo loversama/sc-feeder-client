@@ -5,13 +5,23 @@
  */
 import { createRequire } from 'node:module';
 import * as logger from '../logger';
+import { StickWatch } from '../../../shared/location/sticks';
+import { loadSticks } from './win-sticks';
 import { ASKING_FORMATS, clipboardPart, MAX_CLIPBOARD_BYTES, namedOnce, noteAllows, PRIVATE_FORMATS, type ClipEntry, type Refusal } from './clipboard-guard';
 
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
   pasteScan(): number | null;
+  /** The key left of 1, which opens the game's console: its code on the layout of the window in front. */
+  consoleVk(): number;
   down(vk: number): boolean;
-  anyHeld(): boolean;
+  anyHeld(except?: readonly number[]): boolean;
+  mouseHeld(): boolean;
+  now(): number;
+  /** Since Windows last saw a key, a button or the mouse move. */
+  inputIdleMs(): number;
+  /** A stick or pad was used since the last look; null when Windows' joystick reading cannot be had. */
+  sticks: (() => boolean) | null;
   capsLock(): boolean;
   clipboardSeq(): number;
   clipboardFormats(): number;
@@ -35,6 +45,26 @@ const VK_CAPITAL = 0x14;
 const NOT_HELD = new Set([VK_CAPITAL, 0x90, 0x91, 0xe7, 0xff]);
 
 let loaded: WinKeys | null | undefined;
+
+/** On its own: without it the typing still works and the ship's movement stays the sign. */
+function sticksUsed(koffi: any): (() => boolean) | null {
+  try {
+    const read = loadSticks(koffi);
+    const watch = new StickWatch();
+    let told = false;
+    return () => {
+      const used = watch.look(read(), performance.now());
+      if (watch.ignored && !told) {
+        told = true;
+        logger.info('ShowLocation', 'a noisy stick axis or switch is left out');
+      }
+      return used;
+    };
+  } catch (e) {
+    logger.warn('Location', `Sticks can't be read: ${(e as Error).message}`);
+    return null;
+  }
+}
 
 export function winKeys(): WinKeys | null {
   if (loaded !== undefined) return loaded;
@@ -60,8 +90,13 @@ function load(koffi: any): WinKeys {
   const MapVirtualKeyW = user32.func('uint32_t __stdcall MapVirtualKeyW(uint32_t uCode, uint32_t uMapType)');
   const GetAsyncKeyState = user32.func('short __stdcall GetAsyncKeyState(int vKey)');
   const GetKeyState = user32.func('short __stdcall GetKeyState(int vKey)');
+  const LASTINPUTINFO = koffi.struct('VL_LASTINPUT', { cbSize: 'uint32_t', dwTime: 'uint32_t' });
+  const GetLastInputInfo = user32.func('int __stdcall GetLastInputInfo(_Inout_ VL_LASTINPUT *info)');
+  const GetTickCount = kernel32.func('uint32_t __stdcall GetTickCount()');
   const GetClipboardSequenceNumber = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');
   const CountClipboardFormats = user32.func('int __stdcall CountClipboardFormats()');
+  const MapVirtualKeyExW = user32.func('uint32_t __stdcall MapVirtualKeyExW(uint32_t uCode, uint32_t uMapType, uintptr_t layout)');
+  const GetKeyboardLayout = user32.func('uintptr_t __stdcall GetKeyboardLayout(uint32_t thread)');
   const GetForegroundWindow = user32.func('uintptr_t __stdcall GetForegroundWindow()');
   const GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32_t *pid)');
   const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(uintptr_t hWnd, _Out_ uint8_t *text, int max)');
@@ -228,9 +263,22 @@ function load(koffi: any): WinKeys {
       return SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki } }], koffi.sizeof(INPUT)) === 1;
     },
     pasteScan: () => MapVirtualKeyW('V'.charCodeAt(0), 0) || null,
+    // by where the key is, not by its character: on a UK keyboard the code of US ` is the apostrophe
+    consoleVk() {
+      const thread = GetWindowThreadProcessId(GetForegroundWindow(), [0]);
+      return MapVirtualKeyExW(0x29, 1 /* scan code to key */, GetKeyboardLayout(thread)) || 0xc0;
+    },
     down,
-    anyHeld() {
-      for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && down(vk)) return true;
+    mouseHeld: () => [1, 2, 4, 5, 6].some(down),
+    now: () => performance.now(),
+    sticks: sticksUsed(koffi),
+    inputIdleMs: () => {
+      const info = { cbSize: koffi.sizeof(LASTINPUTINFO), dwTime: 0 };
+      // both count milliseconds since Windows started, and wrap together
+      return GetLastInputInfo(info) ? (GetTickCount() - info.dwTime) >>> 0 : 0;
+    },
+    anyHeld(except?: readonly number[]) {
+      for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && !except?.includes(vk) && down(vk)) return true;
       return false;
     },
     capsLock: () => (GetKeyState(VK_CAPITAL) & 1) !== 0,
