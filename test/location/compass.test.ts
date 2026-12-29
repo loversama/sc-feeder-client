@@ -1,6 +1,6 @@
 import { handedMarkers, ownMarkers, sharedMarkers } from '../../shared/location/own-markers';
 import { ownMarks } from '../../electron/modules/location/compass-state';
-import { StripGate, Calm, NearPlaces, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
+import { StripGate, compassFrame, DIM_MS, LOST_MS, Calm, NearPlaces, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import { compassArea, compassBounds } from '../../electron/modules/location/compass-place';
@@ -238,7 +238,8 @@ test('up whenever in the game: not in a menu, dead or without telemetry', () => 
   const ok = { streaming: true, stage: 'In game', menu: false, dead: false };
   assert.equal(compassMay(ok), true);
   assert.equal(compassMay({ ...ok, stage: null }), true);
-  for (const bad of [{ streaming: false }, { stage: 'Main menu' }, { stage: 'Loading' }, { menu: true }, { dead: true }]) assert.equal(compassMay({ ...ok, ...bad }), false, JSON.stringify(bad));
+  for (const bad of [{ streaming: false }, { stage: 'Main menu' }, { stage: 'Loading' }, { dead: true }]) assert.equal(compassMay({ ...ok, ...bad }), false, JSON.stringify(bad));
+  assert.equal(compassMay({ ...ok, menu: true }), true, 'a look at the menu takes nothing away');
 });
 
 test('just out of the seat the strip says where the ship faced, until somebody has walked', () => {
@@ -287,22 +288,77 @@ test('a goal under a person is not counted as one more person', () => {
   assert.equal(joinMarkers(0, [m('g', 'mission'), m('h', 'mission', 2)])[0].more, 3);
 });
 
-test('no compass without a heading: two seconds before it shows, three before it goes, never for a walked one', () => {
+test('no compass without a heading: two seconds before it shows, a lost one waited for, never for a walked one', () => {
   const gate = new StripGate();
   const nose = { strip: 'nose' as const, heading: 90, markers: [], more: 0 };
   const walked = { ...nose, strip: 'walked' as const };
+  const none = { ...nose, strip: 'none' as const };
   assert.equal(gate.next(walked, 0), null);
   assert.equal(gate.next(nose, 1000), null);
   assert.equal(gate.next(nose, 2999), null);
   assert.equal(gate.next(nose, 3000), nose);
   assert.equal(gate.next(walked, 4000), nose, 'the last one stays a moment');
   assert.equal(gate.next(nose, 5000), nose);
-  assert.equal(gate.next(null, 6000), nose);
-  assert.equal(gate.next({ ...nose, strip: 'none' }, 9000), nose, 'once up it stays 15 s');
-  assert.equal(gate.next({ ...nose, strip: 'none' }, 18_000), null);
-  assert.equal(gate.next(nose, 19_000), null);
-  assert.equal(gate.next(nose, 32_999), null, 'once gone it stays away 15 s');
-  assert.equal(gate.next(nose, 33_000), nose);
+  assert.equal(gate.next(none, 6000), nose);
+  assert.equal(gate.next(none, 6000 + DIM_MS)!.held, true, 'then dimmed, without degrees');
+  assert.equal(gate.next(none, 6000 + LOST_MS - 1)!.heading, 90);
+  assert.equal(gate.next(none, 6000 + LOST_MS), null);
+  assert.equal(gate.next(nose, 22_000), null);
+  assert.equal(gate.next(nose, 35_999), null, 'once gone it stays away 15 s');
+  assert.equal(gate.next(nose, 36_000), nose);
+});
+
+/** The window's own steps, ten a second: when the strip came and went, seconds. `at` says what there is at each. */
+function run(seconds: number, at: (t: number) => Partial<{ menu: boolean; stage: string; stream: boolean; heading: number | null; aboard: boolean; quantum: boolean; screen: boolean }>) {
+  const gate = new StripGate();
+  const out: string[] = [];
+  let shown = false;
+  for (let i = 0; i <= seconds * 10; i++) {
+    const x = { menu: false, stage: 'In game', stream: true, heading: 90 as number | null, aboard: true, quantum: false, screen: false, ...at(i / 10) };
+    const up = !!compassFrame(gate, {
+      on: true,
+      now: 1_000_000 + i * 100,
+      seen: !x.stream ? null : {
+        moment: { streaming: true, stage: x.stage, menu: x.menu, dead: false },
+        aboard: x.aboard, heading: x.heading, quantum: x.quantum, screen: x.screen,
+        // the direction kept for a moment by `Heading` is no real one
+        draw: () => ({ strip: x.heading !== null ? 'nose' as const : 'none' as const, heading: x.heading ?? 0, markers: [], more: 0 }),
+      },
+    });
+    if (up !== shown) out.push(`${(shown = up) ? 'on' : 'off'} ${i / 10}`);
+  }
+  return out;
+}
+const between = (t: number, from: number, long: number) => t >= from && t < from + long;
+
+test('the menu opened and closed ten times changes nothing', () => {
+  assert.deepEqual(run(120, (t) => ({ menu: t > 10 && t < 100 && t % 8 < 3 })), ['on 2']);
+});
+
+test('telemetry gone for 1, 3, 8 and 12 s is not seen; for a minute it goes once and comes back once', () => {
+  assert.deepEqual(run(200, (t) => ({ stream: !(between(t, 20, 1) || between(t, 40, 3) || between(t, 60, 8) || between(t, 90, 12)) })), ['on 2']);
+  assert.deepEqual(run(200, (t) => ({ stream: !between(t, 30, 60) })), ['on 2', 'off 45', 'on 95']);
+});
+
+test('at the edge of where the game has a heading it changes once', () => {
+  // comes and goes every few seconds, then gone for good
+  assert.deepEqual(run(200, (t) => ({ heading: t < 30 ? 90 : t < 90 ? (t % 7 < 3 ? 90 : null) : null })).length, 2);
+  // the other way: none, flickering in, then there
+  assert.deepEqual(run(200, (t) => ({ heading: t < 30 ? null : t < 90 ? (t % 7 < 3 ? 90 : null) : 90 })), ['on 37']);
+});
+
+test('a jump lets it go calmly, once', () => {
+  assert.deepEqual(run(200, (t) => ({ quantum: between(t, 30, 60), heading: between(t, 30, 60) ? null : 90 })), ['on 2', 'off 33', 'on 95']);
+});
+
+test('on foot with the screen read: a dropout over 10 s brings it back only after 15 s steady, once a minute', () => {
+  const foot = (has: (t: number) => boolean) => run(200, (t) => ({ aboard: false, screen: true, heading: has(t) ? 90 : null }));
+  assert.deepEqual(foot((t) => !between(t, 30, 9)), ['on 5']);
+  assert.deepEqual(foot((t) => !between(t, 30, 12)), ['on 5', 'off 40', 'on 65']);
+  // it keeps dropping: never twice within a minute, nothing shorter than 15 s
+  const at = foot((t) => t % 40 < 28).map((x) => Number(x.split(' ')[1]));
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 15, at.join());
+  for (let i = 2; i < at.length; i += 2) assert.ok(at[i] - at[i - 2] >= 60, at.join());
 });
 
 test('the camera\'s direction, read off the screen: on foot and where the ship gives none', () => {
@@ -375,8 +431,8 @@ test('on foot: one reading never shows it, a gap does not hide it, and it is slo
   assert.deepEqual(switches(30, (t) => t >= 1 && t < 5), []);
   assert.deepEqual(switches(30, () => true), ['on 5']);
   assert.deepEqual(switches(60, (t) => t % 20 < 11), ['on 5'], '9 s of nothing in every 20');
-  assert.deepEqual(switches(40, (t) => t < 10 || t >= 25), ['on 5', 'off 20', 'on 35']);
-  assert.deepEqual(switches(20, (t) => t < 10, true), ['on 2', 'off 17'], 'in a ship: up for 15 s at least');
+  assert.deepEqual(switches(80, (t) => t < 10 || t >= 25), ['on 5', 'off 20', 'on 65']);
+  assert.deepEqual(switches(40, (t) => t < 10, true), ['on 2', 'off 25'], 'in a ship: a lost heading is waited for 15 s');
 });
 
 test('held on foot, the strip stands still and its marks go on', () => {
@@ -468,10 +524,10 @@ test('without the screen reading there is nothing on foot, and a ship section th
     }
     return out;
   };
-  assert.deepEqual(run((t) => t % 16 < 8, 120), ['on 2', 'off 12.9']);
+  assert.deepEqual(run((t) => t % 16 < 8, 120), ['on 2', 'off 28.9']);
   assert.deepEqual(run(() => false, 30), []);
   // out of the ship: gone with it; back in a minute or more later: as ever
-  assert.deepEqual(run((t) => t < 30 || t >= 100, 110), ['on 2', 'off 34.9', 'on 102']);
+  assert.deepEqual(run((t) => t < 30 || t >= 100, 110), ['on 2', 'off 34.9', 'on 105']);
 });
 
 test('the line about an old position: in a ship, held back by keys, loose, not in a fight or a jump', () => {

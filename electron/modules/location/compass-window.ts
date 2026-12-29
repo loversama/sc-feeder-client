@@ -13,7 +13,7 @@ import { compassArea, compassBounds, type Rect } from './compass-place';
 import { gameWindow, type GameWindow } from './game-window';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
-import { Calm, NearPlaces, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
+import { Calm, NearPlaces, StripGate, compassFrame, compassMay, compassState, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
 import { myMarkers } from './own-markers';
 import type { OwnMarker } from '../../../shared/location/own-markers';
 import { bodyById, placesNear, type NearPlace } from '../../../shared/location/geo';
@@ -47,9 +47,6 @@ const direction = new Heading();
 const nearby = new NearPlaces();
 /** The screen reading has given a direction since the game started. */
 let screenRead = false;
-/** The last one drawn, and when telemetry was last there. */
-let held: CompassState | null = null;
-let heldAt = 0;
 /** The strip was drawn at the last look. */
 let stripDrawn = false;
 let hideAt = 0;
@@ -164,37 +161,36 @@ function tick(): void {
   screenRead = running && (screenRead || looking !== null);
   // minimised or not to be seen: nothing on the screen. Behind another window it stays.
   const game = running ? gameWindow(now) : null;
-  let compass: CompassState | null = null;
   let may = false;
+  let seen: Parameters<typeof compassFrame>[1]['seen'] = null;
   if (on && streaming) {
-    heldAt = now;
     const snap = s.local.snapshot(now);
-    may = compassMay({ streaming, stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead });
+    const moment = { streaming, stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead };
+    may = compassMay(moment);
     if (!may) {
       direction.reset();
       gate.reset();
-      held = null;
     } else if (motion) {
-      const moving = motion.aboard && !motion.landed && (motion.speed ?? 0) >= 1;
-      const vehicle = s.state.sections(now).some((x) => x.name === 'vehicle');
-      const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle, view: looking });
-      // the person the route box already names with a distance is not listed again
-      const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-      const me = getLivePosition();
-      const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
-      const drawn = calm.next(way.seen ? { ...state, seen: true } : state, now);
       const reading = getTelemetrySettings();
-      held = gate.next(drawn, now, motion.aboard, screenRead && reading.locationFromDisplay && reading.locationFromClipboard);
-      // gone softly: the window stays for the fade
-      if (stripDrawn && !held) hideAt = now + GOING_MS;
-      stripDrawn = !!held;
+      seen = {
+        moment, aboard: motion.aboard, heading, quantum: motion.quantum, screen: screenRead && reading.locationFromDisplay && reading.locationFromClipboard,
+        draw() {
+          const moving = motion.aboard && !motion.landed && (motion.speed ?? 0) >= 1;
+          const vehicle = s.state.sections(now).some((x) => x.name === 'vehicle');
+          const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle, view: looking });
+          // the person the route box already names with a distance is not listed again
+          const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
+          const me = getLivePosition();
+          const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
+          return calm.next(way.seen ? { ...state, seen: true } : state, now);
+        },
+      };
     }
-    compass = held;
-  } else if (on && running && now - heldAt < DROP_MS) compass = held;
-  else {
-    held = null;
-    gate.reset();
   }
+  const compass = compassFrame(gate, { on: on && running, now, seen });
+  // gone softly: the window stays for the fade
+  if (stripDrawn && !compass) hideAt = now + GOING_MS;
+  stripDrawn = !!compass;
   const settings = getTelemetrySettings();
   const route = view ? boxState(view, heading ?? looking, keyName(settings.routeNextKey), settings.locationFromClipboard ? keyName(settings.locationAskKey) : '') : null;
   if (!route && routed) {

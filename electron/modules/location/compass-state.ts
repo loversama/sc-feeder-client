@@ -368,9 +368,8 @@ export type Moment = {
 };
 
 /** May the compass be up at all? Whenever the player is in the game. */
-export const compassMay = (m: Moment) => m.streaming && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead;
-/** Telemetry drops out now and then: the compass stays this long. */
-export const DROP_MS = 10_000;
+export const compassMay = (m: Moment) => m.streaming && (!m.stage || m.stage === 'In game') && !m.dead;
+
 
 /** The strip shows once a heading has held this long, and goes this long after it is lost. */
 export const SHOW_AFTER_MS = 2000;
@@ -381,7 +380,7 @@ export const HIDE_AFTER_MS = 3000;
  */
 export const FOOT_SHOW_MS = 5000;
 export const FOOT_HOLD_MS = 10_000;
-export const FOOT_BACK_MS = 10_000;
+export const FOOT_BACK_MS = 15_000;
 export const FOOT_AGAIN_MS = 60_000;
 /**
  * Without the screen reading there is no compass on foot, and a ship's section that comes and goes there must not
@@ -391,6 +390,13 @@ export const SHIP_AGAIN_MS = 20_000;
 
 /** Once up it stays this long, and once gone it stays away this long: it never blinks. */
 export const DWELL_MS = 15_000;
+/** In a ship a heading that is gone is waited for this long, the strip standing still; dimmed after `DIM_MS`. */
+export const LOST_MS = 15_000;
+export const DIM_MS = 4000;
+/** And once it has gone, a real heading has to be there this long. */
+export const BACK_MS = 5000;
+/** On foot it comes back no more often than this. */
+export const FOOT_ONCE_MS = 60_000;
 
 /**
  * No compass where there is no heading to trust: only the ship's own counts, not a direction walked and not none.
@@ -404,20 +410,25 @@ export class StripGate {
   #shownAt = 0;
   /** When a ship was last left, or its section lost. */
   #leftAt: number | null = null;
-  #aboard = false;
+  #aboard = true;
+  #screen = true;
 
-  /** `aboard`: in a ship, where the heading is the ship's own. `screen`: the screen reading is on and has worked. */
-  next(state: CompassState | null, now: number, aboard = true, screen = true): CompassState | null {
+  /**
+   * `aboard`: in a ship, where the heading is the ship's own. `screen`: the screen reading is on and has worked.
+   * `jump`: under way in a quantum jump, which is a real leave. Without telemetry `state` is null and the rest stays.
+   */
+  next(state: CompassState | null, now: number, aboard = this.#aboard, screen = this.#screen, jump = false): CompassState | null {
+    this.#screen = screen;
     if (!screen && !aboard && this.#aboard && (this.#shown || this.#leftAt !== null)) this.#leftAt = now;
     this.#aboard = aboard;
     if (state?.strip === 'nose') {
       this.#lostSince = null;
       this.#since ??= now;
-      const again = this.#goneAt !== null && now - this.#goneAt < FOOT_AGAIN_MS;
-      const flapped = !screen && this.#leftAt !== null && now - this.#leftAt < FOOT_AGAIN_MS;
-      const wait = aboard ? (flapped ? SHIP_AGAIN_MS : SHOW_AFTER_MS) : again ? FOOT_BACK_MS : FOOT_SHOW_MS;
       if (!this.#shown) {
-        if (now - this.#since < wait || (this.#goneAt !== null && now - this.#goneAt < DWELL_MS)) return null;
+        const gone = this.#goneAt !== null;
+        const flapped = !screen && this.#leftAt !== null && now - this.#leftAt < FOOT_AGAIN_MS;
+        const wait = aboard ? (flapped ? SHIP_AGAIN_MS : gone ? BACK_MS : SHOW_AFTER_MS) : gone ? FOOT_BACK_MS : FOOT_SHOW_MS;
+        if (now - this.#since < wait || (gone && (now - this.#goneAt! < DWELL_MS || (!aboard && now - this.#shownAt < FOOT_ONCE_MS)))) return null;
         this.#shownAt = now;
       }
       return (this.#shown = state);
@@ -425,20 +436,44 @@ export class StripGate {
     this.#since = null;
     if (!this.#shown) return null;
     this.#lostSince ??= now;
-    // out of the ship with no screen reading there is no compass, however new it was
-    const stay = aboard || screen ? now - this.#shownAt < DWELL_MS : false;
-    if (!stay && now - this.#lostSince >= (aboard ? HIDE_AFTER_MS : screen ? FOOT_HOLD_MS : 0)) {
+    const lost = now - this.#lostSince;
+    // never up for less than DWELL_MS; out of the ship with no screen reading there is nothing to wait for after that
+    const goes = now - this.#shownAt >= DWELL_MS && lost >= (aboard ? (jump ? HIDE_AFTER_MS : LOST_MS) : screen ? FOOT_HOLD_MS : 0);
+    if (goes) {
       this.#shown = null;
       this.#goneAt = now;
+      return null;
     }
-    // held on foot: the strip stands where it was, dimmed (a reading is good for 4 s), the marks and distances go on
-    if (!aboard && this.#shown && state) return { ...this.#shown, held: true, markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more };
-    return this.#shown;
+    if (aboard && lost < DIM_MS) return this.#shown;
+    // held: the strip stands where it was, dimmed and without degrees; the marks and distances go on
+    return { ...this.#shown, held: true, ...(state ? { markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more } : {}) };
   }
 
-  /** A menu, death or no game: gone at once. */
+  /** Death or no game: gone at once. The game's menu is only a look away. */
   reset(): void {
     this.#since = this.#lostSince = this.#shown = this.#goneAt = this.#leftAt = null;
-    this.#aboard = false;
+    this.#aboard = true;
+    this.#screen = true;
+    this.#shownAt = 0;
   }
+}
+
+export type Frame = {
+  /** The switch is on and the game runs. */
+  on: boolean;
+  now: number;
+  /** null without telemetry: none, or no word of a player or ship. */
+  seen: { moment: Moment; aboard: boolean; heading: number | null; quantum: boolean; screen: boolean; draw(): CompassState } | null;
+};
+
+/** One look of the window: what the compass shows now, or null. */
+export function compassFrame(gate: StripGate, f: Frame): CompassState | null {
+  if (!f.on) return gate.reset(), null;
+  if (!f.seen) return gate.next(null, f.now);
+  const s = f.seen;
+  if (!compassMay(s.moment)) return gate.reset(), null;
+  const drawn = s.draw();
+  // a ship's heading that is not real counts as none, whatever is still remembered of it
+  const state: CompassState = s.aboard && s.heading === null && !drawn.seen ? { ...drawn, strip: 'none' } : drawn;
+  return gate.next(state, f.now, s.aboard, s.screen, s.quantum);
 }
