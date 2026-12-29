@@ -15,6 +15,6 @@ export const V051: Release = {
     { on: true, text: 'The compass follows your overlay switch and stays on the game\'s screen.' },
     { on: true, text: 'Spending updates by itself.' },
     { on: true, text: 'More places are recognised by name in the feed.' },
-    { on: true, text: 'Automatic position types only once it sees the chat box.' },
+    { on: true, text: 'Automatic position types more carefully, and on foot only once your chat has answered.' },
   ],
 };
