@@ -5,7 +5,8 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { ChatBox, type ChatLessons } from '../../../shared/location/chat-box';
+import * as logger from '../logger';
+import { ChatBox, LESSONS, type ChatLessons } from '../../../shared/location/chat-box';
 import type { ChatAsk, ChatReply } from './chat-eye';
 import type { ChatEye } from './typer';
 
@@ -63,6 +64,8 @@ function ask(what: ChatAsk): Promise<ChatReply | null> {
 function keep(reply: ChatReply | null): void {
   if (!reply) return;
   kept = reply.kept;
+  // numbers only: it shows in normal use whether the open box has edges to learn from
+  if (reply.edges !== undefined) logger.info('ShowLocation', `chat box lesson: ${reply.edges} lasting edge points, ${kept.lessons} of ${LESSONS} lessons`);
   try {
     fs.writeFileSync(file(), JSON.stringify(kept));
   } catch {

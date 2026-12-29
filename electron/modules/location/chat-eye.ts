@@ -12,7 +12,8 @@ export type ChatAsk =
   | { chat: 'look' }
   | { chat: 'lesson' }
   | { chat: 'missed' };
-export type ChatReply = { ok: boolean; learned: boolean; kept: ChatLessons };
+/** `edges`: after a lesson, how many edge points have lasted through every lesson so far. */
+export type ChatReply = { ok: boolean; learned: boolean; kept: ChatLessons; edges?: number };
 
 export function chatEye(look: Look): (ask: ChatAsk) => ChatReply {
   const box = new ChatBox();
@@ -25,6 +26,7 @@ export function chatEye(look: Look): (ask: ChatAsk) => ChatReply {
   };
   return (ask) => {
     let ok = true;
+    let edges: number | undefined;
     if (ask.chat === 'before') {
       if (!loaded) box.load(ask.kept);
       loaded = true;
@@ -38,12 +40,12 @@ export function chatEye(look: Look): (ask: ChatAsk) => ChatReply {
       ok = !before || !box.knows(before) || (!!now && box.judge(before, now) === 'seen');
     } else if (ask.chat === 'lesson') {
       // asked a moment after the answer: the box is shut again
-      if (before && after) box.learn(before, after, picture());
+      if (before && after) edges = box.learn(before, after, picture());
       before = after = null;
     } else {
       box.missed();
       before = after = null;
     }
-    return { ok, learned: before && ask.chat === 'before' ? box.knows(before) : box.learned, kept: box.save() };
+    return { ok, learned: before && ask.chat === 'before' ? box.knows(before) : box.learned, kept: box.save(), edges };
   };
 }
