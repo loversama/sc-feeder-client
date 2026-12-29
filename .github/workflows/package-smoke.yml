@@ -149,6 +149,11 @@ jobs:
           (New-Object -ComObject Shell.Application).MinimizeAll()
           npm run test:hud-grab
 
+      # the built app, with real windows: what is switched off is gone, and each stands on the picked screen
+      - name: Overlay windows and the calls that place them
+        if: matrix.os == 'windows-latest'
+        run: npm run test:window-calls && npm run test:overlay-windows
+
       - name: Parser + telemetry tests
         if: matrix.os == 'ubuntu-latest'
         run: npm run test:themes && npm run test:whats-new && npm run test:updates && npm run test:parser && npm run test:log-pace && npm run test:page-api && npm run test:linux && npm run test:bodycam && npm run test:feed && npm run test:login && npm run test:telemetry && npm run test:site-scope && npm run test:settings-store && npm run test:window-places && npm run test:places && npm run test:place-title && npm run test:gear && npm run test:telemetry-page && npm run test:overlay && npm run test:cams && npm run test:location && npm run test:log-backups

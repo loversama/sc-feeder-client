@@ -14,7 +14,7 @@ export const V051: Release = {
     { on: true, text: 'Markers placed or shared with you appear on the compass at once.' },
     { on: true, text: 'Overlays stay on the game\'s screen, and switched off ones are gone completely.' },
     { on: true, text: 'Distances are measured like the game\'s own markers.' },
-    { on: true, text: 'A calmer compass.' },
+    { on: true, text: 'A calmer compass that stays up while the game\'s menu is open.' },
     { on: true, text: 'Spending updates by itself.' },
     { on: true, text: 'More places are recognised by name in the feed.' },
     { on: true, text: 'Automatic position types more carefully, and on foot only once your chat has answered.' },
