@@ -27,12 +27,14 @@ test("a Game.log line keeps the underscores of people's names", () => {
 test('a quantum target id is named by its kind, or left out', () => {
   assert.equal(jump('PartyMemberMarker_123456789').title, 'Course set for a party member');
   assert.equal(jump('MISSION_QT_Quantum_Beacon_LongRange_123456789', 'arrived').title, 'Arrived at a mission marker');
-  for (const id of ['UnattendedVehicleMarker_123456789', 'NavPoint_Dynamic_123456789', 'LOC_RR_XX_L1', 'PYAM-EXHANG-0-1', 'AsteroidClusterBase_Pyro_Dungeon_Test']) {
+  for (const id of ['UnattendedVehicleMarker_123456789', 'NavPoint_Dynamic_123456789', 'LOC_RR_XX_L1', 'AsteroidClusterBase_Pyro_Dungeon_Test']) {
     assert.equal(shownPlace(id), undefined, id);
     assert.equal(jump(id).title, 'Quantum course set', id);
     assert.equal(jump(id, 'arrived').title, 'Quantum travel complete', id);
     assert.equal(plainPlace(id), undefined, id);
   }
+  // some asteroid stations are called by their code, in the game too: that is their name
+  assert.equal(jump('PYAM-EXHANG-0-1').title, 'Course set for PYAM-EXHANG-0-1, Pyro');
 });
 
 test('expo booths read as makers, not codes', () => {
