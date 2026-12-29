@@ -68,6 +68,9 @@ export function placePath(place: Place): Place[] {
 
 const exact = (s: string): Place | null => index.get(key(s)) ?? null;
 
+/** The game's name for a room, hangar, container or ship: nothing to show unless resolvePlace knows which place it is. */
+export const isRoomCode = (raw: string): boolean => /^(?:hangar[_ ]|objectcontainer|reststop[_ ]|rs[_ ](?:int|ext|entry|comm)|dealership[_ ])|[_ ]\d{9,}$/i.test(raw.trim());
+
 export function resolvePlace(raw: unknown): PlaceMatch | null {
   if (typeof raw !== 'string') return null;
   let s = raw.trim().slice(0, 200);
@@ -88,6 +91,13 @@ export function resolvePlace(raw: unknown): PlaceMatch | null {
   // "Levski (Nyx)", "HDMS-Edmond (PB)"
   const noParen = s.replace(/\s*\([^)]*\)\s*$/, '');
   if (noParen !== s && (p = exact(noParen))) return { place: p, match: 'exact' };
+  // Nyx's asteroid bases without a name ("AsteroidClusterBase_Nyx_Social_Keeger_002"): the belt, or just the system.
+  if (/^asteroidcluster(base)?[_ ]nyx[_ ]/i.test(s) && (p = exact(/keeger/i.test(s) ? 'keeger-belt' : 'nyx'))) return { place: p, match: 'area' };
+  // A rest stop's inside is called by its planet's low orbit ("rs_ext_cru-leo1"), a city's hangar by the city.
+  const stop = /^rs_(?:int|ext|entry|comm)_(hur|cru|arc|mic|p\d)-?leo\d*(?:_ruinstation)?$/i.exec(s);
+  if (stop && (p = exact(`RR ${stop[1].toUpperCase()} LEO`))) return { place: p, match: 'exact' };
+  const hangar = /^hangar_[a-z]+_(newbabbage|lorville|area18|orison|levski)_\d+$/i.exec(s);
+  if (hangar && (p = exact(hangar[1]))) return { place: p, match: 'exact' };
   // Something on or near a body: Stanton4_rock01_..., rl_stanton1a_acidic01_..., ab_mine_stanton4_med_006
   const body = /(?:^|[^a-z])(stanton|pyro|nyx)_?([1-6])_?([a-f])?(?![a-z0-9])/i.exec(s);
   if (body && (p = exact(`${body[1]}${body[2]}${body[3] ?? ''}`))) return { place: p, match: 'area' };
