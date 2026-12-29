@@ -45,7 +45,7 @@ test('shops and places read as names', () => {
   assert.equal(placeLabel('Stanton4_NewBabbage')?.text, 'New Babbage, microTech');
   assert.equal(placeLabel('RR_MIC_L1')?.text, 'MIC-L1 Shallow Frontier Station');
   assert.equal(placeLabel('OOC_Stanton4_L1')?.text, 'Near MIC-L1 Shallow Frontier Station');
-  assert.equal(placeLabel('Stanton2a_TerraMillsHydro_HydroFarm')?.text, 'Near Cellin');
+  assert.equal(placeLabel('Stanton2a_TerraMillsHydro_HydroFarm')?.text, 'Terra Mills HydroFarm, Cellin');
   for (const none of ['990905318651', 'AEGS_Idris_P', 'INVALID_LOCATION_ID', 'Unknown', '', undefined]) assert.equal(placeLabel(none), undefined, String(none));
 });
 
