@@ -5,7 +5,7 @@
  * while. Text that is not exactly the game's coordinates line is dropped where it is read: never kept, logged or sent.
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
-import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
+import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, JUMP_TAIL_MS, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
 import type { AfterSpot, PlaceKind } from '../../../shared/location/after-jump';
 import { bodyById, groundDistance, nearestPlace, parseShowLocation, pointOf, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 import { runTurns, type KeptTurns } from './learned-turns';
@@ -17,6 +17,12 @@ export const SETTLE_MS = 20_000;
 /** A correction up to this far slides over in this long; a bigger one is shown at once. */
 export const SLIDE_MAX_M = 2000;
 export const SLIDE_MS = 1000;
+/** In a ship, a place the game names does not replace a reading for this long (its ± may say it could be there). */
+export const SITE_AFTER_MS = 10 * 60_000;
+/** No city is wider than this from its middle: further off, one was carried there unseen (a tram, another's ship). */
+export const CITY_M = 20_000;
+/** A reading this far from a named place was taken before a jump there: the name wins. */
+export const JUMPED_M = 100_000;
 /** Two sites must say the same turn of a body this closely before it is used, degrees. */
 export const TURN_AGREES_DEG = 0.2;
 /** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
@@ -247,6 +253,15 @@ export class LocationService {
     const site = this.#site(now);
     if (!site) return;
     const c = this.#carry;
+    // A name covers a whole city: it never beats a reading that is still good. Good: the ± is smaller than the way to
+    // the place's middle, and that is still within a city's reach; in a ship, any reading of the last while.
+    if (c && !c.ended && c.site === undefined && c.readAt !== null) {
+      const at = c.bodyId ? pointOf(bodyById(c.bodyId)!, c, now) : c.point, to = pointOf(site.body, site, now);
+      const away = Math.hypot(at.x - to.x, at.y - to.y, at.z - to.z);
+      if (c.error <= away && away <= CITY_M) return;
+      // (further than a jump can leave unnoticed, the name is right and the reading is from before it)
+      if (away <= JUMPED_M && this.#d.motion(now)?.aboard && now - c.readAt < SITE_AFTER_MS) return;
+    }
     const agrees = !!c && !c.ended && c.bodyId === site.body.id && groundDistance(c, site, site.body.radius) <= SITE_M + c.error;
     if (!agrees) this.#carry = siteCarry(site, now, c?.readAt ?? null);
   }
@@ -346,6 +361,18 @@ export class LocationService {
       position: { system: body.system, bodyId: body.id, bodyName: body.name, ...at, estimate: true, error: Math.round(spot.error), fixAt: readAt, near: nearestPlace(body, at) },
       point: pointOf(body, at, now), kind, near, readAt, where: this.#d.places?.(now) ?? [],
     };
+  }
+
+  /**
+   * A quantum jump is under way: whatever was read before it is over, also where no motion came through to say so
+   * (else it would be carried on and sent after the arrival). Not for a reading taken just now, at its end.
+   */
+  jumping(now: number): void {
+    const c = this.#carry;
+    if (!c || c.ended || now - c.fixAt < JUMP_TAIL_MS) return;
+    this.#carry = { ...c, ended: 'quantum' };
+    this.#slide = null;
+    this.#d.onEnded?.('quantum');
   }
 
   /** Dead and woken elsewhere, or another server: no position from before says anything, the carried one either. */

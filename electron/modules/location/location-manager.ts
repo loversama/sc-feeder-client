@@ -311,6 +311,8 @@ function followJump(now: number): void {
     position: service.position(), known: routeJumpTarget(),
   };
   const after = afterJump.step(reading, stepJump(reading), jumpLine(now));
+  // after the line above: where the jump began is read off the position as it was
+  if (reading.stage === 'travelling') service.jumping(now);
   if (after === 'left') service.leftBody();
   else if (after) service.estimate(after, now);
 }
@@ -321,7 +323,7 @@ function source(): Source {
   const { position, point, kind, near, carry } = on;
   const m = motion(Date.now());
   // a last place stands still: no speed, course or climb
-  return { position, point, kind, near, heading: m?.heading ?? null, speed: carry ? m?.speed ?? null : null, aboard: !!m?.aboard, climb: carry?.climb, course: carry?.course, drift: carry?.drift, velocity: carry?.straight?.v };
+  return { position, point, kind, near, heading: m?.heading ?? null, speed: carry ? m?.speed ?? null : null, aboard: !!m?.aboard, climb: carry && !carry.noClimb ? carry.climb : undefined, course: carry?.course, drift: carry?.drift, velocity: carry?.straight?.v };
 }
 
 /** An old last place stays on this PC: what others see of an ended position, and for how long, is the server's. */

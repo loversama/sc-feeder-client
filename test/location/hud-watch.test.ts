@@ -268,3 +268,14 @@ test('a row that contradicts the system\'s: nothing is taken, however steady', (
   assert.ok(c.accept({ root: space, zones: [space] }, 1000, 0, body.system), 'the system\'s own row twice is no contradiction');
   assert.deepEqual(parseHud(['Zone: sector_1 Pos: 90.0km 90.0km 0.0km', 'Zone: cluster_2 Pos: 90.0km 90.0km 0.0km']).zones, []);
 });
+
+test('once a minute the log says how many readings came and how many brought the same point while flying', async () => {
+  const lines: string[] = [];
+  const { run } = rig({ motion: () => ({ speed: 400, quantum: false }), log: (l) => lines.push(l) });
+  await run(65_000);
+  const told = lines.filter((l) => l.startsWith('display readings'));
+  assert.equal(told.length, 1);
+  const [reads, same] = told[0]!.match(/\d+/g)!.map(Number);
+  // the picture never changes: every reading after the first is the same point
+  assert.ok(reads! > 30 && same === reads! - 1, told[0]);
+});
