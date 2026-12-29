@@ -319,7 +319,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     } else if (!n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS) n.straight = drifting ? { ...s, held: true } : null;
   } else if (drifting && c.course !== undefined) n.straight = { speed: c.speed, course: c.course, held: true };
   // on its way up past them: it goes on the way and as steeply as it last said, with the wide ± of not knowing
-  if (unsaid && !n.straight && c.bodyId && c.course !== undefined && (c.climbed ?? c.climb) > 0) n.straight = { speed: c.speed, course: c.course, up: c.climbed ?? c.climb, held: true, lost: true };
+  if (unsaid && !n.straight && c.bodyId && c.course !== undefined && c.speed >= HOVER_SPEED && (c.climbed ?? c.climb) > 0) n.straight = { speed: c.speed, course: c.course, up: c.climbed ?? c.climb, held: true, lost: true };
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   n.course = n.drift = undefined;

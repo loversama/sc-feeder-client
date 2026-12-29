@@ -8,7 +8,7 @@ import { getTelemetrySettings, getCurrentLogPath, getLearnedTurns, setLearnedTur
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getGameBuild, getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
-import { LocationService } from './location-service';
+import { ENDS_BRIDGE, LocationService } from './location-service';
 import { turnStore } from './learned-turns';
 import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { HudWatch, HUD_EVERY_MS } from './hud-watch';
@@ -368,9 +368,13 @@ export function initLocation(): void {
     else unwatchGame('location');
   });
   moments = momentWatch();
-  onOwnShipLost((name) => moments?.shipLost(name));
+  onOwnShipLost((name) => {
+    service.quiet();
+    moments?.shipLost(name);
+  });
   getTelemetryService()?.on('event', (e: MomentEvent) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
+    if (ENDS_BRIDGE.has(e.type)) service.quiet();
     moments?.event(e);
     // after the death marker has taken the spot
     if (e.type === 'player_dead' || e.type === 'player_respawn') playerElsewhere();

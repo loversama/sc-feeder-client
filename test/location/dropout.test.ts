@@ -244,3 +244,32 @@ test('15 s without telemetry: never a step back, the ± covers what can have bee
   for (let i = 0; i < 100; i++) step();
   assert.equal(service.position(), null);
 });
+
+test('no silence is flown through after death, a jump, leaving the ship or the end of the game', () => {
+  for (const end of ['downed', 'dead', 'jump', 'seat or ship', 'game closed'] as const) {
+    let now = T, running = true, m: Motion | null = { aboard: true, coupled: true, landed: false, quantum: false, speed: 300, climb: 0, altitude: 5000, heading: 90 };
+    const service = new LocationService({ readClipboard: () => '', clipboardSeq: () => null, enabled: () => true, gameRunning: () => running, streaming: () => true, motion: () => m, places: () => [], system: () => body.system, now: () => now });
+    service.tick();
+    service.take(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T);
+    const step = () => { now += 250; service.tick(); };
+    for (let i = 0; i < 20; i++) step();
+    const last = service.position()!;
+    m = null;
+    // (the game takes a moment to be known as closed; the manager hears the events)
+    if (end === 'game closed') running = false;
+    else if (end === 'dead') service.elsewhere();
+    else if (end === 'jump') service.jumping(now);
+    else service.quiet();
+    for (let i = 0; i < 8; i++) step();
+    assert.equal(service.said(now), null, end);
+    const p = service.position();
+    if (p) assert.deepEqual([p.lat, p.lon], [last.lat, last.lon], end);
+  }
+});
+
+test('passing the reported heights while all but standing keeps no climb, and stays a number', () => {
+  let c: Carry = { ...startCarry(pointOf(body, { lat: 10, lon: 20, height: 30_000 }, T), T, body.system), speed: 0, course: 90, climbed: 50 };
+  c = carryOn(c, { aboard: true, coupled: true, landed: false, quantum: false, speed: 200, climb: 0, altitude: null, heading: null }, T + 1000);
+  assert.ok(!c.straight?.lost);
+  assert.ok(Number.isFinite(c.height) && Number.isFinite(c.error));
+});
