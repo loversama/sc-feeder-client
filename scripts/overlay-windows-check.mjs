@@ -67,6 +67,13 @@ const up = async (app, part, what) => {
   return shown?.[0];
 };
 
+const noneAfterStart = async (when) => {
+  const app = await start();
+  await sleep(6000);
+  for (const [part, name] of [[PARTY, 'party / org'], [DEBUG, 'event'], ['compass.html', 'compass']]) check((await app.windows(part)).length === 0, `${when}: no ${name} window`);
+  await app.stop();
+};
+
 try {
   config({ overlayEnabled: true, partyOverlayEnabled: true, partyOverlayPartyEnabled: true });
   let app = await start();
@@ -101,13 +108,15 @@ try {
     const inside = !!w && w.b.x >= s.b.x && w.b.x + w.b.width <= s.b.x + s.b.width && w.b.y >= s.b.y && w.b.y + w.b.height <= s.b.y + s.b.height;
     check(inside, `picked screen ${i + 1}: the window stands inside it`, inside ? '' : JSON.stringify({ window: w?.b, screen: s.b }));
   }
+  // switched off in the settings, then a restart
+  await app.call('party-overlay:set-settings', { partyOverlayEnabled: false, partyOverlayPartyEnabled: false });
+  await app.call('telemetry:set-settings', { overlayEnabled: false, compassOverlay: false });
   await app.stop();
+  await noneAfterStart('restarted with everything off');
 
-  config({ overlayEnabled: false, partyOverlayEnabled: false, partyOverlayPartyEnabled: false, compassOverlay: false });
-  app = await start();
-  await sleep(6000);
-  for (const [part, name] of [[PARTY, 'party / org'], [DEBUG, 'event'], ['compass.html', 'compass']]) check((await app.windows(part)).length === 0, `started with everything off: no ${name} window`);
-  await app.stop();
+  // as an older version left it: the switches off, its own one-time changes already made
+  config({ overlayEnabled: false, partyOverlayEnabled: false, partyOverlayPartyEnabled: false, compassOverlay: false, partyOverlayEnabledTouched: true, partyOverlayDefaultOnMigrated: true, partyOverlaySplitDone: true });
+  await noneAfterStart('settings of an older version, all off');
 } catch (err) {
   console.error(err.message);
   failed++;
