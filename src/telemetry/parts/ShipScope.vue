@@ -219,8 +219,9 @@ const ariaLabel = computed(() => {
       <path :d="majorTicks" class="tick-major" />
       <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
     </svg>
-    <!-- A line broken by the letters is painted where it stands, not turned as a picture: that would fray it. -->
-    <svg v-if="dial?.ring && !compact" class="layer" data-own viewBox="-17 -17 234 234"><circle :cx="C" :cy="C" :r="dial.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" :stroke-dashoffset="-rot - 7.5" stroke-width="1.2" /></svg>
+    <!-- A line broken by the letters is painted where it stands, not turned as a picture: that would fray it. Without a heading the
+         gaps stand square again, not where the letters were last. -->
+    <svg v-if="dial?.ring && !compact" class="layer" data-own viewBox="-17 -17 234 234"><circle :cx="C" :cy="C" :r="dial.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" :stroke-dashoffset="(hasHeading ? -rot : 0) - 7.5" stroke-width="1.2" /></svg>
     <span v-for="(l, i) in hasHeading ? CARDINALS : []" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
       <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)`, top: lettersTop }">{{ l }}</b>
     </span>
