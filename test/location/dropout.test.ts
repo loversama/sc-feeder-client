@@ -222,3 +222,25 @@ test('a short silence of the telemetry is flown through, a longer one says how f
   assert.equal(much.lon, later.lon, 'then held');
   assert.ok(much.error >= later.error + 1700, `${later.error} ${much.error}`);
 });
+
+test('15 s without telemetry: never a step back, the ± covers what can have been flown, and after longer it says it has nothing', () => {
+  let now = T, m: Motion | null = { aboard: true, coupled: true, landed: false, quantum: false, speed: 300, climb: 0, altitude: 5000, heading: 90 };
+  const service = new LocationService({ readClipboard: () => '', clipboardSeq: () => null, enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => m, places: () => [], system: () => body.system, now: () => now });
+  service.tick();
+  service.take(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T);
+  const step = () => { now += 250; service.tick(); return service.position(); };
+  for (let i = 0; i < 20; i++) step();
+  const start = service.position()!, from = now;
+  m = null;
+  let last = start;
+  for (let i = 0; i < 60; i++) {
+    const p = step()!;
+    assert.ok(p.lon >= last.lon, 'no step back');
+    // the truth, flown on as before, is within the ±
+    const truly = 300 * ((now - from) / 1000), shown = ((p.lon - start.lon) * Math.PI * body.radius) / 180;
+    assert.ok(Math.abs(truly - shown) <= p.error + 1, `${(now - from) / 1000} s: ${Math.round(truly - shown)} m off, ±${p.error}`);
+    last = p;
+  }
+  for (let i = 0; i < 100; i++) step();
+  assert.equal(service.position(), null);
+});
