@@ -344,7 +344,7 @@ function source(): Source {
   const on = service.onMap();
   if (!on) return null;
   const { position, point, kind, near, carry } = on;
-  const m = motion(Date.now());
+  const m = service.said(Date.now());
   // a last place stands still: no speed, course or climb
   return { position, point, kind, near, heading: m?.heading ?? null, speed: carry ? m?.speed ?? null : null, aboard: !!m?.aboard, climb: carry && !carry.noClimb ? carry.climb : undefined, course: carry?.course, drift: carry?.drift, velocity: carry?.straight?.v };
 }

@@ -329,7 +329,8 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     // no climb from the game: what two readings showed, else it is not known
     const kept = n.straight?.lost ? Math.min(n.speed, (n.straight.up! * n.speed) / n.straight.speed) : n.straight?.up;
     const read = m.heading === null ? kept : undefined;
-    const climb = sane(m.climb) ? m.climb : read ?? 0;
+    // (above the heights it reports the game says "climb 0" whatever the ship does: what was kept counts)
+    const climb = n.straight?.lost ? kept! : sane(m.climb) ? m.climb : read ?? 0;
     n.noClimb = !sane(m.climb) && read === undefined;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
     // coupled, the ship goes where its nose points, a turn included: standing still would be further off

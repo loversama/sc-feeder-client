@@ -143,10 +143,7 @@ export class LocationService {
       return;
     }
     this.#liveSince ??= now;
-    let motion = this.#d.motion(now);
-    if (motion) this.#heard = { motion, at: now };
-    // the altitude of before is not this moment's: the climb goes on, the old reading is left out
-    else if (this.#heard && now - this.#heard.at <= BRIDGE_MS) motion = { ...this.#heard.motion, altitude: null, above: null };
+    const motion = this.said(now);
     if (this.#carry && motion) {
       const before = this.#carry.ended;
       this.#carry = carryOn(this.#carry, motion, now);
@@ -352,6 +349,17 @@ export class LocationService {
 
   get carried(): Carry | null {
     return this.#carry;
+  }
+
+  /** What telemetry says, and through a short silence what it said last. */
+  said(now: number): Motion | null {
+    const motion = this.#d.motion(now);
+    if (motion) {
+      this.#heard = { motion, at: now };
+      return motion;
+    }
+    // the altitude of before is not this moment's: the climb goes on, the old reading is left out
+    return this.#heard && now - this.#heard.at <= BRIDGE_MS ? { ...this.#heard.motion, altitude: null, above: null } : null;
   }
 
   position(): LivePosition | null {

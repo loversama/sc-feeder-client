@@ -198,7 +198,7 @@ test('climbing past the heights telemetry says, the ship goes on as it was going
   let c = carryOn(read, said, T + 250);
   for (let t = 1; t <= 10; t++) c = carryOn(c, { ...said, altitude: 30_000 + 300 * t }, T + t * 1000);
   const at = { lon: c.lon, height: c.height, error: c.error };
-  const unsaid: Motion = { ...said, speed: 1000, climb: null, altitude: null, heading: null };
+  const unsaid: Motion = { ...said, speed: 1000, climb: 0, altitude: null, heading: null };
   for (let t = 11; t <= 30; t++) c = carryOn(c, unsaid, T + t * 1000);
   assert.ok(c.lon > at.lon && c.height > at.height + 10_000, `${c.lon - at.lon} ${c.height - at.height}`);
   assert.ok(c.error > at.error + 10_000, 'and says how little is known');
@@ -217,6 +217,7 @@ test('a short silence of the telemetry is flown through, a longer one says how f
   m = null;
   const bridged = run(8);
   assert.ok(bridged.lon > before.lon, 'on its way');
+  assert.equal(service.said(now)?.speed, 300, 'and what is sent still says so');
   const later = run(4), much = run(6);
   assert.equal(much.lon, later.lon, 'then held');
   assert.ok(much.error >= later.error + 1700, `${later.error} ${much.error}`);
