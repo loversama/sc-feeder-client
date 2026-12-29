@@ -17,6 +17,5 @@ export const V051: Release = {
     { on: true, text: 'A calmer compass that stays up while the game\'s menu is open.' },
     { on: true, text: 'Spending updates by itself.' },
     { on: true, text: 'More places are recognised by name in the feed.' },
-    { on: true, text: 'Automatic position types more carefully, and on foot only once your chat has answered.' },
   ],
 };

@@ -13,7 +13,6 @@ import { turnStore } from './learned-turns';
 import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { HudWatch, HUD_EVERY_MS } from './hud-watch';
 import { readCorner, releaseReader } from './hud-capture';
-import { chatBefore, chatLearned, chatLesson } from './chat-look';
 import { ctrlGuard } from './ctrl-guard';
 import { namesDisplayInfo } from '../telemetry/user-cfg';
 import type { View } from '../../../shared/location/hud-view';
@@ -208,7 +207,6 @@ function autoAsk(win: WinKeys): AutoAsk {
     keys: {
       send,
       pasteScan: win.pasteScan,
-      chat: () => chatBefore(win.frontWindow()),
       down: win.down,
       anyHeld: (except) => win.anyHeld(except),
       mouseHeld: win.mouseHeld,
@@ -228,8 +226,6 @@ function autoAsk(win: WinKeys): AutoAsk {
       return s.locationAutoAsk && s.locationFromClipboard;
     },
     elsewhere: () => hud.working,
-    chatLearned,
-    chatLesson,
     gameRunning: isGameRunning,
     situation,
     moment,
