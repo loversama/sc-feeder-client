@@ -1,30 +1,23 @@
 /**
- * Puts the one command into the game's chat: Enter, paste, Enter. Never letter by letter. It can send `/showlocation` and
- * nothing else; no argument reaches it. The only keys ever pressed are Enter and Ctrl+V. Once the app has learned what the
- * open chat box looks like, after the first Enter no key at all until that box has been SEEN on the screen: with no box,
- * Ctrl and V are flight keys and a second Enter could confirm whatever is open. Before it has learned that (or where the
- * screen can't be read) the box can only be waited for: then only where the caller says a stray key does little.
- * No Electron or native import: the keys, the clipboard and the look at the screen come in as functions.
+ * Puts the one command into the game's chat: Enter, paste, Enter. Never letter by letter: with the chat window hidden,
+ * letters would act as flight keys. It can send `/showlocation` and nothing else; no argument reaches it. The only keys
+ * ever pressed are Enter and Ctrl+V: a key that leaves a chat box opens the game's menu when no box is open. Ordinary
+ * key presses with fixed pauses. No Electron or native import: the keys and the clipboard come in as functions.
  */
 export const COMMAND = '/showlocation';
 
 export const SCAN = { enter: 0x1c, ctrl: 0x1d } as const;
 
 /** Our own keys as Windows names them when held: not the player's while we hold them. */
-const OWN_ENTER = [0x0d] as const;
-const OWN_PASTE = [0x11, 0xa2, 0x56] as const;
+const OWN = { enter: [0x0d], paste: [0x11, 0xa2, 0x56] } as const;
 /** The player's own keys that leave the chat box by themselves. */
 const LEAVES = [0x0d, 0x1b] as const;
-/** F1, F2, F11: a menu they opened would take our Enter. */
-const MENUS = [0x70, 0x71, 0x7a] as const;
 
 export type Keys = {
   /** One key by its scan code. False when Windows refused it. */
   send(scan: number, up: boolean): boolean;
-  /** The scan code that types V in the layout of the window in front; null when it has none. */
+  /** The scan code of the V key on this keyboard layout. */
   pasteScan(): number | null;
-  /** A picture of the screen before our Enter, to see the chat box by. */
-  chat(): Promise<ChatEye>;
   /** The game still has the keyboard. */
   gameInFront(): boolean;
   /** Any key or mouse button down right now, but for these. */
@@ -46,30 +39,17 @@ export type Keys = {
 };
 
 /** 'away': another window came in front after the first Enter, so the chat box could not be shut. */
-/** 'unseen': our Enter brought no chat box to be seen. 'not learned': it would have had to be taken on trust, and may not. */
-export type Typed = 'typed' | 'interrupted' | 'away' | 'refused' | 'layout' | 'unseen' | 'not learned';
-export type ChatEye = {
-  /** False: the app does not know the box, or can't read the screen; `seen` then only keeps the picture and says yes. */
-  learned: boolean;
-  /** Is the box there now? */
-  seen(): Promise<boolean>;
-  /** It never showed. */
-  missed(): void;
-};
+export type Typed = 'typed' | 'interrupted' | 'away' | 'refused' | 'layout';
 /** What got in the way, for the log. */
 export type Disturbance = 'key' | 'mouse button' | 'stick' | 'window' | 'copy' | 'steering';
 
-/** Nothing is pasted sooner than this after Enter, seen or not: the box takes its text a little after it shows. */
-export const OPEN_MS = 200;
-/** A box not seen by now is not pasted into. */
-export const SEEN_MS = 600;
 /**
- * Where the box can't be seen it is waited for this long. The game reads the key with one frame, draws the box with a
- * later one and takes text with the next: about three frames, so this covers a game down to 5 frames a second.
+ * Time for the chat box to open: shorter, and a paste could reach the game as movement keys. The game reads the key with
+ * one frame, draws the box with a later one and takes text with the next. In play 200 ms was answered 4 times
+ * of 8 and 600 ms 5 times of 6; but in a replayed flight the player's own keys broke off nearly every try of 600 ms,
+ * and no more at 400 ms than at 250.
  */
-export const BLIND_MS = 600;
-/** One that shows up this late is still shut again. */
-export const LATE_MS = 3000;
+export const OPEN_MS = 400;
 /** Between the paste and the Enter that sends: too early only sends an empty line. */
 export const PASTE_MS = 100;
 export const KEY_MS = 30;
@@ -77,19 +57,20 @@ export const KEY_MS = 30;
 export const WATCH_MS = 10;
 
 /**
- * Everything is looked at all the way through. Broken off before the paste, nothing is pasted, and one Enter shuts the
- * empty box only if the box is seen (not merely assumed). Broken off after it, the command is complete and goes out ('typed'), at once when a
- * key could still add to it. A player's key while the box is open may have left a character in it, which that Enter then
- * posts. The player's own Enter or Escape has left the box: nothing more is pressed. With another window in front nothing
- * is pressed either. A box that is not seen is left alone: should it be there after all, the player shuts it.
+ * Everything is looked at all the way through. Broken off before the paste, nothing is pasted and one Enter shuts the
+ * empty box. Broken off after it, the command is complete and goes out ('typed'), at once when a key could still add to
+ * it. A player's key while the box is open may have left a character in it, which that Enter then posts: nothing else
+ * that could take it out is safe with the box shut. The player's own Enter or Escape has left the box: nothing more is
+ * pressed. With another window in front nothing is pressed either.
+ * First to last key: about 590 ms.
  */
-export async function sendShowLocation(k: Keys, stopped?: (why: Disturbance) => void, blind = true): Promise<Typed> {
-  if (!k.pasteScan()) return 'layout';
+export async function sendShowLocation(k: Keys, stopped?: (why: Disturbance) => void): Promise<Typed> {
+  const v = k.pasteScan();
+  if (!v) return 'layout';
 
   let ours: number | null = null;
   let why: Disturbance | null = null;
   let keyed = false;
-  let menu = false;
   let left = false;
   const look = (own: readonly number[] = []) => {
     const mouse = !!k.mouseHeld?.();
@@ -97,7 +78,6 @@ export async function sendShowLocation(k: Keys, stopped?: (why: Disturbance) => 
     const key = held && !mouse;
     keyed ||= key;
     left ||= LEAVES.some((vk) => !(own as readonly number[]).includes(vk) && k.down?.(vk));
-    menu ||= MENUS.some((vk) => k.down?.(vk));
     why ??= !k.gameInFront() ? 'window' : mouse ? 'mouse button' : key ? 'key' : k.sticks?.() ? 'stick' : ours !== null && k.clipboardSeq() !== ours ? 'copy' : k.moved?.() ? 'steering' : null;
     return why;
   };
@@ -115,85 +95,39 @@ export async function sendShowLocation(k: Keys, stopped?: (why: Disturbance) => 
     await wait(KEY_MS, own);
     return k.send(scan, true) && down;
   };
-
-  if (look()) {
-    stopped?.(why!);
-    return 'interrupted';
-  }
-  const eye = await k.chat();
-  if (!eye.learned && !blind) return 'not learned';
-  // the look took a moment: everything is asked once more before the first key
-  if (look()) {
-    stopped?.(why!);
-    return 'interrupted';
-  }
-  /** Shuts the box, which has just been seen: only with the game in front and not already left by the player. */
-  const shut = async (result: 'interrupted' | 'refused' | 'unseen'): Promise<Typed> => {
+  const giveUp = async (result: 'interrupted' | 'refused'): Promise<Typed> => {
     if (why) stopped?.(why);
     if (!k.gameInFront()) return 'away';
-    if (!left && !menu) await tap(SCAN.enter, OWN_ENTER);
+    if (!left) await tap(SCAN.enter, OWN.enter);
     return result;
   };
 
+  if (look()) {
+    stopped?.(why!);
+    return 'interrupted';
+  }
   k.writeClipboard(COMMAND);
   ours = k.clipboardSeq();
-  if (!(await tap(SCAN.enter, OWN_ENTER))) return 'refused';
-  const began = k.now?.();
-  let waited = 0;
-  const since = () => (began === undefined ? waited : k.now!() - began);
-  const pause = async (ms: number) => {
-    await wait(ms);
-    waited += ms;
-  };
-  await pause(OPEN_MS);
-  let seen = false;
-  if (!eye.learned) {
-    // broken off here, the box has most likely opened all the same: shutting it at once is less harm than leaving every
-    // key the player presses next to be typed into it
-    while (!why && since() < BLIND_MS) await pause(WATCH_MS * 5);
-    seen = await eye.seen();
-  } else {
-    // the player's own Enter or Escape, or another window: there is nothing left to look for
-    while (!(seen = await eye.seen()) && !left && why !== 'window' && since() < (why ? LATE_MS : SEEN_MS)) await pause(WATCH_MS * 5);
+  if (!(await tap(SCAN.enter, OWN.enter))) return 'refused';
+  await wait(OPEN_MS);
+  if (look()) return giveUp('interrupted');
+  let pasted = false;
+  try {
+    pasted = k.send(SCAN.ctrl, false) && (await tap(v, OWN.paste));
+  } finally {
+    k.send(SCAN.ctrl, true);
   }
-  look();
-  if (seen && !why) {
-    const v = k.pasteScan();
-    if (!v) return shut('refused');
-    let pasted = false;
-    try {
-      pasted = k.send(SCAN.ctrl, false) && (await tap(v, OWN_PASTE));
-    } finally {
-      k.send(SCAN.ctrl, true);
-    }
-    if (!pasted) return shut('refused');
-    // copied meanwhile: what is in the box may be theirs, so nothing sends it
-    if (k.clipboardSeq() !== ours) {
-      stopped?.('copy');
-      return k.gameInFront() ? 'interrupted' : 'away';
-    }
-    await wait(PASTE_MS, [], () => keyed || why === 'window');
-    look();
-    if (why) stopped?.(why);
-    if (!k.gameInFront()) return 'away';
-    // their own Enter has sent it, or their Escape has dropped it
-    if (left) return 'typed';
-    return (await tap(SCAN.enter, OWN_ENTER)) ? 'typed' : shut('refused');
-  }
-  if (seen) return shut('interrupted');
-  if (why) {
-    stopped?.(why);
+  if (!pasted) return giveUp('refused');
+  // copied while the paste key was down: what is in the box may be theirs, so nothing sends it
+  if (k.clipboardSeq() !== ours) {
+    stopped?.('copy');
     return k.gameInFront() ? 'interrupted' : 'away';
   }
-  // not seen in time: nothing is pasted. A box that shows up late is shut, anything else is left alone.
-  while (!left && !why && since() < LATE_MS) {
-    await pause(WATCH_MS * 10);
-    if (await eye.seen()) {
-      look();
-      if (!why) return shut('unseen');
-    }
-  }
+  await wait(PASTE_MS, [], () => keyed || why === 'window');
+  look();
   if (why) stopped?.(why);
-  else eye.missed();
-  return 'unseen';
+  if (!k.gameInFront()) return 'away';
+  // their own Enter has sent it, or their Escape has dropped it
+  if (left) return 'typed';
+  return (await tap(SCAN.enter, OWN.enter)) ? 'typed' : giveUp('refused');
 }

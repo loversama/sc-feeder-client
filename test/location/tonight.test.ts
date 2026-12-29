@@ -50,7 +50,6 @@ test('tonight’s flight again: readings come, and seldom a broken try', async (
         }
         return true;
       },
-      chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
       pasteScan: () => 0x2f,
       down: () => false,
       anyHeld: held,
@@ -63,8 +62,6 @@ test('tonight’s flight again: readings come, and seldom a broken try', async (
       inputIdleMs: () => 0,
     },
     now: () => now,
-    chatLearned: () => true,
-    chatLesson: () => undefined,
     on: () => true,
     gameRunning: () => true,
     situation: () => ({ situation: 'flying', fixAt, position: { error: now - fixAt >= 120_000 ? 3000 : 100, height: 1000 }, standingSince: null, arrivedAt: null, liveSince: 0, gapS: 30, inTown: false, footFixes: null }),
@@ -79,6 +76,7 @@ test('tonight’s flight again: readings come, and seldom a broken try', async (
     log: (line) => void lines.push(line),
   };
   const auto = new AutoAsk(deps);
+  auto.playerRead();
   auto.playerRead();
   const end = start + MINUTES.length * 60_000;
   while (now < end) {

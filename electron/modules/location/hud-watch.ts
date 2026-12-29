@@ -27,6 +27,9 @@ export const HUD_LOST_MS = 5000;
 export const LOOK_MS = 60_000;
 export const LOOK_LATE_MS = 5 * 60_000;
 export const LOOK_EARLY_FOR_MS = 5 * 60_000;
+/** Once read in this game session, the text is most likely still switched on: looked for this often, for this long. */
+export const LOOK_AGAIN_MS = 10_000;
+export const LOOK_AGAIN_FOR_MS = 10 * 60_000;
 /** After the text goes away (a menu over it, mostly) it is looked for a few times soon, before the rare looks. */
 const AFTER_LOSS_MS = [1000, 1000, 1000, 1000, 1000, 10_000, 10_000, 10_000];
 /** Back in the game after being elsewhere: this long to read again before anything is typed. */
@@ -196,7 +199,8 @@ export class HudWatch {
     }
     this.#known = null;
     this.#searchSince ??= now;
-    this.#nextAt = now + (now - this.#searchSince < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
+    const since = now - this.#searchSince;
+    this.#nextAt = now + (this.#everRead ? (since < LOOK_AGAIN_FOR_MS ? LOOK_AGAIN_MS : LOOK_MS) : since < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
   }
 
   /** Counts only: no place goes into the log. */

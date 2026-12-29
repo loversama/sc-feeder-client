@@ -83,14 +83,11 @@ function app(start: Content = { text: 'my note' }) {
         }
         return true;
       },
-      chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
       pasteScan: () => 0x2f, gameInFront: () => o.front, anyHeld: () => o.held, capsLock: () => false,
       down: (vk) => o.down.has(vk), clipboardSeq: () => clip.c.seq, writeClipboard: (text) => void clip.set({ text }),
       sleep: async (ms) => { o.now += ms; run(); },
     },
     now: () => o.now,
-    chatLearned: () => true,
-    chatLesson: () => undefined,
     on: () => true,
     gameRunning: () => true,
     situation,
@@ -478,7 +475,7 @@ test('route: after an unanswered try nothing more is typed, though a route waits
   g.o.game = [];
   g.o.routeSince = g.o.now;
   await g.until(g.o.now + 120_000);
-  assert.match(g.lines.join(' | '), /no answer, again in 3 minutes/);
+  assert.match(g.lines.join(' | '), /no answer, no further try until the next landing/);
   assert.equal(tries(g.lines), 1, g.lines.join(' | '));
 });
 
