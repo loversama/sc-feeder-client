@@ -39,6 +39,7 @@ export const SEARCH_INDEX: SearchItem[] = [
   { category: 'telemetry', title: 'Share telemetry with VOIDLOG.GG', anchor: 'telemetry-share', words: 'auec wallet balance snapshot' },
   { category: 'telemetry', title: 'Figure colours', anchor: 'figure-colours', words: 'armour 3d model on foot real violet theme' },
   { category: 'telemetry', title: 'Record telemetry to files', anchor: 'telemetry-record', words: 'recordings folder log' },
+  { category: 'telemetry', title: 'Place names on arrival', anchor: 'place-names', words: 'title style film movie caption jump off' },
   { category: 'telemetry', title: 'In-game debug overlay', anchor: 'debug-overlay', words: 'hotkey show hide' },
   { category: 'telemetry', title: 'In-game party and org overlay', anchor: 'party-overlay', words: 'party org hotkey display size compact' },
   { category: 'telemetry', title: 'Game.log change tracking', anchor: 'log-diff', words: 'patch compare report diff' },

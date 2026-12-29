@@ -317,6 +317,7 @@ export class TelemetryService extends EventEmitter {
     }
     const handle = client.openStream(
       (frame, bytes, raw) => {
+        if (raw && handle === this.#stream) this.onRaw?.(raw, this.#opts.now());
         if (raw && handle === this.#stream) this.#readLocal(raw, obj(obj(obj(frame.vehicle).state).master_mode).mode === 'VEHICLE_MASTER_MODE_NAVIGATION');
         this.#onFrame(frame, bytes, handle);
       },
@@ -327,6 +328,9 @@ export class TelemetryService extends EventEmitter {
 
   /** Told after every frame while the app's Map page listens (own-map.ts). Not an event: nothing else may hook in. */
   onLocal: ((now: number) => void) | null = null;
+
+  /** Each frame as it came, for the camera probe of test builds only (camera-probe.ts). */
+  onRaw: ((raw: Uint8Array, now: number) => void) | null = null;
 
   /** Its own pacing (four a second during a jump, else on change), apart from the app's Map page. */
   #mapFrames = new MapFrames();
