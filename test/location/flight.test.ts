@@ -429,3 +429,18 @@ test('a jump to a city, down, out, in again and up: every reading counts at once
     if (t % 45 === 30) reading(3 + t / 20, `up ${t}`);
   }
 });
+
+test('a jump no motion was heard of: the old position is over, not sent on after it', () => {
+  const city = siteNamed(['Area18'], 'stanton')!;
+  const { o, s, run } = service('stanton');
+  o.motion = { ...flight, speed: 200 };
+  s.take(pointOf(city.body, { lat: city.lat, lon: city.lon, height: city.height + 3000 }, o.now), o.now);
+  run(30);
+  s.jumping(o.now);
+  run(5);
+  assert.equal(s.position(), null);
+  // a reading at the end of the jump stays, though the trip is still shown as under way
+  s.take(pointOf(city.body, { lat: city.lat + 1, lon: city.lon, height: city.height + 3000 }, o.now), o.now);
+  s.jumping(o.now);
+  assert.ok(s.position());
+});
