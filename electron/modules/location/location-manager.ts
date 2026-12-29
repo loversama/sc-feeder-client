@@ -334,6 +334,8 @@ function followJump(now: number): void {
     position: service.position(), known: routeJumpTarget(),
   };
   const after = afterJump.step(reading, stepJump(reading), jumpLine(now));
+  // after the line above: where the jump began is read off the position as it was
+  if (reading.stage === 'travelling') service.jumping(now);
   if (after === 'left') service.leftBody();
   else if (after) service.estimate(after, now);
 }

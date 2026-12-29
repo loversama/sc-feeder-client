@@ -369,14 +369,14 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
       n.height0 = n.height;
     } else n.height = n.height0 + (m.altitude - n.altitude0);
   }
-  // a named place is as wide as a city: how high a ship is over it, only the ship says
-  const own = m.above ?? null;
-  // (a radar that has lost the ground repeats the altitude, which counts from somewhere else)
-  if (n.site !== undefined && own !== null && sane(own) && !(own > 50 && sane(m.altitude) && Math.abs(own - m.altitude) < 1)) {
-    n.height = n.site + own;
-    // and the altitude's changes count on from here, should the radar lose the ground
-    if (sane(m.altitude)) (n.altitude0 = m.altitude), (n.height0 = n.height);
+  // A named place is as wide as a city and its ground is not where the ship is. The game's altitude counts from the
+  // same level as ours, so it is the height; without it, the place's ground and the radar over it.
+  if (n.site !== undefined && m.aboard) {
+    if (sane(m.altitude)) (n.height = m.altitude), (n.altitude0 = m.altitude), (n.height0 = m.altitude);
+    else if (m.above != null && sane(m.above)) n.height = n.site + m.above;
   }
+  // never under the ground the ship's own radar shows (the altitude less it)
+  if (m.aboard && m.above != null && sane(m.above) && sane(m.altitude)) n.height = Math.max(n.height, m.altitude - m.above);
   const body = c.bodyId ? bodyById(c.bodyId) : null;
   // out of the body's space: from here on a point in the system, which the planet no longer carries round
   if (body && body.radius + n.height > body.zone * LEAVE_ZONE) {
