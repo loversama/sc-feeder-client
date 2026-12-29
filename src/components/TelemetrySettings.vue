@@ -392,7 +392,7 @@ onUnmounted(() => clearInterval(timer));
           <el-option label="Movie, white, bottom left" value="movie" />
         </el-select>
       </SettingRow>
-      <div class="s-actions">
+      <div v-if="settings.placeTitle" class="s-actions">
         <el-button size="small" data-test="place-title-test" @click="api.invoke('place-title:test')">Show it</el-button>
       </div>
       <p class="s-note">Some game place names from <a href="https://github.com/GrakePch/star-big-title" target="_blank" rel="noopener">star-big-title</a> by GrakePCH (MIT).</p>
