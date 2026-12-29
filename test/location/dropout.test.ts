@@ -191,3 +191,33 @@ test('read once a second, a decoupled ship still learns its way, keeps it, and f
   const flown = ((c.lon - 20) * Math.PI * body.radius) / 180;
   assert.ok(Math.abs(flown - 145 * 19) < 150, `${Math.round(flown)} m`);
 });
+
+test('climbing past the heights telemetry says, the ship goes on as it was going, not standing', () => {
+  const read = startCarry(pointOf(body, { lat: 0, lon: 20, height: 30_000 }, T), T, body.system);
+  const said: Motion = { aboard: true, coupled: true, landed: false, quantum: false, speed: 500, climb: 300, altitude: 30_000, heading: 90 };
+  let c = carryOn(read, said, T + 250);
+  for (let t = 1; t <= 10; t++) c = carryOn(c, { ...said, altitude: 30_000 + 300 * t }, T + t * 1000);
+  const at = { lon: c.lon, height: c.height, error: c.error };
+  const unsaid: Motion = { ...said, speed: 1000, climb: null, altitude: null, heading: null };
+  for (let t = 11; t <= 30; t++) c = carryOn(c, unsaid, T + t * 1000);
+  assert.ok(c.lon > at.lon && c.height > at.height + 10_000, `${c.lon - at.lon} ${c.height - at.height}`);
+  assert.ok(c.error > at.error + 10_000, 'and says how little is known');
+  // standing up there is not carried on
+  const still = carryOn(c, { ...unsaid, speed: 0 }, T + 31_000);
+  assert.deepEqual([still.lon, still.height], [c.lon, c.height]);
+});
+
+test('a short silence of the telemetry is flown through, a longer one says how far the ship may be', () => {
+  let now = T, m: Motion | null = { aboard: true, coupled: true, landed: false, quantum: false, speed: 300, climb: 0, altitude: 5000, heading: 90 };
+  const service = new LocationService({ readClipboard: () => '', clipboardSeq: () => null, enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => m, places: () => [], system: () => body.system, now: () => now });
+  service.tick();
+  service.take(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T);
+  const run = (s: number) => { for (let i = 0; i < s * 4; i++) { now += 250; service.tick(); } return service.position()!; };
+  const before = run(5);
+  m = null;
+  const bridged = run(8);
+  assert.ok(bridged.lon > before.lon, 'on its way');
+  const later = run(4), much = run(6);
+  assert.equal(much.lon, later.lon, 'then held');
+  assert.ok(much.error >= later.error + 1700, `${later.error} ${much.error}`);
+});
