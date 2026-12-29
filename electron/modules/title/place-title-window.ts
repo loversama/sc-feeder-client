@@ -1,6 +1,6 @@
 /**
  * The window a place's name appears in: the game's whole picture, transparent, click-through, never focused. It is
- * made for one showing and destroyed after it, so nothing runs in between.
+ * made for one showing and destroyed a moment after it, so nothing runs in between.
  */
 import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
@@ -12,6 +12,7 @@ import { gameWindow } from '../location/game-window';
 import { isGameWindow, winKeys } from '../location/win-keys';
 import { getPartyOverlayBounds } from '../overlay/party-overlay-window';
 import { getOverlayBounds } from '../telemetry/overlay-window';
+import { keep, retire } from '../overlay/overlay-close';
 import { gameIsInFront, keepRight, type PlaceTitle } from '../../../shared/place-title';
 
 const MODULE_NAME = 'PlaceTitle';
@@ -49,8 +50,7 @@ export function closePlaceTitle(): void {
   if (watching) clearInterval(watching);
   if (alarmed) clearTimeout(alarmed);
   watching = alarmed = null;
-  if (win && !win.isDestroyed()) win.destroy();
-  win = null;
+  if (win && !win.isDestroyed()) retire(win);
   shown = null;
 }
 
@@ -98,7 +98,11 @@ function createWindow(area: Electron.Rectangle): BrowserWindow {
     loaded = true;
     if (shown) present();
   });
-  w.on('closed', () => { if (win === w) closePlaceTitle(); });
+  w.on('closed', () => {
+    if (win !== w) return;
+    closePlaceTitle();
+    win = null;
+  });
   const dev = process.env['VITE_DEV_SERVER_URL'];
   const load = dev ? w.loadURL(`${dev}/place-title.html`) : w.loadFile(path.join(app.getAppPath(), 'dist', 'place-title.html'));
   load.catch((err) => logger.error(MODULE_NAME, `Failed to load place-title.html: ${err}`));
@@ -120,6 +124,7 @@ function present(): void {
 /** Make the window ahead of a name that must not wait for it: nothing shows and nothing runs in it. */
 export function preparePlaceTitle(): void {
   if (!win || win.isDestroyed()) createWindow(picture(Date.now()));
+  else keep(win);
 }
 
 /** The jump ended with no name to show: the window made for it goes. */
@@ -134,6 +139,7 @@ export function showPlaceTitle(title: PlaceTitle, test = false): void {
   const now = Date.now();
   const area = picture(now);
   if (!win || win.isDestroyed()) createWindow(area);
+  else keep(win);
   shown = { title, area, test };
   started = now;
   watching ??= setInterval(() => {
@@ -145,5 +151,8 @@ export function showPlaceTitle(title: PlaceTitle, test = false): void {
 
 export function registerPlaceTitleWindow(): void {
   ipcMain.on('place-title:done', (e) => { if (win && !win.isDestroyed() && e.sender === win.webContents) closePlaceTitle(); });
-  app.on('before-quit', closePlaceTitle);
+  app.on('before-quit', () => {
+    closePlaceTitle();
+    if (win && !win.isDestroyed()) win.destroy(); // quitting: nothing waits
+  });
 }

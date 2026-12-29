@@ -15,6 +15,7 @@
 import { initPartyWatch } from '../party-watch';
 import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import { overlayArea, putAt } from './overlay-area';
+import { keep, retire } from './overlay-close';
 import path from 'node:path';
 import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
@@ -219,6 +220,7 @@ export function refreshPartyOverlay(): void {
   const shouldShow = testing() || (content && !hiddenByHotkey && (running || alwaysShow));
   if (shouldShow) {
     if (!win || win.isDestroyed()) win = createWindow();
+    keep(win);
     putAt(win, bounds());
     const area = JSON.stringify(overlayArea(s.partyOverlayDisplayId));
     if (!win.isVisible()) {
@@ -230,14 +232,13 @@ export function refreshPartyOverlay(): void {
     placedIn = area;
     syncLive();
   } else if (win && !win.isDestroyed()) {
-    if (!anyOn(s) || hiddenByHotkey) {
-      win.destroy(); // switched off, by a switch or the hotkey: no hidden window stays behind
-      win = null;
-    } else if (win.isVisible()) {
+    if (win.isVisible()) {
       send(lastState ?? testState()); // the party that is gone must not flash up when the window returns
       hideLive();
       win.hide();
     }
+    // switched off, by a switch or the hotkey: no hidden window stays behind
+    if (!anyOn(s) || hiddenByHotkey) retire(win);
     syncLive();
   }
 }

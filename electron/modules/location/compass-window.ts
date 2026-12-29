@@ -8,6 +8,7 @@ import path from 'node:path';
 import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
 import { getPartyOverlaySettings, getTelemetrySettings } from '../config-manager';
+import { keep, retire } from '../overlay/overlay-close';
 import { isGameRunning } from '../game-state';
 import { compassArea, compassBounds, type Rect } from './compass-place';
 import { gameWindow, type GameWindow } from './game-window';
@@ -147,8 +148,12 @@ function tick(): void {
   const view = running ? getRouteView() : null;
   // a route keeps its box also with the compass switched off
   if (!on && !view && !routed) {
-    if (win && !win.isDestroyed()) win.destroy(); // switched off: no hidden window stays behind
-    win = null;
+    if (win && !win.isDestroyed()) {
+      // the window may be used again: it must not come back with what it showed before
+      if (last) win.webContents.send('compass-state', { ...JSON.parse(last), compass: null, route: null, note: null });
+      last = '';
+      retire(win); // switched off: no hidden window stays behind
+    }
     return;
   }
   const s = getTelemetryService();
@@ -209,6 +214,7 @@ function tick(): void {
     win = createWindow();
     last = '';
   }
+  keep(win);
   const to = place(game);
   if (!win.isVisible()) {
     move(win, to);
