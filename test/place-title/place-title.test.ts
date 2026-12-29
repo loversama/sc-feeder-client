@@ -184,5 +184,6 @@ test('every style Settings offers is a look, the movie one too', async () => {
   const looks = [...readFileSync('src/place-title/looks.ts', 'utf8').matchAll(/^\s*look\('([a-z-]+)'/gm)].map((m) => m[1]);
   const offered = [...readFileSync('src/components/TelemetrySettings.vue', 'utf8').split('Style of the place names')[1].split('</el-select>')[0].matchAll(/value="([a-z-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(offered, looks);
-  assert.ok(looks.includes('movie'));
+  // the first is the default
+  assert.equal(looks[0], 'movie');
 });

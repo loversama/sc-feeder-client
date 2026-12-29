@@ -385,11 +385,11 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.placeTitle" data-test="place-title-switch" aria-label="Show place names on arrival" @change="(v: boolean) => save({ placeTitle: v })" />
       </SettingRow>
       <SettingRow v-if="settings.placeTitle" label="Style">
-        <el-select :model-value="settings.placeTitleLook || 'title'" aria-label="Style of the place names" style="width: 300px" @change="(v: string) => save({ placeTitleLook: v === 'title' ? '' : v })">
+        <el-select :model-value="settings.placeTitleLook || 'movie'" aria-label="Style of the place names" style="width: 300px" @change="(v: string) => save({ placeTitleLook: v })">
+          <el-option label="Movie, white, bottom left" value="movie" />
           <el-option label="Big title, out of the depth after a jump" value="title" />
           <el-option label="Big title only" value="title-only" />
           <el-option label="Film caption, bottom right" value="caption" />
-          <el-option label="Movie, white, bottom left" value="movie" />
         </el-select>
       </SettingRow>
       <div v-if="settings.placeTitle" class="s-actions">
