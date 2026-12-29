@@ -5,7 +5,7 @@
  * while. Text that is not exactly the game's coordinates line is dropped where it is read: never kept, logged or sent.
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
-import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
+import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, JUMP_TAIL_MS, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
 import type { AfterSpot, PlaceKind } from '../../../shared/location/after-jump';
 import { bodyById, groundDistance, nearestPlace, parseShowLocation, pointOf, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 import { runTurns, type KeptTurns } from './learned-turns';
@@ -361,6 +361,18 @@ export class LocationService {
       position: { system: body.system, bodyId: body.id, bodyName: body.name, ...at, estimate: true, error: Math.round(spot.error), fixAt: readAt, near: nearestPlace(body, at) },
       point: pointOf(body, at, now), kind, near, readAt, where: this.#d.places?.(now) ?? [],
     };
+  }
+
+  /**
+   * A quantum jump is under way: whatever was read before it is over, also where no motion came through to say so
+   * (else it would be carried on and sent after the arrival). Not for a reading taken just now, at its end.
+   */
+  jumping(now: number): void {
+    const c = this.#carry;
+    if (!c || c.ended || now - c.fixAt < JUMP_TAIL_MS) return;
+    this.#carry = { ...c, ended: 'quantum' };
+    this.#slide = null;
+    this.#d.onEnded?.('quantum');
   }
 
   /** Dead and woken elsewhere, or another server: no position from before says anything, the carried one either. */
