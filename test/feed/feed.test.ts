@@ -283,3 +283,16 @@ test("the server's id stays with a local event when its copy comes back", () => 
   assert.equal(mergeSameMoment(copy, local).serverId, id);
   assert.equal(serverEventToClient({ id: 'not-a-uuid', type: 'death', data: { victims: ['TestPilot'] } }, null)!.serverId, undefined);
 });
+
+test("a place the server found out of date takes the place of the log's carried one", () => {
+  const local = { id: 'vd410_1_2', timestamp: '2026-12-23T10:00:00.000Z', killers: ['TestPilot'], victims: ['Test_Bo'], deathType: 'Combat', location: 'Stanton4 NewBabbage', metadata: { source: { local: true, server: false, external: false } } } as any;
+  const copy = (data: object) => serverEventToClient({ id: '11111111-2222-3333-4444-555555555556', correlationId: local.id, type: 'vehicle_destruction', timestamp: local.timestamp, data: { killers: ['TestPilot'], victims: ['Test_Bo'], ...data } }, 'TestPilot')!;
+  const settled = mergeSameMoment(local, copy({ location: 'microTech', placeSettled: true }));
+  assert.equal(settled.location, 'microTech');
+  // the parser reading the line again does not bring the old city back
+  assert.equal(mergeSameMoment(settled, local).location, 'microTech');
+  // nothing certain: no place
+  assert.equal(mergeSameMoment(local, copy({ placeSettled: true })).location, '');
+  // an ordinary copy still leaves this PC's own log its place
+  assert.equal(mergeSameMoment(local, copy({ location: 'microTech' })).location, 'Stanton4 NewBabbage');
+});
