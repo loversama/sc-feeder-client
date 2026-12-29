@@ -70,6 +70,7 @@ test('the look: picture before, pictures after, one lesson per answered try', ()
     assert.ok(eye({ chat: 'before', kept: null }).ok);
     next = picture(n * 2 + 1, true);
     assert.ok(eye({ chat: 'look' }).ok, 'not learned: the answer is yes');
+    next = picture(n * 2, false);
     return eye({ chat: 'lesson' });
   };
   for (let n = 0; n < LESSONS; n++) assert.equal(lesson(n).learned, n === LESSONS - 1);
@@ -82,4 +83,13 @@ test('the look: picture before, pictures after, one lesson per answered try', ()
   next = 'unreadable';
   assert.equal(eye({ chat: 'look' }).ok, false);
   assert.equal(eye({ chat: 'before', kept: null }).ok, false);
+  // another resolution: not learned there
+  next = { width: 10, height: 10, data: new Uint8Array(100) };
+  assert.equal(eye({ chat: 'before', kept: null }).learned, false);
+});
+
+test('what is still there once the chat is shut is not the box', () => {
+  const b = new ChatBox();
+  for (let n = 0; n < LESSONS; n++) b.learn(picture(n, false), picture(n + 9, true), picture(n + 20, true));
+  assert.ok(!b.learned);
 });

@@ -1,37 +1,35 @@
 /** Nothing is pasted, and nothing more pressed, unless the chat box is seen. Made-up keys and screen. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMMAND, LATE_MS, OPEN_MS, SCAN, SEEN_MS, sendShowLocation, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, STOPPED_TEXT, UNREADABLE_TEXT, UNSEEN_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { BLIND_MS, COMMAND, LATE_MS, OPEN_MS, SCAN, SEEN_MS, sendShowLocation, type Keys } from '../../electron/modules/location/typer';
+import { AutoAsk, ONCE_MORE_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 const V = 0x2f;
 const E = [`${SCAN.enter}d`, `${SCAN.enter}u`];
+/** Ctrl down, V down and up, Ctrl up. */
+const P = [`${SCAN.ctrl}d`, `${V}d`, `${V}u`, `${SCAN.ctrl}u`];
 
 type World = {
   /** When after our first Enter the box shows; Infinity: never. */
   showsAt: number;
+  /** false: never learned, or the screen can't be read. */
   learned?: boolean;
-  unreadable?: boolean;
   /** A letter of the player's is down from this moment after Enter. */
   keyAt?: number;
 };
 
 function world(w: World) {
-  const o = { now: 0, pressed: [] as string[], pastes: 0, missed: 0, entered: null as number | null, clip: 'mine', seq: 1 };
+  const o = { now: 0, pressed: [] as string[], pastes: 0, pastedAt: 0, missed: 0, entered: null as number | null, clip: 'mine', seq: 1 };
   const after = () => (o.entered === null ? -1 : o.now - o.entered);
   const keys: Keys = {
     send(scan, up) {
       o.pressed.push(`${scan}${up ? 'u' : 'd'}`);
       if (!up && scan === SCAN.enter) o.entered ??= o.now;
-      return true;
-    },
-    paste() {
-      o.pastes++;
-      o.pressed.push('paste');
+      if (!up && scan === V) (o.pastes++), (o.pastedAt = after());
       return true;
     },
     pasteScan: () => V,
-    chat: async () => (w.unreadable ? 'unreadable' : {
+    chat: async () => ({
       learned: w.learned ?? true,
       seen: async () => !(w.learned ?? true) || after() >= w.showsAt,
       missed: () => void o.missed++,
@@ -49,15 +47,15 @@ function world(w: World) {
 test('seen at once: pasted, and not before the usual pause', async () => {
   const { o, keys } = world({ showsAt: 0 });
   assert.equal(await sendShowLocation(keys), 'typed');
-  assert.deepEqual(o.pressed, [...E, 'paste', ...E]);
-  assert.ok(o.now >= OPEN_MS);
+  assert.deepEqual(o.pressed, [...E, ...P, ...E]);
+  assert.ok(o.pastedAt >= OPEN_MS);
 });
 
 test('seen late but in time: pasted only then', async () => {
-  const { o, keys } = world({ showsAt: SEEN_MS - 200 });
+  const { o, keys } = world({ showsAt: SEEN_MS - 150 });
   assert.equal(await sendShowLocation(keys), 'typed');
   assert.equal(o.pastes, 1);
-  assert.ok(o.now >= SEEN_MS - 200);
+  assert.ok(o.pastedAt >= SEEN_MS - 150);
 });
 
 test('never seen: our first Enter and not one key more', async () => {
@@ -73,22 +71,28 @@ test('shows up too late to paste into: shut with one Enter', async () => {
   assert.deepEqual(o.pressed, [...E, ...E]);
 });
 
-test('broken off: the closing Enter only for a box that is seen', async () => {
+test('broken off, box known: the closing Enter only for a box that is seen', async () => {
   const unseen = world({ showsAt: Infinity, keyAt: 100 });
   assert.equal(await sendShowLocation(unseen.keys), 'interrupted');
   assert.deepEqual(unseen.o.pressed, E);
   const seen = world({ showsAt: 0, keyAt: 100 });
   assert.equal(await sendShowLocation(seen.keys), 'interrupted');
   assert.deepEqual(seen.o.pressed, [...E, ...E]);
-  // not learned yet, the box only assumed: nothing more either
-  const blind = world({ showsAt: 0, keyAt: 100, learned: false });
-  assert.equal(await sendShowLocation(blind.keys), 'interrupted');
-  assert.deepEqual(blind.o.pressed, E);
 });
 
-test('a screen that cannot be read: no key, the clipboard untouched', async () => {
-  const { o, keys } = world({ showsAt: 0, unreadable: true });
-  assert.equal(await sendShowLocation(keys), 'unreadable');
+test('box not known: waited for longer, and broken off it is shut at once', async () => {
+  const on = world({ showsAt: 0, learned: false });
+  assert.equal(await sendShowLocation(on.keys), 'typed');
+  assert.ok(on.o.pastedAt >= BLIND_MS);
+  const off = world({ showsAt: 0, learned: false, keyAt: 100 });
+  assert.equal(await sendShowLocation(off.keys), 'interrupted');
+  assert.deepEqual(off.o.pressed, [...E, ...E]);
+  assert.ok(off.o.now < BLIND_MS);
+});
+
+test('box not known and no trust allowed: no key, the clipboard untouched', async () => {
+  const { o, keys } = world({ showsAt: 0, learned: false });
+  assert.equal(await sendShowLocation(keys, undefined, false), 'not learned');
   assert.deepEqual([o.pressed, o.clip], [[], 'mine']);
 });
 
@@ -97,7 +101,7 @@ function auto(w: World, kind: 'standing' | 'foot' | 'flying' | 'space', answers 
   const { o, keys } = made;
   const status: string[] = [];
   let lessons = 0;
-  const state = { now: 1_000_000, kind };
+  const state = { now: 1_000_000, kind: kind as string, running: true, arrivedAt: null as number | null };
   const deps: AutoDeps = {
     keys: {
       ...keys,
@@ -112,8 +116,8 @@ function auto(w: World, kind: 'standing' | 'foot' | 'flying' | 'space', answers 
     },
     now: () => state.now,
     on: () => true,
-    gameRunning: () => true,
-    situation: (now) => ({ gapS: 30, liveSince: 0, fixAt: null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
+    gameRunning: () => state.running,
+    situation: (now) => ({ gapS: 30, liveSince: 0, fixAt: null, position: null, situation: state.kind as never, standingSince: now - 1000, arrivedAt: state.arrivedAt, inTown: false }),
     moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false }),
     readClipboard: () => o.clip,
     saveClipboard: () => ({ restore: () => void (o.clip = 'mine') }),
@@ -129,49 +133,74 @@ function auto(w: World, kind: 'standing' | 'foot' | 'flying' | 'space', answers 
   return { a: new AutoAsk(deps), o, status, state, lessons: () => lessons };
 }
 
-test('not learned: no key while flying, the own key included; standing it tries and learns', async () => {
+/** Ticks for this long, a second at a time. */
+async function run(g: ReturnType<typeof auto>, ms: number) {
+  for (let t = 0; t < ms; t += 1000) {
+    g.state.now += 1000;
+    await g.a.tick();
+  }
+}
+
+test('not known: nothing on its own while flying; standing it tries and learns', async () => {
   for (const kind of ['flying', 'space'] as const) {
     const g = auto({ showsAt: 0, learned: false }, kind);
-    await g.a.tick();
-    g.a.askOnce();
-    await g.a.tick();
+    await run(g, 120_000);
     assert.deepEqual(g.o.pressed, [], kind);
-    g.state.kind = 'standing' as never;
-    g.state.now += 1000;
-    g.a.askOnce();
-    await g.a.tick();
+    g.state.kind = 'standing';
+    await run(g, 10_000);
     assert.equal(g.o.pastes, 1);
     assert.equal(g.lessons(), 1);
   }
 });
 
-test('not learned and unanswered: one try, no lesson, stopped', async () => {
-  const g = auto({ showsAt: 0, learned: false }, 'foot', false);
-  for (let i = 0; i < 5; i++) {
-    await g.a.tick();
-    g.state.now += 300_000;
-  }
+test('not known: the own position key still works in flight, it is their order', async () => {
+  const g = auto({ showsAt: 0, learned: false }, 'flying');
+  g.a.askOnce();
+  await g.a.tick();
   assert.equal(g.o.pastes, 1);
-  assert.equal(g.lessons(), 0);
-  assert.equal(g.status.at(-1), STOPPED_TEXT);
 });
 
-test('the box not seen: stopped, said so, nothing tried again', async () => {
-  const g = auto({ showsAt: Infinity }, 'standing');
-  for (let i = 0; i < 5; i++) {
-    await g.a.tick();
-    g.state.now += 300_000;
-  }
+test('known: the own key too pastes only into a box it sees', async () => {
+  const g = auto({ showsAt: Infinity }, 'flying');
+  g.a.askOnce();
+  await g.a.tick();
   assert.deepEqual(g.o.pressed, E);
-  assert.equal(g.status.at(-1), UNSEEN_TEXT);
+  assert.equal(g.status.at(-1), ONCE_MORE_TEXT);
 });
 
-test('the screen unreadable: said, and looked at again a minute later, never a key', async () => {
-  const g = auto({ showsAt: 0, unreadable: true }, 'standing');
-  for (let i = 0; i < 3; i++) {
-    await g.a.tick();
-    g.state.now += 61_000;
-  }
-  assert.deepEqual(g.o.pressed, []);
-  assert.equal(g.status.at(-1), UNREADABLE_TEXT);
+for (const [name, w] of [['unanswered', { showsAt: 0 }], ['unseen', { showsAt: Infinity }]] as const) {
+  test(`${name}: one more try after the next landing, then no more this game session`, async () => {
+    const g = auto(w, 'standing', false);
+    await run(g, 600_000);
+    const first = g.o.pressed.length;
+    assert.ok(first > 0);
+    assert.equal(g.status.at(-1), ONCE_MORE_TEXT);
+    g.state.kind = 'flying';
+    await run(g, 60_000);
+    g.state.kind = 'standing';
+    await run(g, 600_000);
+    assert.equal(g.o.pressed.length, first * 2);
+    assert.equal(g.status.at(-1), STOPPED_TEXT);
+    g.state.kind = 'flying';
+    await run(g, 60_000);
+    g.state.kind = 'standing';
+    g.state.arrivedAt = g.state.now;
+    await run(g, 600_000);
+    assert.equal(g.o.pressed.length, first * 2);
+    // a new game session starts clean
+    g.state.running = false;
+    await run(g, 2000);
+    g.state.running = true;
+    await run(g, 60_000);
+    assert.ok(g.o.pressed.length > first * 2);
+  });
+}
+
+test('unanswered: an arrival brings the one more try as well', async () => {
+  const g = auto({ showsAt: 0 }, 'standing', false);
+  await run(g, 600_000);
+  assert.equal(g.o.pastes, 1);
+  g.state.arrivedAt = g.state.now;
+  await run(g, 600_000);
+  assert.equal(g.o.pastes, 2);
 });

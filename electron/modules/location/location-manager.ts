@@ -201,7 +201,6 @@ function autoAsk(win: WinKeys): AutoAsk {
   return new AutoAsk({
     keys: {
       send: win.send,
-      paste: win.paste,
       pasteScan: win.pasteScan,
       chat: () => chatBefore(win.frontWindow()),
       down: win.down,

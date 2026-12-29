@@ -4,7 +4,7 @@ import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
 import { DUE_AFTER_MS, isDue, STUCK_MS } from '../../shared/location/good-moment';
 import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, ONCE_MORE_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 import { inTown } from '../../electron/modules/location/in-town';
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
@@ -64,7 +64,7 @@ test('auto: after a quick take-off one first try in open flight, not while landi
   const { a, f, state, status } = auto({ kind: 'flying', answer: null });
   await a.tick();
   assert.equal(f.sent.length, 1);
-  assert.equal(status.at(-1), STOPPED_TEXT);
+  assert.equal(status.at(-1), ONCE_MORE_TEXT);
   state.now += 60_000;
   await a.tick();
   assert.equal(f.sent.length, 1, 'no second one');
@@ -143,7 +143,6 @@ function fake(opts: { answer?: string | null } = {}) {
       if (!up && scan === V && ctrl && open) f.chat += f.clip;
       return true;
     },
-    paste(scan) { return [this.send(SCAN.ctrl, false), this.send(scan, false), this.send(scan, true), this.send(SCAN.ctrl, true)].every(Boolean); },
     chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
     pasteScan: () => V,
     gameInFront: () => f.front,
@@ -273,7 +272,7 @@ test('auto: one try without an answer and it stops and says so', async () => {
     state.now += 300_000;
     await a.tick();
   }
-  assert.equal(status.at(-1), STOPPED_TEXT);
+  assert.equal(status.at(-1), ONCE_MORE_TEXT);
   assert.equal(f.sent.length, 1);
   assert.equal(a.unanswered, true);
 });
@@ -289,23 +288,6 @@ async function stopped() {
   return g;
 }
 
-test('auto: stopped, a landing or an arrival starts nothing; the position key is one try', async () => {
-  const g = await stopped();
-  const sent = g.f.sent.length;
-  for (const kind of ['flying', 'standing', 'foot'] as const) {
-    g.state.kind = kind;
-    g.state.arrivedAt = g.state.now;
-    await g.a.tick();
-    g.state.now += 300_000;
-    await g.a.tick();
-  }
-  assert.equal(g.f.sent.length, sent);
-  g.state.kind = 'standing';
-  g.a.askOnce();
-  await g.a.tick();
-  assert.equal(g.f.sent.length, sent + 1);
-  assert.equal(g.a.stopped, true);
-});
 
 
 test('auto: its key again, Escape or the game\'s menu shutting show a screen is gone', async () => {
@@ -563,7 +545,7 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
     await silent.a.tick();
     silent.state.now += 60_000;
   }
-  assert.deepEqual(silent.lines.filter((l) => !/^(last minute:|typed in)/.test(l)), ['asked (standing)', 'no answer, stopped until the chat is proven again']);
+  assert.deepEqual(silent.lines.filter((l) => !/^(last minute:|typed in)/.test(l)), ['asked (standing)', 'no answer, once more after the next landing or jump']);
   assert.ok(![...good.lines, ...silent.lines].some((l) => /1000|-2000|my own note|Coordinates:/.test(l)));
 });
 
@@ -790,7 +772,6 @@ async function disturbed(at: number, what: What) {
       if (!up && scan === V && ctrl && open) box += clip;
       return true;
     },
-    paste(scan) { return [this.send(SCAN.ctrl, false), this.send(scan, false), this.send(scan, true), this.send(SCAN.ctrl, true)].every(Boolean); },
     chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
     pasteScan: () => V,
     gameInFront: () => !(what === 'window' && on()),

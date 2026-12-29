@@ -82,7 +82,6 @@ test('half an hour of play: not one try while the player is doing something', as
         }
         return true;
       },
-      paste(scan) { return [this.send(SCAN.ctrl, false), this.send(scan, false), this.send(scan, true), this.send(SCAN.ctrl, true)].every(Boolean); },
       chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
       pasteScan: () => 0x2f,
       down: () => false,

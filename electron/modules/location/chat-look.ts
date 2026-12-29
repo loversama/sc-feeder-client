@@ -79,12 +79,18 @@ export function chatLearned(): boolean {
   return b.learned;
 }
 
-/** The picture before our Enter. `'unreadable'`: the screen can't be looked at, so nothing is typed. */
-export async function chatBefore(gameWindow: number): Promise<ChatEye | 'unreadable'> {
+/** The box is shut this long after the answer. */
+const SHUT_MS = 500;
+
+/** The picture before our Enter. A screen that can't be read is as good as a box never learned. */
+export async function chatBefore(gameWindow: number): Promise<ChatEye> {
   hwnd = gameWindow;
   kept ??= keptOnDisk();
   const before = await ask({ chat: 'before', kept });
-  if (!before?.ok) return 'unreadable';
+  if (!before?.ok) {
+    learned = false;
+    return { learned: false, seen: async () => true, missed: () => undefined };
+  }
   return {
     learned: before.learned,
     seen: async () => !!(await ask({ chat: 'look' }))?.ok,
@@ -94,5 +100,5 @@ export async function chatBefore(gameWindow: number): Promise<ChatEye | 'unreada
 
 /** The try was answered: the box was open in the picture after Enter. */
 export function chatLesson(): void {
-  void ask({ chat: 'lesson' }).then(keep);
+  setTimeout(() => void ask({ chat: 'lesson' }).then(keep), SHUT_MS);
 }

@@ -35,14 +35,15 @@ export function chatEye(look: Look): (ask: ChatAsk) => ChatReply {
       const now = before && picture();
       after = now || after;
       // not learned yet: the picture is kept for the lesson, and the answer is yes
-      ok = !box.learned || (!!now && box.judge(before!, now) === 'seen');
+      ok = !before || !box.knows(before) || (!!now && box.judge(before, now) === 'seen');
     } else if (ask.chat === 'lesson') {
-      if (before && after) box.learn(before, after);
+      // asked a moment after the answer: the box is shut again
+      if (before && after) box.learn(before, after, picture());
       before = after = null;
     } else {
       box.missed();
       before = after = null;
     }
-    return { ok, learned: box.learned, kept: box.save() };
+    return { ok, learned: before && ask.chat === 'before' ? box.knows(before) : box.learned, kept: box.save() };
   };
 }

@@ -1,6 +1,6 @@
 /**
- * Did the game's chat box open after our Enter? Learned only from /showlocation the player typed and the game answered:
- * what has an edge while they type and none once it is closed, at the same place every time, is the box. Pure. The
+ * Did the game's chat box open after our Enter? Learned from tries the game answered, so the box was open: what has an
+ * edge just before the paste and none before Enter or after closing, at the same place every time, is the box. Pure. The
  * pictures are looked at and dropped; what is kept is which points of the picture those edges are at.
  */
 export type ChatPicture = { width: number; height: number; data: Uint8Array };
@@ -37,17 +37,23 @@ export class ChatBox {
     this.#size = '';
   }
 
-  /** A try the game answered, so the box was open for it. */
-  learn(before: ChatPicture, after: ChatPicture): void {
+  /** Learned, and for a picture of this size: another resolution is learned anew. */
+  knows(p: ChatPicture): boolean {
+    return this.learned && this.#size === `${p.width}x${p.height}`;
+  }
+
+  /** A try the game answered, so the box was open for it. `closed`: once it was shut again. */
+  learn(before: ChatPicture, after: ChatPicture, closed?: ChatPicture | null): void {
     const size = `${after.width}x${after.height}`;
     if (size !== `${before.width}x${before.height}`) return;
     if (size !== this.#size) this.forget(), (this.#size = size);
-    const came = (i: number) => edge(after, i) && !edge(before, i);
+    const shut = closed && `${closed.width}x${closed.height}` === size ? closed : null;
+    const came = (i: number) => edge(after, i) && !edge(before, i) && !(shut && edge(shut, i));
     if (!this.#lessons) {
       for (let i = 0; i < after.data.length; i++) if (came(i)) this.#points.push(i);
     } else {
       // the box is there every time; what moved in the game is not
-      this.#points = this.#points.filter((i) => edge(after, i));
+      this.#points = this.#points.filter((i) => edge(after, i) && !(shut && edge(shut, i)));
     }
     this.#lessons++;
     // nothing lasting in common: perhaps the box has been moved

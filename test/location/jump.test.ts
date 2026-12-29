@@ -83,7 +83,6 @@ function app(start: Content = { text: 'my note' }) {
         }
         return true;
       },
-      paste(scan) { return [this.send(SCAN.ctrl, false), this.send(scan, false), this.send(scan, true), this.send(SCAN.ctrl, true)].every(Boolean); },
       chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
       pasteScan: () => 0x2f, gameInFront: () => o.front, anyHeld: () => o.held, capsLock: () => false,
       down: (vk) => o.down.has(vk), clipboardSeq: () => clip.c.seq, writeClipboard: (text) => void clip.set({ text }),
@@ -479,7 +478,7 @@ test('route: after an unanswered try nothing more is typed, though a route waits
   g.o.game = [];
   g.o.routeSince = g.o.now;
   await g.until(g.o.now + 120_000);
-  assert.match(g.lines.join(' | '), /no answer, stopped/);
+  assert.match(g.lines.join(' | '), /no answer, once more/);
   assert.equal(tries(g.lines), 1, g.lines.join(' | '));
 });
 

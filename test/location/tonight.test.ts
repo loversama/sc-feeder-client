@@ -50,7 +50,6 @@ test('tonight’s flight again: readings come, and seldom a broken try', async (
         }
         return true;
       },
-      paste(scan) { return [this.send(SCAN.ctrl, false), this.send(scan, false), this.send(scan, true), this.send(SCAN.ctrl, true)].every(Boolean); },
       chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
       pasteScan: () => 0x2f,
       down: () => false,

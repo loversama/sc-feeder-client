@@ -12,8 +12,6 @@ import { ASKING_FORMATS, clipboardPart, MAX_CLIPBOARD_BYTES, namedOnce, noteAllo
 
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
-  /** Ctrl+V as one call: all four key changes or, should Windows take only some, both keys up again. */
-  paste(scan: number): boolean;
   /** By the layout of the window in front, the one that will read the key. */
   pasteScan(): number | null;
   /** The window in front. */
@@ -265,18 +263,18 @@ function load(koffi: any): WinKeys {
   }
   const exeOf = namedOnce(programOf);
 
+  // the app ending while the paste key is down: Ctrl must not stay down for the player
+  let holdingCtrl = false;
+  process.once('exit', () => {
+    if (holdingCtrl) SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki: { wVk: 0, wScan: SCAN.ctrl, dwFlags: KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP, time: 0, dwExtraInfo: 0 } } }], koffi.sizeof(INPUT));
+  });
+
   return {
     send(scan, up) {
       const ki = { wVk: 0, wScan: scan, dwFlags: KEYEVENTF_SCANCODE | (up ? KEYEVENTF_KEYUP : 0), time: 0, dwExtraInfo: 0 };
-      return SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki } }], koffi.sizeof(INPUT)) === 1;
-    },
-    paste(scan) {
-      const key = (wScan: number, up: boolean) => ({ type: INPUT_KEYBOARD, u: { ki: { wVk: 0, wScan, dwFlags: KEYEVENTF_SCANCODE | (up ? KEYEVENTF_KEYUP : 0), time: 0, dwExtraInfo: 0 } } });
-      const all = [key(SCAN.ctrl, false), key(scan, false), key(scan, true), key(SCAN.ctrl, true)];
-      const taken = SendInput(all.length, all, koffi.sizeof(INPUT));
-      if (taken === all.length) return true;
-      if (taken > 0) SendInput(2, [key(scan, true), key(SCAN.ctrl, true)], koffi.sizeof(INPUT));
-      return false;
+      const taken = SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki } }], koffi.sizeof(INPUT)) === 1;
+      if (scan === SCAN.ctrl && taken) holdingCtrl = !up;
+      return taken;
     },
     // by the game's own layout: ours can put V somewhere else, and another key would then go out with Ctrl
     pasteScan() {
