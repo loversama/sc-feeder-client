@@ -3,7 +3,7 @@
  * words; the app checks every field, says how far and which way from its own position, and moves the steps on by
  * what the game says. Pure; nothing here ever goes to a server.
  */
-import { bearing, bodyAt, bodyById, groundDistance, placeHeight, pointOf, type Vec, rad } from './geo';
+import { bearing, bodyAt, bodyById, groundDistance, placeHeight, pointOf, straightDistance, type Vec, rad } from './geo';
 
 export type RouteSpot = {
   name: string;
@@ -174,6 +174,12 @@ const BY_HAND = 'Type /showlocation';
 /** Metres above the body's radius; undefined when nobody knows (height 0 is not the ground). */
 const heightOf = (s: RouteSpot) => s.alt ?? placeHeight(s.place);
 const pointAt = (s: RouteSpot, now: number): Vec => (s.space ? s.space : pointOf(bodyById(s.body!)!, { lat: s.lat!, lon: s.lon!, height: heightOf(s) ?? 0 }, now));
+/** Over the ground at the height of the spot, for the arrival limits: on Delamar the radius is far off the ground. */
+const atGround = (me: { lat: number; lon: number; height: number }, to: RouteSpot) =>
+  groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius + (heightOf(to) ?? me.height));
+/** The distance that is shown: a straight line, as the game's own marker counts it. */
+const shownDistance = (me: { lat: number; lon: number; height: number }, to: RouteSpot) =>
+  straightDistance(me, { lat: to.lat!, lon: to.lon!, height: heightOf(to) }, bodyById(to.body!)!.radius);
 const dist3 = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const onPath = (step: RouteStep, path: string[]) => !!step.match?.some((m) => path.some((p) => same(p, m)));
@@ -334,14 +340,14 @@ export class RouteRun {
   #fromSite(to: RouteSpot, me: NonNullable<RouteInput['me']>): number | null {
     const h = heightOf(to);
     if (me.bodyId !== to.body || (h !== undefined && me.height - h > NEAR.below)) return null;
-    return groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius);
+    return atGround(me, to);
   }
 
   /** Metres from a step's end as east, north and up of it (or the system's axes out in space); null where that says nothing. */
   #from(to: RouteSpot, me: NonNullable<RouteInput['me']>): Vec | null {
     if (to.space) return { x: me.point.x - to.space.x, y: me.point.y - to.space.y, z: me.point.z - to.space.z };
     if (!to.body || me.bodyId !== to.body || to.lat === undefined || to.lon === undefined) return null;
-    const end = { lat: to.lat, lon: to.lon }, d = groundDistance(me, end, bodyById(to.body)!.radius), way = rad(bearing(end, me)), h = heightOf(to);
+    const end = { lat: to.lat, lon: to.lon }, d = atGround(me, to), way = rad(bearing(end, me)), h = heightOf(to);
     return { x: d * Math.sin(way), y: d * Math.cos(way), z: h === undefined ? 0 : me.height - h };
   }
 
@@ -398,7 +404,7 @@ export class RouteRun {
         if (named && (onPath(step, i.path) || i.path.some((x) => plain(x) === plain(to.name)))) return true;
         if (!me || me.bodyId !== to.body) return this.#there(false, me, i);
         if (!named && last && !i.foot) return this.#there(false, me, i);
-        if (!named) return this.#there(me.error < NEAR.ground && groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) < NEAR.ground, me, i);
+        if (!named) return this.#there(me.error < NEAR.ground && atGround(me, to) < NEAR.ground, me, i);
         const d = this.#fromSite(to, me);
         const near = d !== null && me.error <= SITE.stopping && (d < SITE.there || (d < SITE.stopping && (!!i.landed || !!i.foot || (i.speed !== null && i.speed < SITE.slow))));
         return this.#there(near, me, i);
@@ -488,14 +494,14 @@ export class RouteRun {
     if (jumpOver && unsure && !i.byHand && (i.auto !== undefined || !!i.fetching)) out.checking = true;
     // landed and the try for the place went unanswered: no order from the estimate from the air
     if (me && i.landed && i.silent && !i.byHand && step.kind !== 'quantum' && step.kind !== 'gate' && step.kind !== 'climb') {
-      const distance = step.kind === 'ground' && me.bodyId === to.body ? groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) : dist3(me.point, pointAt(to, i.now));
+      const distance = step.kind === 'ground' && me.bodyId === to.body ? shownDistance(me, to) : dist3(me.point, pointAt(to, i.now));
       return { ...out, distance, unanswered: true };
     }
     if (this.#off(step, i)) {
       // no wrong step: only the way to the target
       const t = i.me && i.me.system === target.system ? i.me : null;
       const overGround = !!t && !!target.body && t.bodyId === target.body;
-      const distance = !t ? null : overGround ? groundDistance(t, { lat: target.lat!, lon: target.lon! }, bodyById(target.body!)!.radius) : dist3(t.point, pointAt(target, i.now));
+      const distance = !t ? null : overGround ? shownDistance(t, target) : dist3(t.point, pointAt(target, i.now));
       return { ...out, stage: 'off', distance, bearing: overGround ? out.targetBearing : null, confirm: false };
     }
     if (step.kind === 'quantum') {
@@ -506,7 +512,7 @@ export class RouteRun {
     if (step.kind === 'climb') return out;
     if (me) {
       const overGround = step.kind === 'ground' && me.bodyId === to.body;
-      out.distance = overGround ? groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) : dist3(me.point, pointAt(to, i.now));
+      out.distance = overGround ? shownDistance(me, to) : dist3(me.point, pointAt(to, i.now));
       if (overGround) {
         out.bearing = bearing(me, { lat: to.lat!, lon: to.lon! });
         const h = heightOf(to);
