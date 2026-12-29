@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { parentPort } from 'node:worker_threads';
 import { readHud, type Known, type Picture } from '../../../shared/location/hud-read';
 import { loadGrab } from './hud-grab';
+import { chatEye, type ChatAsk } from './chat-eye';
 
 const screen = loadGrab(createRequire(import.meta.url)('koffi'));
 
@@ -28,8 +29,18 @@ function look({ known, hwnd, cam }: Ask) {
   return picture && typeof picture === 'object' ? numbers(picture, known, at) : picture;
 }
 
-parentPort!.on('message', (ask: Ask) => {
+let chatWindow = 0;
+const chat = chatEye(() => {
+  const picture = screen.whole(chatWindow);
+  return picture;
+});
+
+parentPort!.on('message', (ask: Ask | (ChatAsk & { id: number; hwnd: number })) => {
   try {
+    if ('chat' in ask) {
+      chatWindow = ask.hwnd;
+      return parentPort!.postMessage({ id: ask.id, result: chat(ask) });
+    }
     parentPort!.postMessage({ id: ask.id, result: look(ask) });
   } catch (err) {
     parentPort!.postMessage({ id: ask.id, error: (err as Error).message });

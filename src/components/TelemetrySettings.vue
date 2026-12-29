@@ -337,7 +337,7 @@ onUnmounted(() => clearInterval(timer));
         <SettingRow v-if="settings.locationFromClipboard" label="Read the position from the game's display" :help="autoAsk.display ? 'Reading from the game\'s display now: nothing is typed.' : 'While the game shows its position text at the top right (console command r_DisplayInfo 2), VOIDLOG reads it there, on this PC only, and types nothing.'">
           <el-switch :model-value="settings.locationFromDisplay" aria-label="Read the position from the game's display" @change="(v: boolean) => save({ locationFromDisplay: v })" />
         </SettingRow>
-        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">
+        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back. It looks at the screen to see that the chat opened, and after one try without an answer it stops until you type /showlocation yourself. Play in a borderless window.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
         <SettingRow :label="`At most every ${settings.locationAskGap} s`" help="It asks only when the position has become too loose.">
