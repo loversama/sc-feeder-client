@@ -6,7 +6,7 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
-import { getPartyOverlaySettings } from '../config-manager';
+import { getPartyOverlaySettings, getTelemetrySettings } from '../config-manager';
 import { compassArea } from '../location/compass-place';
 import { gameWindow } from '../location/game-window';
 import { isGameWindow, winKeys } from '../location/win-keys';
@@ -138,7 +138,7 @@ export function showPlaceTitle(title: PlaceTitle, test = false): void {
   started = now;
   watching ??= setInterval(() => {
     const at = Date.now();
-    if (at - started > LONGEST_MS || (!shown?.test && !gameInFront(at))) closePlaceTitle();
+    if (at - started > LONGEST_MS || (!shown?.test && (!getTelemetrySettings().placeTitle || !gameInFront(at)))) closePlaceTitle();
   }, CHECK_MS);
   if (loaded) present();
 }
