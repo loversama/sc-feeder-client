@@ -70,6 +70,9 @@ const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back
 const NOT_IN_FRONT = 'game not in front';
 const NOTHING = 'nothing to ask';
 const NOT_LEARNED = 'chat box not learned';
+/** The chat box is known, so a try can't stray: after no answer it is made again after this, once per occasion. */
+export const AGAIN_AFTER_MS = 180_000;
+export const AGAIN_TEXT = 'No coordinates came back. It tries again in a few minutes. If the chat box is open, close it.';
 /** After one try without an answer. */
 export const ONCE_MORE_TEXT = 'No coordinates came back. It tries again after your next landing or jump, or when you sit down. If the chat box is open, close it.';
 const VK_LBUTTON = 0x01;
@@ -450,10 +453,20 @@ export class AutoAsk {
   #stoppedAt: number | null = null;
   #moved = false;
   #afoot = false;
+  /** Unanswered tries since the last answer or occasion. */
+  #inRow = 0;
 
   /** A try without an answer: no further one until the next occasion, and no more trust in the chat on foot. */
   #stop(why: string): void {
     this.#answered = false;
+    if (this.#d.chatLearned() && ++this.#inRow < 2) {
+      // nothing is pasted without the box being seen: the next try costs one Enter at the most
+      this.#retryAt = this.#d.now() + AGAIN_AFTER_MS;
+      this.#failures++;
+      this.note(`${why}, again in ${AGAIN_AFTER_MS / 60_000} minutes`);
+      this.#d.status(AGAIN_TEXT);
+      return;
+    }
     this.#stopped = true;
     this.#stoppedAt = this.#d.now();
     this.#moved = this.#afoot = false;
@@ -473,6 +486,7 @@ export class AutoAsk {
     if (!landed && !arrived && !sat) return;
     this.#stopped = false;
     this.#stoppedAt = null;
+    this.#inRow = 0;
     this.#d.status('');
     this.note(`${landed ? 'landed' : arrived ? 'arrived' : 'sat down'}: trying again`);
   }
@@ -480,6 +494,7 @@ export class AutoAsk {
   #clearFailures(): void {
     this.#stopped = false;
     this.#failures = 0;
+    this.#inRow = 0;
     this.#stoppedAt = null;
   }
 

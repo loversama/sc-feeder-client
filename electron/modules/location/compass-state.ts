@@ -389,6 +389,9 @@ export const FOOT_AGAIN_MS = 60_000;
  */
 export const SHIP_AGAIN_MS = 20_000;
 
+/** Once up it stays this long, and once gone it stays away this long: it never blinks. */
+export const DWELL_MS = 15_000;
+
 /**
  * No compass where there is no heading to trust: only the ship's own counts, not a direction walked and not none.
  * At the edge of where the game has one it comes and goes, so neither way is at once.
@@ -398,6 +401,7 @@ export class StripGate {
   #lostSince: number | null = null;
   #shown: CompassState | null = null;
   #goneAt: number | null = null;
+  #shownAt = 0;
   /** When a ship was last left, or its section lost. */
   #leftAt: number | null = null;
   #aboard = false;
@@ -412,12 +416,18 @@ export class StripGate {
       const again = this.#goneAt !== null && now - this.#goneAt < FOOT_AGAIN_MS;
       const flapped = !screen && this.#leftAt !== null && now - this.#leftAt < FOOT_AGAIN_MS;
       const wait = aboard ? (flapped ? SHIP_AGAIN_MS : SHOW_AFTER_MS) : again ? FOOT_BACK_MS : FOOT_SHOW_MS;
-      return this.#shown || now - this.#since >= wait ? (this.#shown = state) : null;
+      if (!this.#shown) {
+        if (now - this.#since < wait || (this.#goneAt !== null && now - this.#goneAt < DWELL_MS)) return null;
+        this.#shownAt = now;
+      }
+      return (this.#shown = state);
     }
     this.#since = null;
     if (!this.#shown) return null;
     this.#lostSince ??= now;
-    if (now - this.#lostSince >= (aboard ? HIDE_AFTER_MS : screen ? FOOT_HOLD_MS : 0)) {
+    // out of the ship with no screen reading there is no compass, however new it was
+    const stay = aboard || screen ? now - this.#shownAt < DWELL_MS : false;
+    if (!stay && now - this.#lostSince >= (aboard ? HIDE_AFTER_MS : screen ? FOOT_HOLD_MS : 0)) {
       this.#shown = null;
       this.#goneAt = now;
     }

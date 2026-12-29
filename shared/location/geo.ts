@@ -85,6 +85,19 @@ export function groundDistance(a: LatLon, b: LatLon, radius: number): number {
   return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** A spot with no height of its own is taken to be level with the other one below this, and at the radius above it. */
+export const LEVEL_M = 5000;
+
+/**
+ * The straight line from a to b, metres, which is what the game's own markers count. `b` without a height (or with 0
+ * far down inside the radius, where 0 only says "not known": Delamar is no ball) is taken as level with `a`.
+ */
+export function straightDistance(a: LatLon & { height: number }, b: LatLon & { height?: number }, radius: number): number {
+  const known = b.height !== undefined && !(b.height === 0 && a.height < -LEVEL_M);
+  const ra = radius + a.height, rb = radius + (known ? b.height! : a.height < LEVEL_M ? a.height : 0);
+  return Math.hypot(ra - rb, 2 * Math.sqrt(ra * rb) * Math.sin(groundDistance(a, b, 1) / 2));
+}
+
 /** Compass bearing from a to b: 0 = north, 90 = east. */
 export function bearing(a: LatLon, b: LatLon): number {
   const dLon = rad(b.lon - a.lon), la = rad(a.lat), lb = rad(b.lat);
@@ -108,11 +121,10 @@ export type NearPlace = { id: string; name: string; distance: number; bearing: n
 /** The listed places on that body, nearest first, with the way there. Stations hanging far overhead are not "near". */
 export function placesNear(body: Body, s: Spot): NearPlace[] {
   const out: NearPlace[] = [];
-  for (const [id, name, on, lat, lon, dist] of SURFACE_PLACES) {
+  for (const [id, name, on, lat, lon, dist, ground] of SURFACE_PLACES) {
     if (on !== body.id) continue;
-    const ground = groundDistance(s, { lat, lon }, body.radius);
-    const up = dist ? dist - body.radius - s.height : 0;
-    out.push({ id, name, distance: Math.hypot(ground, up), bearing: bearing(s, { lat, lon }) });
+    const height = dist ? dist - body.radius : ground;
+    out.push({ id, name, distance: straightDistance(s, { lat, lon, height }, body.radius), bearing: bearing(s, { lat, lon }) });
   }
   return out.sort((a, b) => a.distance - b.distance);
 }

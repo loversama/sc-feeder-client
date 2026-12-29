@@ -24,7 +24,9 @@ export function initPlaceTitle(): void {
     cancel: cancelPlaceTitle,
     show: (title) => {
       const settings = getTelemetrySettings();
-      if (!settings.placeTitle || !gameInFront(Date.now())) return;
+      // switched off: the window made ahead for this name goes too
+      if (!settings.placeTitle) return discardPlaceTitle();
+      if (!gameInFront(Date.now())) return;
       logger.debug(MODULE_NAME, `Showing a place name (${title.kind})`);
       showPlaceTitle({ ...title, look: settings.placeTitleLook });
     },
@@ -36,7 +38,7 @@ export function initPlaceTitle(): void {
     const stage = service.local.snapshot(now).trip?.stage ?? '';
     // out of a jump the name is there at once: its window is made while still under way
     if (stage === 'travelling' && getTelemetrySettings().placeTitle) preparePlaceTitle();
-    else if (stage !== 'travelling' && stage !== 'arrived') discardPlaceTitle();
+    else if (!getTelemetrySettings().placeTitle || (stage !== 'travelling' && stage !== 'arrived')) discardPlaceTitle();
     driver.frame(now, !!missileLamp(misl), stage, () => {
       const snap = service.local.snapshot(now);
       const foot = service.state.self(now).foot;

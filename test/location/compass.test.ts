@@ -298,8 +298,11 @@ test('no compass without a heading: two seconds before it shows, three before it
   assert.equal(gate.next(walked, 4000), nose, 'the last one stays a moment');
   assert.equal(gate.next(nose, 5000), nose);
   assert.equal(gate.next(null, 6000), nose);
-  assert.equal(gate.next({ ...nose, strip: 'none' }, 9000), null);
-  assert.equal(gate.next(nose, 10_000), null, 'and two seconds again');
+  assert.equal(gate.next({ ...nose, strip: 'none' }, 9000), nose, 'once up it stays 15 s');
+  assert.equal(gate.next({ ...nose, strip: 'none' }, 18_000), null);
+  assert.equal(gate.next(nose, 19_000), null);
+  assert.equal(gate.next(nose, 32_999), null, 'once gone it stays away 15 s');
+  assert.equal(gate.next(nose, 33_000), nose);
 });
 
 test('the camera\'s direction, read off the screen: on foot and where the ship gives none', () => {
@@ -373,7 +376,7 @@ test('on foot: one reading never shows it, a gap does not hide it, and it is slo
   assert.deepEqual(switches(30, () => true), ['on 5']);
   assert.deepEqual(switches(60, (t) => t % 20 < 11), ['on 5'], '9 s of nothing in every 20');
   assert.deepEqual(switches(40, (t) => t < 10 || t >= 25), ['on 5', 'off 20', 'on 35']);
-  assert.deepEqual(switches(20, (t) => t < 10, true), ['on 2', 'off 13'], 'in a ship as before');
+  assert.deepEqual(switches(20, (t) => t < 10, true), ['on 2', 'off 17'], 'in a ship: up for 15 s at least');
 });
 
 test('held on foot, the strip stands still and its marks go on', () => {

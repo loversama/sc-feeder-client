@@ -4,7 +4,7 @@ import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
 import { DUE_AFTER_MS, isDue, STUCK_MS } from '../../shared/location/good-moment';
 import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, ONCE_MORE_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, ONCE_MORE_TEXT, AGAIN_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 import { inTown } from '../../electron/modules/location/in-town';
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
@@ -64,7 +64,7 @@ test('auto: after a quick take-off one first try in open flight, not while landi
   const { a, f, state, status } = auto({ kind: 'flying', answer: null });
   await a.tick();
   assert.equal(f.sent.length, 1);
-  assert.equal(status.at(-1), ONCE_MORE_TEXT);
+  assert.equal(status.at(-1), AGAIN_TEXT);
   state.now += 60_000;
   await a.tick();
   assert.equal(f.sent.length, 1, 'no second one');
@@ -209,7 +209,7 @@ test("typing: the player's own copy is never pasted into the chat", async () => 
   assert.deepEqual(f.sent, ['']);
 });
 
-function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation']; fixAt?: number; moment?: Partial<ReturnType<AutoDeps['moment']>> } = {}) {
+function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation']; fixAt?: number; moment?: Partial<ReturnType<AutoDeps['moment']>>; learned?: boolean } = {}) {
   const { f, copy, isOpen } = fake(opts);
   const got: number[] = [];
   const status: string[] = [];
@@ -218,7 +218,7 @@ function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['sit
   const deps: AutoDeps = {
     keys: { ...f.keys, down: (vk) => state.down.has(vk), capsLock: () => false },
     now: () => state.now,
-    chatLearned: () => true,
+    chatLearned: () => opts.learned ?? true,
     chatLesson: () => undefined,
     on: () => state.on,
     gameRunning: () => true,
@@ -265,7 +265,7 @@ test('auto: until the game has answered once, only while standing still', async 
 });
 
 test('auto: one try without an answer and it stops and says so', async () => {
-  const { a, f, status, state } = auto({ answer: null });
+  const { a, f, status, state } = auto({ answer: null, learned: false });
   await a.tick();
   assert.equal(f.clip, 'my own note');
   for (let i = 0; i < 6; i++) {
@@ -279,7 +279,7 @@ test('auto: one try without an answer and it stops and says so', async () => {
 
 /** Stopped, then what the ship does next. */
 async function stopped() {
-  const g = auto({ answer: null, fixAt: T - 200_000 });
+  const g = auto({ answer: null, fixAt: T - 200_000, learned: false });
   for (let i = 0; i < 3; i++) {
     await g.a.tick();
     g.state.now += 60_000;
@@ -385,7 +385,6 @@ test('auto: the unproven try waits three seconds without a key; unanswered, not 
   g.f.held = false;
   assert.equal(await wait(2900), 0);
   assert.equal(await wait(200), 1);
-  assert.equal(g.a.stopped, true);
   g.state.arrivedAt = g.state.now;
   assert.equal(await wait(60_000), 1);
 });
@@ -540,7 +539,7 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
   assert.deepEqual(said.slice(0, 2), ['waiting: switched off', 'asked (standing)']);
   assert.match(said[2], /^answered after \d+ ms$/);
 
-  const silent = auto({ answer: null });
+  const silent = auto({ answer: null, learned: false });
   for (let i = 0; i < 3; i++) {
     await silent.a.tick();
     silent.state.now += 60_000;

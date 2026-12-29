@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BLIND_MS, COMMAND, LATE_MS, OPEN_MS, SCAN, SEEN_MS, sendShowLocation, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, ONCE_MORE_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, AGAIN_AFTER_MS, AGAIN_TEXT, ONCE_MORE_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 import { ctrlGuard } from '../../electron/modules/location/ctrl-guard';
 
 const V = 0x2f;
@@ -167,12 +167,12 @@ test('known: the own key too pastes only into a box it sees', async () => {
   g.a.askOnce();
   await g.a.tick();
   assert.deepEqual(g.o.pressed, E);
-  assert.equal(g.status.at(-1), ONCE_MORE_TEXT);
+  assert.equal(g.status.at(-1), AGAIN_TEXT);
 });
 
 for (const [name, w] of [['unanswered', { showsAt: 0 }], ['unseen', { showsAt: Infinity }]] as const) {
   test(`${name}: one try per occasion, and never a stop for the whole session`, async () => {
-    const g = auto(w, 'standing', false);
+    const g = auto({ ...w, learned: false }, 'standing', false);
     await run(g, 600_000);
     const one = g.o.pressed.length;
     assert.ok(one > 0);
@@ -305,4 +305,29 @@ test('Ctrl left down by a run that died is let go at the next start, and only th
     send(SCAN.ctrl, true);
     assert.equal(note, false);
   }
+});
+
+test('known: after no answer, again after three minutes, on foot too, two in a row at the most', async () => {
+  for (const kind of ['foot', 'standing'] as const) {
+    const g = auto({ showsAt: 0 }, kind, false);
+    await run(g, 10_000);
+    assert.equal(g.o.pastes, 1);
+    assert.equal(g.status.at(-1), AGAIN_TEXT);
+    await run(g, AGAIN_AFTER_MS - 20_000);
+    assert.equal(g.o.pastes, 1, 'not sooner');
+    await run(g, 40_000);
+    assert.equal(g.o.pastes, 2, kind);
+    await run(g, 3_600_000);
+    assert.equal(g.o.pastes, 2, 'then only with the next occasion');
+    g.state.arrivedAt = g.state.now;
+    await run(g, 3_600_000);
+    assert.equal(g.o.pastes, 4);
+  }
+});
+
+test('an answer to the player\'s own key is a lesson too, also in flight and not yet known', async () => {
+  const g = auto({ showsAt: 0, learned: false }, 'flying');
+  g.a.askOnce();
+  await g.a.tick();
+  assert.equal(g.lessons(), 1);
 });

@@ -6,7 +6,7 @@
  * nothing at all on foot. So every carried position says how far off it may be, and it ends when that is too loose.
  */
 import { advance } from './advance';
-import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, mod, wrap180, type NearPlace, type Site, type Vec } from './geo';
+import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, straightDistance, mod, wrap180, type NearPlace, type Site, type Vec } from './geo';
 
 /** A reading is this exact: metres. */
 export const FIX_ERROR = 30;
@@ -436,5 +436,5 @@ export function livePosition(c: Carry | null, now: number): LivePosition | null 
 export function wayTo(a: LivePosition, b: Pick<LivePosition, 'bodyId' | 'lat' | 'lon' | 'height'>): { bearing: number; distance: number } | null {
   if (!a.bodyId || a.bodyId !== b.bodyId) return null;
   const body = bodyById(a.bodyId)!;
-  return { bearing: bearing(a, b), distance: Math.hypot(groundDistance(a, b, body.radius), b.height - a.height) };
+  return { bearing: bearing(a, b), distance: straightDistance(a, b, body.radius) };
 }

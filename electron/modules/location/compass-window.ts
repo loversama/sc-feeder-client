@@ -132,7 +132,9 @@ function createWindow(): BrowserWindow {
   const load = dev ? w.loadURL(`${dev}/compass.html`) : w.loadFile(path.join(app.getAppPath(), 'dist', 'compass.html'));
   load.catch((err) => logger.error(MODULE_NAME, `Failed to load compass.html: ${err}`));
   w.webContents.on('did-finish-load', () => (last = ''));
-  w.on('closed', () => (win = null));
+  w.on('closed', () => {
+    if (win === w) win = null;
+  });
   return w;
 }
 
