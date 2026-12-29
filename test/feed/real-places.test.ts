@@ -22,11 +22,21 @@ test('the inside of a rest stop or a city hangar is that place', () => {
 });
 
 test('a code that names no place shows nothing', () => {
-  for (const code of ['reststop_cargo_occu_0001', 'Hangar_XLTop_RestStop_Pyro_2286313327977', 'Hangar_SmallTop_RestStop_2780741762631', 'ObjectContainer_Entry', 'ObjectContainer-000', 'ObjectContainerModifier_SP_INT', 'AEGS_Idris_P_200000318783', 'dealership_rundown_001']) {
+  for (const code of ['ObjectContainer_Entry', 'ObjectContainer-000', 'ObjectContainerModifier_SP_INT']) {
     assert.ok(isRoomCode(code), code);
     assert.equal(shown(code), undefined, code);
   }
   // real names with numbers, and ones we do not know, stay
   for (const name of ['Covalex Main Site J6IT41', "Drury's Capital", 'Stanton Gateway', 'Nyx Gateway']) assert.equal(shown(name), name);
   assert.match(shown('MT DataCenter KH3-AAE-L')!, /KH3-AAE-L/);
+});
+
+test('a code that says what the place is gets that, and no more', () => {
+  for (const [raw, words] of [
+  ['Hangar_XLTop_RestStop_Pyro_2286313327977', 'Hangar, rest stop in Pyro'],
+  ['Hangar_SmallTop_RestStop_2780741762631', 'Hangar, rest stop'],
+  ['reststop_cargo_occu_0001', 'Cargo area, rest stop'],
+  ['AEGS_Idris_P_200000318783', 'Aegis Idris'],
+  ['dealership_rundown_001', 'Dealership'],
+]) assert.equal(shown(raw), words, raw);
 });

@@ -132,3 +132,13 @@ export function searchPlaces(query: string, limit = 12): Place[] {
   return scored.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, limit).map((x) => x[1]);
 }
 const kindRank: Record<Place['kind'], number> = { system: 0, planet: 1, city: 2, station: 3, moon: 4, gateway: 5, lagrange: 6, belt: 7, asteroid: 8, outpost: 9, star: 10 };
+
+/** Internal codes that say in themselves what the place is: only that is said, nothing is guessed. */
+const CODE_WORDS: ReadonlyArray<[RegExp, string]> = [
+  [/^hangar_[a-z]+_reststop_pyro_\d+$/i, 'Hangar, rest stop in Pyro'],
+  [/^hangar_[a-z]+_reststop_\d+$/i, 'Hangar, rest stop'],
+  [/^reststop_cargo_occu_\d+$/i, 'Cargo area, rest stop'],
+  [/^aegs_idris_[mp]_\d+$/i, 'Aegis Idris'],
+  [/^dealership_rundown_\d+$/i, 'Dealership'],
+];
+export const codeWords = (raw: string): string | undefined => CODE_WORDS.find(([re]) => re.test(raw.trim()))?.[1];
