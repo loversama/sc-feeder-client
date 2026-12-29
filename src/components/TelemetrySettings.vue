@@ -24,6 +24,9 @@ type Settings = {
   compassOrg: boolean;
   missionGoals: boolean;
   compassMarkers: boolean;
+  compassPlaces: number;
+  placeTitle: boolean;
+  placeTitleLook: string;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -293,7 +296,7 @@ onUnmounted(() => clearInterval(timer));
     <SettingsCard title="Figure colours" anchor="figure-colours">
       <template #action>
         <el-radio-group :model-value="settings.figureColours" size="small" aria-label="Figure colours" @change="(v: any) => save({ figureColours: v })">
-          <el-radio-button value="voidlog">VOIDLOG</el-radio-button>
+          <el-radio-button value="voidlog">Theme</el-radio-button>
           <el-radio-button value="real">Real colours</el-radio-button>
         </el-radio-group>
       </template>
@@ -334,7 +337,7 @@ onUnmounted(() => clearInterval(timer));
         <SettingRow v-if="settings.locationFromClipboard" label="Read the position from the game's display" :help="autoAsk.display ? 'Reading from the game\'s display now: nothing is typed.' : 'While the game shows its position text at the top right (console command r_DisplayInfo 2), VOIDLOG reads it there, on this PC only, and types nothing.'">
           <el-switch :model-value="settings.locationFromDisplay" aria-label="Read the position from the game's display" @change="(v: boolean) => save({ locationFromDisplay: v })" />
         </SettingRow>
-        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">
+        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back. Once it knows your chat box it pastes only when it sees it open (a borderless window helps). If no coordinates come back it waits a few minutes, or until your next landing or jump.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
         <SettingRow :label="`At most every ${settings.locationAskGap} s`" help="It asks only when the position has become too loose.">
@@ -366,10 +369,33 @@ onUnmounted(() => clearInterval(timer));
       <SettingRow v-if="settings.compassOverlay" label="Show your map markers on the compass">
         <el-switch :model-value="settings.compassMarkers" aria-label="Show your map markers on the compass" @change="(v: boolean) => save({ compassMarkers: v })" />
       </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Places on the compass" help="The nearest ones on your planet or moon.">
+        <el-select :model-value="settings.compassPlaces" aria-label="Places on the compass" style="width: 140px" @change="(v: number) => save({ compassPlaces: v })">
+          <el-option v-for="n in [0, 1, 3, 5]" :key="n" :label="n ? String(n) : 'None'" :value="n" />
+        </el-select>
+      </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
       </SettingRow>
       <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
+    </SettingsCard>
+
+    <SettingsCard title="Place names on arrival" anchor="place-names" description="When you arrive somewhere, its name appears on screen for a few seconds. Never in a fight. It needs telemetry, and the game in Borderless or Windowed mode.">
+      <SettingRow label="Show place names on arrival">
+        <el-switch :model-value="settings.placeTitle" data-test="place-title-switch" aria-label="Show place names on arrival" @change="(v: boolean) => save({ placeTitle: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.placeTitle" label="Style">
+        <el-select :model-value="settings.placeTitleLook || 'movie'" aria-label="Style of the place names" style="width: 300px" @change="(v: string) => save({ placeTitleLook: v })">
+          <el-option label="Movie, white, bottom left" value="movie" />
+          <el-option label="Big title, out of the depth after a jump" value="title" />
+          <el-option label="Big title only" value="title-only" />
+          <el-option label="Film caption, bottom right" value="caption" />
+        </el-select>
+      </SettingRow>
+      <div v-if="settings.placeTitle" class="s-actions">
+        <el-button size="small" data-test="place-title-test" @click="api.invoke('place-title:test')">Show it</el-button>
+      </div>
+      <p class="s-note">Some game place names from <a href="https://github.com/GrakePch/star-big-title" target="_blank" rel="noopener">star-big-title</a> by GrakePCH (MIT).</p>
     </SettingsCard>
 
     <!-- Party / org overlay -->
@@ -380,6 +406,9 @@ onUnmounted(() => clearInterval(timer));
       </SettingRow>
       <SettingRow label="Org overlay" help="Your orgs, shown while you play.">
         <el-switch :model-value="party.partyOverlayEnabled" data-test="org-overlay-switch" aria-label="Org overlay" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
+      </SettingRow>
+      <SettingRow label="Compass" help="At the top of the game, on its own switch.">
+        <el-switch :model-value="settings.compassOverlay" data-test="compass-overlay-switch" aria-label="Compass in the game" @change="(v: boolean) => save({ compassOverlay: v })" />
       </SettingRow>
       <div class="s-actions">
         <el-button size="small" data-test="overlay-test" :loading="testingOverlay" @click="testOverlay">Show test overlay</el-button>

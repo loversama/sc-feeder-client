@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoAsk, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { SCAN } from '../../electron/modules/location/typer';
 
 const MINUTES = '15/11/6/2 32/24/14/5 7/7/6/5 10/10/8/6 7/6/5/4 10/8/5/1 2/1/0/0 14/6/2/0 10/7/4/0 3/1/1/0 4/3/0/0 11/8/4/1 14/11/7/3 1/1/1/0 2/2/2/2 5/4/3/1 1/1/0/0 22/15/10/1 37/17/8/3 10/9/5/0 5/5/4/1 6/4/4/3 3/3/3/3'
   .split(' ').map((m) => m.split('/').map(Number));
@@ -49,6 +50,7 @@ test('tonight’s flight again: readings come, and seldom a broken try', async (
         }
         return true;
       },
+      chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
       pasteScan: () => 0x2f,
       down: () => false,
       anyHeld: held,
@@ -61,6 +63,8 @@ test('tonight’s flight again: readings come, and seldom a broken try', async (
       inputIdleMs: () => 0,
     },
     now: () => now,
+    chatLearned: () => true,
+    chatLesson: () => undefined,
     on: () => true,
     gameRunning: () => true,
     situation: () => ({ situation: 'flying', fixAt, position: { error: now - fixAt >= 120_000 ? 3000 : 100, height: 1000 }, standingSince: null, arrivedAt: null, liveSince: 0, gapS: 30, inTown: false, footFixes: null }),

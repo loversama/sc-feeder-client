@@ -175,6 +175,14 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
   setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),
   getSpending: (): Promise<any> => ipcRenderer.invoke('get-spending'),
+  watchSpending: (on: boolean) => ipcRenderer.send('spending-watch', on),
+  onSpendingChanged: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('spending-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('spending-changed', listener);
+    };
+  },
   answerShipService: (id: string, answer: 'yes' | 'no' | null): Promise<boolean> => ipcRenderer.invoke('answer-ship-service', id, answer),
   exportSpendingCsv: (period: string): Promise<{ path?: string | null; error?: string }> => ipcRenderer.invoke('export-spending-csv', period),
   getSoundPreferences: (): Promise<any> => ipcRenderer.invoke('get-sound-preferences'),
@@ -853,7 +861,11 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   subscribe: (visible: boolean) => ipcRenderer.send('telemetry-page:subscribe', visible === true),
   unsubscribe: () => ipcRenderer.send('telemetry-page:unsubscribe'),
   onFrame: (cb: (f: unknown) => void) => {
-    const l = (_e: IpcRendererEvent, f: unknown) => cb(f);
+    const l = (_e: IpcRendererEvent, f: unknown) => {
+      // had: the next one may be sent (page-feed.ts)
+      ipcRenderer.send('telemetry-page:frame-seen');
+      cb(f);
+    };
     ipcRenderer.on('telemetry-page:frame', l);
     return () => ipcRenderer.removeListener('telemetry-page:frame', l);
   },

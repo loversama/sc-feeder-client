@@ -71,6 +71,8 @@ export interface LogMonitorApi {
   getSharing: () => Promise<any>;
   setSharing: (patch: Record<string, { orgs: string[]; party: boolean }>) => Promise<any>;
   getSpending: () => Promise<{ summary: import('../shared/spending').SpendingSummary; recent: KillEvent[] }>;
+  watchSpending: (on: boolean) => void;
+  onSpendingChanged: (callback: () => void) => () => void;
   /** Was this payment ship services? null clears the answer. Stays on this PC. */
   answerShipService: (id: string, answer: 'yes' | 'no' | null) => Promise<boolean>;
   /** Save the period's money ledger as CSV (save dialog). path null: cancelled. */

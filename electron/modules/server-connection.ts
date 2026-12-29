@@ -64,7 +64,7 @@ const link = new ServerLink({
   io: (url, opts) => io(url, opts) as unknown as LinkSocket,
   prepareAuth,
   onGuestToken: (token) => setGuestToken(token),
-  identity: () => ({ clientId: getPersistedClientId() }),
+  identity: () => ({ clientId: getPersistedClientId(), version: app?.getVersion?.() ?? '' }),
   allowed: () => !getOfflineMode(),
   log: (level, msg) => logger[level](MODULE_NAME, msg),
 });

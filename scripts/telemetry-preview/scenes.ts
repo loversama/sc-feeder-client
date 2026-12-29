@@ -107,7 +107,9 @@ const unknown = (f: Obj): Obj => ({ ...damaged(f), actor: { ...damaged(f).actor,
 
 export const SCENES: Record<string, Scene> = {
   'sheet-scm': { until: 690, edit: sheet(false, 'RETRACTED', { speed: 412, heading: 47, radar_altitude: 2380, vertical_speed_indicator: -38 }, { vtol: 'RETRACTED' }), then: [{ ago: 0, local: drive({ phase: 5, spool: 0.4 }) }] },
-  'sheet-nav': { until: 690, edit: sheet(true, 'RETRACTED', { speed: 214, heading: 197, vertical_speed_indicator: 0 }), then: [{ ago: 0, local: drive({ phase: 2, spool: 1, calibration: 0.42, target: POINT, distance: LEFT }) }] },
+  'sheet-nav': { until: 690, edit: sheet(true, 'RETRACTED', { speed: 214, heading: 197, altitude: 84_000, vertical_speed_indicator: 0 }), then: [{ ago: 0, local: drive({ phase: 2, spool: 1, calibration: 0.42, target: POINT, distance: LEFT }) }] },
+  // out in space: no height, so the heading the game still sends is no compass
+  'sheet-space': { until: 690, edit: sheet(true, 'RETRACTED', { speed: 214, heading: 197, vertical_speed_indicator: 0 }), then: [{ ago: 0, local: drive({ phase: 2, spool: 1, calibration: 0.42, target: POINT, distance: LEFT }) }] },
   'sheet-jump': {
     until: 690,
     edit: sheet(true, 'RETRACTED', { speed: 0, heading: 197, vertical_speed_indicator: 0 }),

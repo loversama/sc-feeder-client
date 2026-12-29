@@ -6,11 +6,12 @@
  *
  *   npm run build
  *   xvfb-run -a -s "-screen 0 2560x1440x24" sh -c 'xfwm4 --compositor=off & sleep 3; node scripts/window-buttons-check.mjs'
- *   node scripts/window-buttons-check.mjs --scale=1.25        (default: 1, 1.25 and 1.5, one app start each)
+ *   node scripts/window-buttons-check.mjs --scale=1.25        (default: 1, 1.25 and 1.5, one app start each;
+ *                                                             also good: --scale=1,1.25,1.5,1.75,2)
  *
  * Linux: real pointer input (x11-pointer.py), only on a virtual display. Windows: asks each window what is at a
- * point (WM_NCHITTEST, the question Windows asks before every click): HTCLIENT on a button, HTCAPTION on the bar;
- * the mouse is not touched. Own profile, signed out, a stand-in website on this PC.
+ * point (WM_NCHITTEST, the question Windows asks before every click): HTCLIENT on a button, HTCAPTION on the bar,
+ * HTRIGHT just past the right side of a window that can be resized; the mouse is not touched. Own profile, signed out, a stand-in website on this PC.
  *
  * In every window the close button must sit in the top right corner. The feed's header is also measured signed out and
  * signed in (made-up accounts, answered by the main process) at each of the widths below: the picture square at 42 px,
@@ -65,9 +66,11 @@ function helper(cmd, args) {
 const PS = `
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class N {
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c); }'
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int x; public int y; }
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p); }'
 [void][N]::SetProcessDpiAwarenessContext([IntPtr](-4))
-while ($null -ne ($l = [Console]::In.ReadLine())) { $p = $l.Split(' '); $xy = (([int]$p[2] -band 0xffff) -shl 16) -bor ([int]$p[1] -band 0xffff); [Console]::Out.WriteLine([N]::SendMessage([IntPtr][long]$p[0], 0x84, [IntPtr]::Zero, [IntPtr]$xy).ToInt64()); [Console]::Out.Flush() }`;
+while ($null -ne ($l = [Console]::In.ReadLine())) { $p = $l.Split(' '); if ($p[0] -eq 'origin') { $o = New-Object N+P; [void][N]::ClientToScreen([IntPtr][long]$p[1], [ref]$o); [Console]::Out.WriteLine("$($o.x) $($o.y)"); [Console]::Out.Flush(); continue }; $xy = (([int]$p[2] -band 0xffff) -shl 16) -bor ([int]$p[1] -band 0xffff); [Console]::Out.WriteLine([N]::SendMessage([IntPtr][long]$p[0], 0x84, [IntPtr]::Zero, [IntPtr]$xy).ToInt64()); [Console]::Out.Flush() }`;
 const device = win32 ? helper('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')]) : helper('python3', [path.join(root, 'scripts/x11-pointer.py')]);
 const move = (x, y) => device.ask(`move ${Math.round(x)} ${Math.round(y)}`);
 const click = async (x, y, times = 1) => {
@@ -75,7 +78,7 @@ const click = async (x, y, times = 1) => {
   await sleep(60);
   for (let i = 0; i < times; i++) { await device.ask('down'); await sleep(30); await device.ask('up'); await sleep(50); }
 };
-const HIT = { 1: 'HTCLIENT', 2: 'HTCAPTION' };
+const HIT = { 1: 'HTCLIENT', 2: 'HTCAPTION', 11: 'HTRIGHT' };
 
 /** Each window: how to open it, and a free spot of its bar (from the left, from the top, in page pixels). */
 const FEED = 'dist/index.html', MAIN = 'web-content.html';
@@ -126,7 +129,7 @@ async function run(scale) {
     await until('electron module', () => main(`typeof ${E}.BrowserWindow?.getAllWindows === 'function'`));
     const W = (url) => `${E}.BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(${JSON.stringify(url)}))`;
     const page = (url, js) => main(`${W(url)}.webContents.executeJavaScript(${JSON.stringify(js)}, true)`);
-    const state = (url) => main(`(() => { const w = ${W(url)}; if (!w) return { gone: true, closes: globalThis.__closes ?? 0 }; return { b: w.getContentBounds(), min: w.isMinimized(), max: w.isMaximized(), visible: w.isVisible(), closes: globalThis.__closes ?? 0, hwnd: process.platform === 'win32' ? String(w.getNativeWindowHandle().readBigInt64LE()) : '' }; })()`);
+    const state = (url) => main(`(() => { const w = ${W(url)}; if (!w) return { gone: true, closes: globalThis.__closes ?? 0 }; return { b: w.getContentBounds(), min: w.isMinimized(), max: w.isMaximized(), visible: w.isVisible(), resizable: w.isResizable(), closes: globalThis.__closes ?? 0, hwnd: process.platform === 'win32' ? String(w.getNativeWindowHandle().readBigInt64LE()) : '' }; })()`);
     const settled = async (url, want) => { for (let i = 0; i < 25; i++) { const s = await state(url); if (want(s)) return true; await sleep(100); } return false; };
     await until('feed', () => main(`!!${W(FEED)}?.isVisible()`));
     await sleep(3000);
@@ -202,12 +205,14 @@ async function run(scale) {
           return ok === spots.length ? 'pass' : `FAIL ${ok}/${spots.length} points of its upper part open the menu`;
         };
         const rects = await page(w.url, `Object.fromEntries(['minimize', 'maximize', 'close'].map((k) => { const r = document.querySelector('.cet-control-' + k).getBoundingClientRect(); return [k, { x: r.x, y: r.y, w: r.width, h: r.height }]; }))`);
-        // A point of the page, in screen pixels: Windows converts with the monitor's own origin and scale.
+        // A point of the page, in screen pixels. Windows: from where the window really stands, asked of Windows itself.
+        // Electron's dipToScreenPoint is wrong under a forced scale with several monitors: it takes a point further right
+        // than a fraction of the first monitor for one on the next, and "Close" then answers as the window's edge.
         const at = async (x, y) => {
           const s = await state(w.url);
           if (!win32) return [(s.b.x + x) * scale, (s.b.y + y) * scale, s.hwnd];
-          const p = await main(`${E}.screen.dipToScreenPoint({ x: ${s.b.x + x}, y: ${s.b.y + y} })`);
-          return [p.x, p.y, s.hwnd];
+          const [ox, oy] = (await device.ask(`origin ${s.hwnd}`)).split(' ').map(Number);
+          return [ox + x * scale, oy + y * scale, s.hwnd];
         };
         row.corner = await page(w.url, `(() => { const c = document.querySelector('.cet-control-close').getBoundingClientRect(); return Math.abs(innerWidth - c.right) <= 1 && Math.abs(c.top) <= 1 ? 'pass' : 'FAIL ' + Math.round(innerWidth - c.right) + ' px from the right, ' + Math.round(c.top) + ' from the top'; })()`);
         if (w.url === FEED) row.avatar = await avatar();
@@ -223,6 +228,14 @@ async function run(scale) {
           const [x, y, h] = await at(...bar);
           const hit = await device.ask(`${h} ${Math.round(x)} ${Math.round(y)}`);
           row.drag = hit === '2' ? 'pass' : `FAIL ${HIT[hit] ?? hit}`;
+          // Just past the right side, half way down, is the frame that resizes: the window can still be pulled wider.
+          const { b, resizable } = await state(w.url);
+          if (!resizable) row.edge = 'pass';
+          else {
+            const [ex, ey] = await at(b.width + 4 / scale, b.height / 2);
+            const edge = await device.ask(`${h} ${Math.floor(ex)} ${Math.round(ey)}`);
+            row.edge = edge === '11' ? 'pass' : `FAIL ${HIT[edge] ?? edge}`;
+          }
         } else {
           // 1. Does each point of each button reach the page? The page only notes these clicks, nothing happens yet.
           await page(w.url, `(() => { window.__hits = []; window.__note = (e) => { const b = e.target.closest?.('.cet-control-icon'); window.__hits.push(b ? b.className : ''); e.stopImmediatePropagation(); e.preventDefault(); }; window.addEventListener('click', window.__note, true); })()`);
@@ -292,7 +305,7 @@ async function run(scale) {
 for (const s of scales) await run(s);
 device.stop();
 site.close();
-const cols = ['corner', 'minimize', 'maximize', 'close', 'drag', ...(win32 ? [] : ['double'])];
+const cols = ['corner', 'minimize', 'maximize', 'close', 'drag', win32 ? 'edge' : 'double'];
 console.log(`| scale | window | ${cols.map((c) => (c === 'double' ? 'double click' : c)).join(' | ')} |\n|${'---|'.repeat(cols.length + 2)}`);
 for (const r of results) console.log(`| ${r.scale * 100} % | ${r.window} | ${cols.map((c) => r[c] ?? (r.error ? `ERROR ${r.error}` : '-')).join(' | ')} |`);
 for (const r of results) if (r.header) console.log(`feed header at ${r.scale * 100} %: ${r.header}; click on the avatar's upper part: ${r.avatar ?? 'not reached'}`);

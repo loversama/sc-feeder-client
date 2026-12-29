@@ -5,13 +5,17 @@
  */
 import { createRequire } from 'node:module';
 import * as logger from '../logger';
+import { SCAN } from './typer';
 import { StickWatch } from '../../../shared/location/sticks';
 import { loadSticks } from './win-sticks';
 import { ASKING_FORMATS, clipboardPart, MAX_CLIPBOARD_BYTES, namedOnce, noteAllows, PRIVATE_FORMATS, type ClipEntry, type Refusal } from './clipboard-guard';
 
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
+  /** By the layout of the window in front, the one that will read the key. */
   pasteScan(): number | null;
+  /** The window in front. */
+  frontWindow(): number;
   /** The key left of 1, which opens the game's console: its code on the layout of the window in front. */
   consoleVk(): number;
   down(vk: number): boolean;
@@ -39,6 +43,7 @@ export type WinKeys = {
 };
 
 const INPUT_KEYBOARD = 1;
+const VK_V = 0x56;
 const KEYEVENTF_KEYUP = 0x2;
 const KEYEVENTF_SCANCODE = 0x8;
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -89,7 +94,6 @@ function load(koffi: any): WinKeys {
   const INPUT = koffi.struct('VL_INPUT', { type: 'uint32_t', u: koffi.union({ mi: MOUSEINPUT, ki: KEYBDINPUT }) });
 
   const SendInput = user32.func('unsigned int __stdcall SendInput(unsigned int cInputs, VL_INPUT *pInputs, int cbSize)');
-  const MapVirtualKeyW = user32.func('uint32_t __stdcall MapVirtualKeyW(uint32_t uCode, uint32_t uMapType)');
   const GetAsyncKeyState = user32.func('short __stdcall GetAsyncKeyState(int vKey)');
   const GetKeyState = user32.func('short __stdcall GetKeyState(int vKey)');
   const LASTINPUTINFO = koffi.struct('VL_LASTINPUT', { cbSize: 'uint32_t', dwTime: 'uint32_t' });
@@ -259,12 +263,25 @@ function load(koffi: any): WinKeys {
   }
   const exeOf = namedOnce(programOf);
 
+  // the app ending while the paste key is down: Ctrl must not stay down for the player
+  let holdingCtrl = false;
+  process.once('exit', () => {
+    if (holdingCtrl) SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki: { wVk: 0, wScan: SCAN.ctrl, dwFlags: KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP, time: 0, dwExtraInfo: 0 } } }], koffi.sizeof(INPUT));
+  });
+
   return {
     send(scan, up) {
       const ki = { wVk: 0, wScan: scan, dwFlags: KEYEVENTF_SCANCODE | (up ? KEYEVENTF_KEYUP : 0), time: 0, dwExtraInfo: 0 };
-      return SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki } }], koffi.sizeof(INPUT)) === 1;
+      const taken = SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki } }], koffi.sizeof(INPUT)) === 1;
+      if (scan === SCAN.ctrl && taken) holdingCtrl = !up;
+      return taken;
     },
-    pasteScan: () => MapVirtualKeyW('V'.charCodeAt(0), 0) || null,
+    // by the game's own layout: ours can put V somewhere else, and another key would then go out with Ctrl
+    pasteScan() {
+      const thread = GetWindowThreadProcessId(GetForegroundWindow(), [0]);
+      return MapVirtualKeyExW(VK_V, 0 /* key to scan code */, GetKeyboardLayout(thread)) || null;
+    },
+    frontWindow: () => Number(GetForegroundWindow()),
     // by where the key is, not by its character: on a UK keyboard the code of US ` is the apostrophe
     consoleVk() {
       const thread = GetWindowThreadProcessId(GetForegroundWindow(), [0]);

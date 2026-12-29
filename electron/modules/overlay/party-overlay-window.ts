@@ -14,6 +14,8 @@
  */
 import { initPartyWatch } from '../party-watch';
 import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
+import { overlayArea, putAt } from './overlay-area';
+import { keep, retire } from './overlay-close';
 import path from 'node:path';
 import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
@@ -24,7 +26,7 @@ import { isGameRunning, onGamePoll, syncOverlayFeature } from '../telemetry/over
 import { PartyOverlayFeed, type PartyOverlayState } from './party-overlay-feed';
 import { getLogParty, onLogParty } from '../log-party';
 import { checkOverlay, checkSoon, type OverlayCheck } from './overlay-check';
-import { partyOverlayBounds, pickDisplay, type PartyOverlaySettings } from './party-overlay-settings';
+import { partyOverlayBounds, type PartyOverlaySettings } from './party-overlay-settings';
 import { OverlayTrips } from './party-overlay-trips';
 import { getOverlayOwn } from '../telemetry/telemetry-manager';
 import { createPageApi } from '../telemetry/page-api';
@@ -88,10 +90,12 @@ function hideLive(): void {
 }
 
 
+/** The area the window was last placed in: a new one means the panel has to fit itself again. */
+let placedIn = '';
+
 function bounds() {
   const s = getPartyOverlaySettings();
-  const display = pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), s.partyOverlayDisplayId);
-  const b = partyOverlayBounds(display.bounds, s);
+  const b = partyOverlayBounds(overlayArea(s.partyOverlayDisplayId), s);
   // Shrink to the content (transparent area costs compositing too), never beyond the screen.
   if (contentHeight > 0) b.height = Math.max(MIN_HEIGHT, Math.min(b.height, Math.ceil(contentHeight * s.partyOverlayScale) + 2));
   return b;
@@ -134,6 +138,8 @@ function createWindow(): BrowserWindow {
     syncLive();
   });
   w.on('closed', () => {
+    // a window closed late must not take the newer one's place
+    if (win !== w) return;
     win = null;
     syncLive();
   });
@@ -191,8 +197,7 @@ function send(state: PartyOverlayState): void {
   const s = getPartyOverlaySettings();
   try {
     // Room the panel may use (screen minus top offset), in CSS px before scaling: the renderer auto-fits to it.
-    const display = pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), s.partyOverlayDisplayId);
-    const maxHeight = Math.floor(partyOverlayBounds(display.bounds, s).height / s.partyOverlayScale) - 2;
+    const maxHeight = Math.floor(partyOverlayBounds(overlayArea(s.partyOverlayDisplayId), s).height / s.partyOverlayScale) - 2;
     const orgOn = testing() || s.partyOverlayEnabled;
     const sections = orgOn ? state.sections : [];
     win.webContents.send('party-overlay-state', { ...state, sections, orgOn, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, effects: s.partyOverlayEffects, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
@@ -215,23 +220,25 @@ export function refreshPartyOverlay(): void {
   const shouldShow = testing() || (content && !hiddenByHotkey && (running || alwaysShow));
   if (shouldShow) {
     if (!win || win.isDestroyed()) win = createWindow();
-    win.setBounds(bounds());
+    keep(win);
+    putAt(win, bounds());
+    const area = JSON.stringify(overlayArea(s.partyOverlayDisplayId));
     if (!win.isVisible()) {
       win.showInactive();
       win.setAlwaysOnTop(true, 'screen-saver');
       sendCurrent();
       checkSoon(() => win, 'Party overlay');
-    }
+    } else if (area !== placedIn) sendCurrent();
+    placedIn = area;
     syncLive();
   } else if (win && !win.isDestroyed()) {
-    if (!anyOn(s)) {
-      win.destroy(); // switched off: no hidden window stays behind
-      win = null;
-    } else if (win.isVisible()) {
+    if (win.isVisible()) {
       send(lastState ?? testState()); // the party that is gone must not flash up when the window returns
       hideLive();
       win.hide();
     }
+    // switched off, by a switch or the hotkey: no hidden window stays behind
+    if (!anyOn(s) || hiddenByHotkey) retire(win);
     syncLive();
   }
 }
@@ -304,10 +311,16 @@ export function getPartyOverlayFeed(): PartyOverlayFeed | null {
   return feed;
 }
 
+/** Where the party list is on screen now; null while it is not. */
+export function getPartyOverlayBounds(): Electron.Rectangle | null {
+  return win && !win.isDestroyed() && win.isVisible() ? win.getBounds() : null;
+}
+
 export function initPartyOverlay(): void {
   const migrated = migratePartyOverlayDefaults();
   if (migrated.switchedOn) logger.info(MODULE_NAME, 'Overlay switched on by default (0.3.7 upgrade; the Settings switch turns it off)');
   if (migrated.orgOff) logger.info(MODULE_NAME, 'Party was chosen before: party overlay on, org overlay off');
+  if (migrated.compassOff) logger.info(MODULE_NAME, 'Both overlays are off: the compass is off too now (the Settings switch turns it on)');
   if (!feed) {
     const link = getServerLink();
     feed = new PartyOverlayFeed({
@@ -340,14 +353,14 @@ export function initPartyOverlay(): void {
       const next = Math.round(h);
       if (Math.abs(next - contentHeight) < 2) return;
       contentHeight = next;
-      if (!win.isDestroyed()) win.setBounds(bounds());
+      if (!win.isDestroyed()) putAt(win, bounds());
     });
   }
   if (!displayListener) {
     displayListener = true;
     const rebound = () => {
       if (!win || win.isDestroyed()) return;
-      win.setBounds(bounds());
+      putAt(win, bounds());
       sendCurrent(); // new screen height: the renderer re-fits
     };
     screen.on('display-metrics-changed', rebound);

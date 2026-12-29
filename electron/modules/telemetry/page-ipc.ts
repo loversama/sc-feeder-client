@@ -335,12 +335,13 @@ export function registerTelemetryPageIpc(): void {
     if (!f || !trusted(e)) return;
     const wc = e.sender;
     const id = wire(e);
-    f.subscribe(id, (frame) => !wc.isDestroyed() && wc.send('telemetry-page:frame', frame), visible === true);
+    f.subscribe(id, (frame) => !wc.isDestroyed() && wc.send('telemetry-page:frame', frame), visible === true, true);
     if (f.running) watchGame('telemetry-page');
     else unwatchGame('telemetry-page');
     watchSetup(f.running);
     if (visible === true) void refreshCfg();
   });
+  ipcMain.on('telemetry-page:frame-seen', (e) => feed?.seen(e.sender.id));
   ipcMain.on('telemetry-page:unsubscribe', (e) => {
     feed?.unsubscribe(e.sender.id);
     if (!feed?.running) {
@@ -528,6 +529,8 @@ export function registerTelemetryPageIpc(): void {
 
 /** After the service exists: trends are sampled from the first frame, not from the first visit. */
 export const startTelemetryPageFeed = (): void => void getFeed();
+
+export const getTelemetryPopout = (): BrowserWindow | null => (popout && !popout.isDestroyed() ? popout : null);
 
 /** The page in its own window (second monitor). Remembers size and position; one at a time. */
 export function openTelemetryPopout(): boolean {

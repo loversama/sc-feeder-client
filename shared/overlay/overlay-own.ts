@@ -15,6 +15,7 @@ export type OwnNow = {
   status: 'foot' | 'ship' | 'downed' | 'dead';
   health: number | null;
   o2: number | null;
+  missile?: 'flashing' | 'on';
   /** How long the game has said nothing, once that is worth a label (quietSeconds); the rest is the last state. */
   quietS?: number;
 };

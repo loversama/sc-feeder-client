@@ -51,6 +51,8 @@ body:has(.rt.compact) .list.under { top: 82px; } body:has(.rt.compact.more) .lis
 /* a position is on its way: three small dots where the distance will be */
 .busy .num::after { content: ''; position: absolute; right: 2px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: -12px 0 #fff, -24px 0 #fff; animation: breathe 1.6s steps(8) infinite; }
 .less.busy .num::after { animation: none; opacity: .7; }
+/* on foot between two readings: the last direction, dimmed, without degrees or arrow */
+.held .reel, .held .lane, .held .needle { opacity: .4; } .held .chip { display: none; }
 /* the way walked is calmer than the nose; with no direction the strip rests */
 .walked .reel { opacity: .75; } .walked .needle { background: #9a9aa8; } .rest .reel { opacity: .4; } .rest .chip, .rest .needle { display: none; }
 /* no direction, no north: plain ticks, no letters, no numbers, no middle mark */

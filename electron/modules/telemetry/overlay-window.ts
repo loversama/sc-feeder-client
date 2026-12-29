@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
 import { getTelemetrySettings, getPartyOverlaySettings } from '../config-manager';
+import { overlayArea, putAt } from '../overlay/overlay-area';
+import { keep, retire } from '../overlay/overlay-close';
 import { getOverlayState, getOverlayOwn } from './telemetry-manager';
 import { pushDebugEvent } from './debug-bus';
 import { checkSoon } from '../overlay/overlay-check';
@@ -48,9 +50,8 @@ function pollWanted(): boolean {
 }
 
 function overlayBounds() {
-  const display = screen.getPrimaryDisplay();
-  // Full display bounds (not workArea): the game covers the taskbar in borderless mode.
-  const b = display.bounds;
+  // the game's picture, or the whole screen (not the work area): the game covers the taskbar in borderless mode
+  const b = overlayArea(getPartyOverlaySettings().partyOverlayDisplayId);
   const height = Math.min(HEIGHT, b.height - MARGIN * 2);
   return { x: b.x + b.width - WIDTH - MARGIN, y: b.y + b.height - height - MARGIN, width: WIDTH, height };
 }
@@ -89,6 +90,7 @@ function createOverlay(): BrowserWindow {
   const load = devServerUrl ? win.loadURL(`${devServerUrl}/overlay.html`) : win.loadFile(path.join(thisDir, '..', 'dist', 'overlay.html'));
   load.catch((err) => logger.error(MODULE_NAME, `Failed to load overlay.html: ${err}`));
   win.on('closed', () => {
+    if (overlay !== win) return;
     overlay = null;
     stopPush();
   });
@@ -114,12 +116,18 @@ function stopPush(): void {
 }
 
 /** Show/hide according to settings + game state. */
+/** Where the event overlay stands while it shows (bottom right). */
+export function getOverlayBounds(): Electron.Rectangle | null {
+  return overlay && !overlay.isDestroyed() && overlay.isVisible() ? overlay.getBounds() : null;
+}
+
 export function refreshOverlay(): void {
   const s = getTelemetrySettings();
   const shouldShow = s.overlayEnabled && !hiddenByHotkey && (isGameRunning() || s.overlayAlwaysShow);
   if (shouldShow) {
     if (!overlay || overlay.isDestroyed()) overlay = createOverlay();
-    overlay.setBounds(overlayBounds());
+    keep(overlay);
+    putAt(overlay, overlayBounds());
     if (!overlay.isVisible()) {
       overlay.showInactive();
       overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -127,9 +135,9 @@ export function refreshOverlay(): void {
     }
     startPush();
   } else if (overlay && !overlay.isDestroyed()) {
-    if (!s.overlayEnabled) {
-      overlay.destroy(); // switched off: no hidden window stays behind
-      overlay = null;
+    if (!s.overlayEnabled || hiddenByHotkey) {
+      if (overlay.isVisible()) overlay.webContents.send('overlay-state', null);
+      retire(overlay); // switched off: no hidden window stays behind
       stopPush();
     } else if (overlay.isVisible()) {
       overlay.webContents.send('overlay-state', null); // shown again later: first values, nothing to announce

@@ -240,10 +240,22 @@ function cancelHold() {
   if (a) onUp(a);
 }
 
+/** One slow clock for every "12s ago" on the page; it stands still while the window cannot be seen. */
+const clock = ref(Date.now());
+let ticking: ReturnType<typeof setInterval> | undefined;
+function runClock() {
+  clearInterval(ticking);
+  if (document.hidden) return;
+  clock.value = Date.now();
+  ticking = setInterval(() => (clock.value = Date.now()), 5000);
+}
+
 const loadError = ref<string | null>(null);
 let off: (() => void) | null = null;
 onMounted(async () => {
   window.addEventListener('blur', cancelHold);
+  document.addEventListener('visibilitychange', runClock);
+  runClock();
   if (!api) return;
   try {
     applyState(await api.getState());
@@ -258,13 +270,15 @@ onMounted(async () => {
 });
 onUnmounted(() => {
   window.removeEventListener('blur', cancelHold);
+  document.removeEventListener('visibilitychange', runClock);
+  clearInterval(ticking);
   off?.();
   cancelAnimationFrame(holdRaf);
 });
 
 const codeTone = (r?: ControlResult) => (!r ? '' : r.ok ? 'ok' : ['LOCAL_RATE_LIMITED', 'RATE_LIMITED', 'MAP_INACTIVE', 'CANCELLED', 'CONFIRM_REQUIRED'].includes(r.code) ? 'warn' : 'err');
 const ago = (t: number) => {
-  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  const s = Math.max(0, Math.round((clock.value - t) / 1000));
   return s < 60 ? `${s}s ago` : `${Math.round(s / 60)}m ago`;
 };
 </script>

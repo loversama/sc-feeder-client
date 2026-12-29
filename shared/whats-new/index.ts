@@ -1,11 +1,12 @@
 import type { NoteLine, ReleaseNotes } from '../release-notes';
 import type { Release } from './types';
 import { V050 } from './0.5.0';
+import { V051 } from './0.5.1';
 
 export * from './types';
 
 /** Newest first. A version without a file here has no page; Settings then lists what GitHub has. */
-export const RELEASES: readonly Release[] = [V050];
+export const RELEASES: readonly Release[] = [V051, V050];
 
 /** "0.5.0-alpha" and "v0.5.0" are 0.5.0. Null for anything that is not a version. */
 const parts = (v: string): number[] | null => /^v?(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number) ?? null;

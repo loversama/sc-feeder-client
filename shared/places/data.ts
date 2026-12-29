@@ -1,4 +1,4 @@
-// Copy of the website's utils/places/data.ts (1caaa47), the one list behind /map. Change it there, then copy it here.
+// Copy of the website's utils/places/data.ts (a7870e42), the one list behind /map. Change it there, then copy it here.
 /**
  * The places VOIDLOG knows how to put on the map: the ONE list behind /map, map links in the feed and the
  * Telemetry page. `id` is ours and stable (it is what /map?location= ends up with); everything the game, the logs
@@ -7,9 +7,16 @@
  * What this file claims, and what it does not:
  *  - names, parents and order from the star are facts about the game. Sources: the game's own telemetry and
  *    Game.log names, our zone tables, and (for names and parents in Pyro and Nyx) the public Star Citizen wiki.
- *  - there are NO coordinates here. Where a thing is drawn is decided in utils/starmap/layout.ts and is a diagram.
+ *  - there are NO coordinates here. Where things really are is in generated.ts (GEO, made by
+ *    scripts/map-data/starmap-import.ts from StarMap, starmap.space, by Graupunkt and contributors). How they are
+ *    drawn from that is decided in utils/starmap/layout.ts.
+ *  - outposts and asteroid bases are not listed here: there are hundreds, and generated.ts adds them (EXTRA_PLACES).
  *  - `unplaced` = we know it exists in that system but not where: it is listed, never drawn at a made-up spot.
  */
+import { EXTRA_PLACES } from './generated';
+import { ZONE_ALIASES } from './zone-aliases';
+import { GAME_NAMES } from './game-names';
+
 export type PlaceKind =
   | 'system' | 'star' | 'planet' | 'moon' | 'city' | 'station' | 'lagrange' | 'gateway' | 'belt' | 'asteroid' | 'outpost';
 
@@ -32,6 +39,11 @@ export type Place = {
   orbital?: boolean;
   blurb?: string;
   unplaced?: boolean;
+  /**
+   * A minor place (QV breakers, Wikelo Emporium stations, places the server learned): on the map only when you come
+   * close, like outposts, or when it is hovered, picked, searched or followed; listed last, under "Other places".
+   */
+  minor?: boolean;
   aliases?: string[];
 };
 
@@ -60,7 +72,8 @@ function lagranges(system: string, planet: string, planetName: string, code: str
   });
 }
 
-export const PLACES: Place[] = [
+/** The places written by hand. Outposts and asteroid bases come from generated.ts. */
+export const HAND_PLACES: Place[] = [
   // ---- Stanton -------------------------------------------------------------------------------------------------
   { id: 'stanton', name: 'Stanton', kind: 'system', system: 'stanton', designation: 'UEE system', blurb: 'Four corporate-owned worlds. Where most citizens start.', aliases: ['StantonSolarSystem', 'Stanton System'] },
   { id: 'stanton-star', name: 'Stanton', kind: 'star', parent: 'stanton', system: 'stanton', designation: 'Star', aliases: ['StantonStar'] },
@@ -84,8 +97,9 @@ export const PLACES: Place[] = [
   { id: 'yela', name: 'Yela', kind: 'moon', parent: 'crusader', system: 'stanton', designation: 'Stanton II c', order: 3, blurb: 'Icy moon with its own asteroid ring.', aliases: ['Stanton2c', 'Stanton_2c_Yela', 'Stanton_2_Crusader_Yela'] },
   { id: 'grimhex', name: 'GrimHEX', kind: 'station', orbital: true, parent: 'yela', system: 'stanton', blurb: 'Outlaw station in the ring of Yela.', aliases: ['grimhex_oc', 'Grim HEX'] },
   ...lagranges('stanton', 'crusader', 'Crusader', 'CRU', 'CRU', [[1, 'Ambitious Dream Station'], [2, null], [3, null], [4, 'Shallow Fields Station'], [5, 'Beautiful Glen Station']]),
+  { id: 'covalex-gundo', name: 'Covalex Shipping Hub Gundo', kind: 'station', orbital: true, parent: 'daymar', system: 'stanton', blurb: 'Covalex shipping hub in orbit around Daymar.', aliases: ['Covalex Gundo', 'Gundo', 'OOC_CovalexShippingHub'] },
 
-  { id: 'aaron-halo', name: 'Aaron Halo', kind: 'belt', parent: 'stanton', system: 'stanton', designation: 'Asteroid belt', order: 2.5, blurb: 'Asteroid belt between the orbits of Crusader and ArcCorp.' },
+  { id: 'aaron-halo', name: 'Aaron Halo', kind: 'belt', parent: 'stanton', system: 'stanton', designation: 'Asteroid belt', order: 2.5, blurb: "Broad asteroid belt round Stanton. Crusader's orbit runs through it." },
 
   { id: 'arccorp', name: 'ArcCorp', kind: 'planet', parent: 'stanton', system: 'stanton', designation: 'Stanton III', order: 3, blurb: 'A world almost entirely covered in city.', aliases: ['Stanton3', 'Stanton_3_ArcCorp', 'Stanton III'] },
   { id: 'area18', name: 'Area18', kind: 'city', parent: 'arccorp', system: 'stanton', blurb: 'Landing zone on ArcCorp.', aliases: ['Stanton3_Area18', 'Stanton_3_ArcCorp_Area18', 'area18_city_objectcontainer', 'oc_a18_sp_int', 'Area 18'] },
@@ -103,8 +117,9 @@ export const PLACES: Place[] = [
   ...lagranges('stanton', 'microtech', 'microTech', 'MIC', 'MIC', [[1, 'Shallow Frontier Station'], [2, 'Long Forest Station'], [3, 'Endless Odyssey Station'], [4, 'Red Crossroads Station'], [5, 'Modern Icarus Station']]),
 
   { id: 'stanton-pyro-gateway', name: 'Pyro Gateway', kind: 'gateway', parent: 'stanton', system: 'stanton', leadsTo: 'pyro', designation: 'Jump point', blurb: 'Station at the jump point from Stanton to Pyro.', aliases: ['RR_JP_StantonPyro', 'Stanton-Pyro Jump Point', 'Pyro Gateway (Stanton)'] },
-  { id: 'stanton-nyx-gateway', name: 'Nyx Gateway', kind: 'gateway', parent: 'stanton', system: 'stanton', leadsTo: 'nyx', designation: 'Jump point', blurb: 'Station at the jump point from Stanton to Nyx. It used to be the Magnus Gateway.', aliases: ['RR_JP_StantonNyx', 'RR_JP_StantonMagnus', 'Stanton-Magnus Jump Point', 'Stanton-Nyx Jump Point', 'Magnus Gateway', 'Nyx Gateway (Stanton)'] },
-  { id: 'stanton-terra-gateway', name: 'Terra Gateway', kind: 'gateway', parent: 'stanton', system: 'stanton', designation: 'Jump point', blurb: 'Station at the Terra jump point. Terra itself is not in the game yet.', aliases: ['RR_JP_StantonTerra', 'Stanton-Terra Jump Point'] },
+  { id: 'stanton-nyx-gateway', name: 'Nyx Gateway', kind: 'gateway', parent: 'stanton', system: 'stanton', leadsTo: 'nyx', designation: 'Jump point', blurb: 'Station at the jump point from Stanton to Nyx, far out and about 20 Gm above the plane of the planets. It used to be the Magnus Gateway.', aliases: ['RR_JP_StantonNyx', 'RR_JP_StantonMagnus', 'Stanton-Magnus Jump Point', 'Stanton-Nyx Jump Point', 'Magnus Gateway', 'Nyx Gateway (Stanton)'] },
+  { id: 'stanton-terra-gateway', name: 'Terra Gateway', kind: 'gateway', parent: 'stanton', system: 'stanton', designation: 'Jump point', blurb: 'Station at the Terra jump point. Terra itself is not in the game yet.', aliases: ['RR_JP_StantonTerra', 'Stanton-Terra Jump Point', 'Terra Gateway (Stanton)'] },
+  ...[['Dasi', 'Hurston', 1], ['Selo', 'Crusader', 2], ['Kinga', 'microTech', 4]].map(([n, near, planet]): Place => ({ id: `wikelo-${String(n).toLowerCase()}`, name: `Wikelo Emporium ${n} Station`, kind: 'station', parent: 'stanton', minor: true, system: 'stanton', designation: 'Wikelo Emporium', blurb: `Wikelo's trading post in open space, about 2 Gm from ${near}.`, aliases: [`Wikelo ${n}`, `Wikelo Emporium ${n}`, `TheCollectorAsteroid_Stanton${planet}`] })),
 
   // ---- Pyro ----------------------------------------------------------------------------------------------------
   { id: 'pyro', name: 'Pyro', kind: 'system', system: 'pyro', designation: 'Unclaimed system', blurb: 'Lawless system around an unstable flare star.', aliases: ['PyroSolarSystem', 'Pyro System'] },
@@ -123,11 +138,12 @@ export const PLACES: Place[] = [
   { id: 'pyro-iv', name: 'Pyro IV', kind: 'moon', parent: 'pyro-v', system: 'pyro', designation: 'Captured planet', order: 7, blurb: 'Once a planet of its own, knocked into orbit around Pyro V.', aliases: ['Pyro4'] },
   { id: 'terminus', name: 'Terminus', kind: 'planet', parent: 'pyro', system: 'pyro', designation: 'Pyro VI', order: 6, aliases: ['Pyro6', 'Pyro VI', 'Pyro_6_Terminus'] },
   { id: 'ruin-station', name: 'Ruin Station', kind: 'station', orbital: true, parent: 'terminus', system: 'pyro', blurb: 'Station in orbit around Terminus. XenoThreat territory.', aliases: ['RR_P6_LEO', 'rs_ext_pyro6_leo'] },
-  ...lagranges('pyro', 'pyro1', 'Pyro I', 'PYR1', 'P1', [[2, 'PYAM-FARSTAT-1-2'], [3, 'PYAM-FARSTAT-1-3'], [5, 'PYAM-FARSTAT-1-5']]),
-  ...lagranges('pyro', 'pyro2', 'Monox', 'PYR2', 'P2', [[3, 'PYAM-FARSTAT-2-3'], [4, 'Checkmate Station', ['Checkmate', 'pyro2_checkmate', 'p2l4_contestedzone']]]),
-  ...lagranges('pyro', 'pyro3', 'Bloom', 'PYR3', 'P3', [[1, 'Starlight Service Station', ['Starlight', 'pyro3_starlight']], [3, 'Patch City', ['pyro3_patchcity']], [5, 'PYAM-FARSTAT-3-5']]),
+  ...lagranges('pyro', 'pyro1', 'Pyro I', 'PYR1', 'P1', [[1, null], [2, 'PYAM-FARSTAT-1-2'], [3, 'PYAM-FARSTAT-1-3'], [4, null], [5, 'PYAM-FARSTAT-1-5']]),
+  ...lagranges('pyro', 'pyro2', 'Monox', 'PYR2', 'P2', [[1, null], [2, null], [3, 'PYAM-FARSTAT-2-3'], [4, 'Checkmate Station', ['Checkmate', 'pyro2_checkmate', 'p2l4_contestedzone']], [5, null]]),
+  ...lagranges('pyro', 'pyro3', 'Bloom', 'PYR3', 'P3', [[1, 'Starlight Service Station', ['Starlight', 'pyro3_starlight']], [2, null], [3, 'Patch City', ['pyro3_patchcity']], [4, 'PYAM-SUPVISR-3-4'], [5, 'PYAM-FARSTAT-3-5', ['PYAM-SUPVISR-3-5']]]),
   ...lagranges('pyro', 'pyro5', 'Pyro V', 'PYR5', 'P5', [[1, 'PYAM-FARSTAT-5-1'], [2, 'Gaslight', ['p5l2_contestedzone']], [3, 'PYAM-FARSTAT-5-3'], [4, "Rod's Fuel 'N Supplies"], [5, "Rat's Nest"]]),
-  ...lagranges('pyro', 'pyro6', 'Terminus', 'PYR6', 'P6', [[2, 'PYAM-FARSTAT-6-2'], [3, 'Endgame'], [4, 'Dudley & Daughters'], [5, 'Megumi Refueling']]),
+  ...lagranges('pyro', 'pyro6', 'Terminus', 'PYR6', 'P6', [[1, null], [2, 'PYAM-FARSTAT-6-2'], [3, 'Endgame'], [4, 'Dudley & Daughters'], [5, 'Megumi Refueling']]),
+  { id: 'pyam-exhang-0-1', name: 'PYAM-EXHANG-0-1', kind: 'station', parent: 'pyro', system: 'pyro', designation: 'Asteroid station', blurb: 'Station in an asteroid close to the star, above the plane of the planets.' },
   { id: 'pyro-stanton-gateway', name: 'Stanton Gateway', kind: 'gateway', parent: 'pyro', system: 'pyro', leadsTo: 'stanton', designation: 'Jump point', blurb: 'Station at the jump point from Pyro to Stanton.', aliases: ['RR_JP_PyroStanton', 'Pyro-Stanton Jump Point', 'Stanton Gateway (Pyro)'] },
   { id: 'pyro-nyx-gateway', name: 'Nyx Gateway', kind: 'gateway', parent: 'pyro', system: 'pyro', leadsTo: 'nyx', designation: 'Jump point', blurb: 'Station at the jump point from Pyro to Nyx.', aliases: ['RR_JP_PyroNyx', 'Pyro-Nyx Jump Point', 'Nyx Gateway (Pyro)'] },
 
@@ -141,10 +157,20 @@ export const PLACES: Place[] = [
   { id: 'levski', name: 'Levski', kind: 'city', parent: 'delamar', system: 'nyx', blurb: "Landing zone inside Delamar, run by the People's Alliance.", aliases: ['Nyx_Levski', 'Delamar_Levski'] },
   { id: 'nyx-iii', name: 'Nyx III', kind: 'planet', parent: 'nyx', system: 'nyx', designation: 'Nyx III', order: 3, blurb: 'Ice giant.', aliases: ['Nyx3'] },
   { id: 'keeger-belt', name: 'Keeger Belt', kind: 'belt', parent: 'nyx', system: 'nyx', designation: 'Nyx belt beta', order: 4, blurb: "Asteroid belt at the system's edge." },
-  ...['Alpha', 'Delta', 'Lambda', 'Theta'].map((g): Place => ({ id: `peoples-service-station-${g.toLowerCase()}`, name: `People's Service Station ${g}`, kind: 'station', parent: 'nyx', system: 'nyx', unplaced: true, blurb: "Rearm, refuel and restock station run by the People's Alliance." })),
+  ...['Alpha', 'Delta', 'Lambda', 'Theta'].map((g): Place => ({ id: `peoples-service-station-${g.toLowerCase()}`, name: `People's Service Station ${g}`, kind: 'station', parent: 'nyx', system: 'nyx', designation: 'In the Keeger Belt', blurb: "Rearm, refuel and restock station run by the People's Alliance, in the Keeger Belt.", aliases: [`PSS ${g}`] })),
+  ...['Alpha', 'Bravo', 'Charlie'].map((g): Place => ({ id: `transit-point-glaciem-${g.toLowerCase()}`, name: `Transit Point Glaciem ${g}`, kind: 'station', parent: 'nyx', system: 'nyx', designation: 'In the Glaciem Ring', blurb: 'Way station in the Glaciem Ring.', aliases: [`glaciemring_TransitPoint_${g}`] })),
+  ...['127', '204', '235', '267', '304', '320', '425', '521', '546', '608'].map((n): Place => ({ id: `brk-${n}`, name: `QV Breaker Station BRK-${n}`, kind: 'station', parent: 'nyx', system: 'nyx', designation: 'In the Keeger Belt', blurb: 'Abandoned QV station in the Keeger Belt, built to crack open asteroids for their minerals.', minor: true, aliases: [`BRK-${n}`] })),
+  // Named places on Nyx I from the game's own site names; where on the planet they are is not known.
+  ...['Eastern Expanse', 'Fenwick Territories', 'Last Junction', 'Lucky Wells', 'Planters Claim', 'Port Hamlet', 'Rising Park', 'Rocky Hold', 'Vera Rest'].map((name): Place => ({ id: name.toLowerCase().replace(/ /g, '-'), name, kind: 'outpost', parent: 'nyx-i', system: 'nyx', unplaced: true })),
   { id: 'nyx-stanton-gateway', name: 'Stanton Gateway', kind: 'gateway', parent: 'nyx', system: 'nyx', leadsTo: 'stanton', designation: 'Jump point', blurb: 'Station at the jump point from Nyx to Stanton.', aliases: ['RR_JP_NyxStanton', 'RR_JP_NyxCastra', 'Nyx-Stanton Jump Point', 'Stanton Gateway (Nyx)'] },
   { id: 'nyx-pyro-gateway', name: 'Pyro Gateway', kind: 'gateway', parent: 'nyx', system: 'nyx', leadsTo: 'pyro', designation: 'Jump point', blurb: 'Station at the jump point from Nyx to Pyro.', aliases: ['RR_JP_NyxPyro', 'Nyx-Pyro Jump Point', 'Pyro Gateway (Nyx)'] },
 ];
+
+/** Every place, with the ids of VOIDLOG's own location records and the game's telemetry names added to its aliases. */
+export const PLACES: Place[] = [...HAND_PLACES, ...EXTRA_PLACES].map((p) => {
+  const z = [...(ZONE_ALIASES[p.id] ?? []), ...(GAME_NAMES[p.id] ?? [])];
+  return z.length ? { ...p, aliases: [...new Set([...(p.aliases ?? []), ...z])] } : p;
+});
 
 export const PLACE_KIND_LABEL: Record<PlaceKind, string> = {
   system: 'System', star: 'Star', planet: 'Planet', moon: 'Moon', city: 'Landing zone', station: 'Station',

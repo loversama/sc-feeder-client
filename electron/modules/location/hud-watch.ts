@@ -8,6 +8,9 @@ import { viewOf, type View } from '../../../shared/location/hud-view';
 import type { Vec } from '../../../shared/location/geo';
 
 export const HUD_EVERY_MS = 1000;
+/** How often the log says how the readings went, and above which speed (m/s) the same point twice is odd. */
+const TELL_MS = 60_000;
+const FLYING_M = 20;
 /** While standing still this is enough. */
 export const HUD_STANDING_MS = 3000;
 /** Slower than this is standing, m/s; on foot, where no speed is said, moving less than this between two readings. */
@@ -61,6 +64,8 @@ export class HudWatch {
   #readAt: number | null = null;
   #view: View | null = null;
   #stoodAt: Vec | null = null;
+  /** Readings since `from`, and how many of them brought exactly the same point while flying. */
+  #tally: { from: number; reads: number; same: number } | null = null;
   #unreadable = 0;
   #unreadableAt = -Infinity;
   #everRead = false;
@@ -103,6 +108,7 @@ export class HudWatch {
     if (this.#unreadable >= UNREADABLE_LOOKS) return;
     const now = this.#now();
     this.#say();
+    this.#tell(now);
     if (this.#busy) return;
     if (!this.#d.inGame(now)) {
       // a loading screen or the menu: the search starts again afterwards, at once
@@ -164,6 +170,11 @@ export class HudWatch {
     // on the ground, or with no row for that where the system's own has it (a station stands still there)
     const where = (taken.p ? taken.at?.local : taken.at?.fromCentre) ?? taken.p!, before = this.#stoodAt;
     this.#stoodAt = where;
+    if (taken.p) {
+      this.#tally ??= { from: now, reads: 0, same: 0 };
+      this.#tally.reads++;
+      if ((motion?.speed ?? 0) > FLYING_M && before && before.x === where.x && before.y === where.y && before.z === where.z) this.#tally.same++;
+    }
     const speed = motion?.speed ?? (before ? Math.hypot(where.x - before.x, where.y - before.y, where.z - before.z) : Infinity);
     if (speed < STILL_M) this.#nextAt = now + HUD_STANDING_MS;
     if (!taken.p) {
@@ -188,6 +199,14 @@ export class HudWatch {
     this.#nextAt = now + (now - this.#searchSince < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
   }
 
+  /** Counts only: no place goes into the log. */
+  #tell(now: number): void {
+    const t = this.#tally;
+    if (!t || now - t.from < TELL_MS) return;
+    this.#tally = null;
+    this.#d.log(`display readings in the last minute: ${t.reads}, the same point while flying: ${t.same}`);
+  }
+
   #say(): void {
     if (this.working === this.#working) return;
     this.#working = this.working;
@@ -202,7 +221,7 @@ export class HudWatch {
     this.#pictureAt = this.#unreadableAt = -Infinity;
     this.#unreadable = 0;
     this.#everRead = false;
-    this.#noRowSince = null;
+    this.#noRowSince = this.#tally = null;
     this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();
     this.#d.release();

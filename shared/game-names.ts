@@ -4,6 +4,8 @@
  * item-names.ts and places/.
  */
 
+import { codeWords, isRoomCode } from './places/resolve';
+
 /** Maker codes that are never a word of their own. RSI, MISC, Argo and Banu are also how those makers are written, so they stay. */
 const MAKER_CODE = /\b(?:AEGS|ANVL|CNOU|CRUS|DRAK|ESPR|GAMA|GRIN|KRIG|MRAI|ORIG|TMBL|VNCL|XIAN|XNAA)[_ ](?=[A-Z0-9])|\b(?:RSI|MISC|ARGO|BANU)_(?=[A-Z0-9])/g;
 
@@ -25,7 +27,9 @@ const NO_NAME = /Marker[_ ]?\d|^NavPoint[_ ]|^LOC[_ ]|^RR[_ ]|[A-Z]{4,}-[A-Z]{4,
 export function shownPlace(raw: string): string | undefined {
   const marker = MARKERS.find(([re]) => re.test(raw));
   if (marker) return marker[1];
-  if (NO_NAME.test(raw)) return undefined;
+  const words = codeWords(raw);
+  if (words) return words;
+  if (NO_NAME.test(raw) || isRoomCode(raw)) return undefined;
   return raw.replace(/_/g, ' ').trim() || undefined;
 }
 

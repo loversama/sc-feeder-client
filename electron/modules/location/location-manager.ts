@@ -8,11 +8,13 @@ import { getTelemetrySettings, getCurrentLogPath, getLearnedTurns, setLearnedTur
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getGameBuild, getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
-import { LocationService } from './location-service';
+import { ENDS_BRIDGE, LocationService } from './location-service';
 import { turnStore } from './learned-turns';
 import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { HudWatch, HUD_EVERY_MS } from './hud-watch';
 import { readCorner, releaseReader } from './hud-capture';
+import { chatBefore, chatLearned, chatLesson } from './chat-look';
+import { ctrlGuard } from './ctrl-guard';
 import { namesDisplayInfo } from '../telemetry/user-cfg';
 import type { View } from '../../../shared/location/hud-view';
 import { useGoalSystem } from './mission-goals';
@@ -27,7 +29,10 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
-import { initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
+import { positionLine } from '../../../shared/location/route-words';
+import { keyName } from '../../../shared/location/keys';
+import { initOwnMarkers } from './own-markers';
+import { fromMap, initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { jumpLine, stepJump } from './jump-estimate';
 import { AfterJump } from '../../../shared/location/after-jump';
@@ -146,6 +151,16 @@ export function askForRoute(): boolean {
 /** Keys stayed held after it. */
 export const keysInTheWay = (): boolean => !!auto?.letGo;
 
+/** In a ship, when keys have long held a due reading back: how loose the position is, and the key that renews it. */
+export function keysLine(now: number): string | null {
+  const s = getTelemetrySettings();
+  const m = motion(now);
+  return positionLine({
+    keysOverdue: !!auto?.keysOverdue, aboard: !!m?.aboard, quantum: !!m?.quantum, lastFightAt, now,
+    error: getLivePosition()?.error ?? null, key: s.locationFromClipboard ? keyName(s.locationAskKey) : '',
+  });
+}
+
 /** Why a reading due for long is not asked for, in a few words. */
 export const overdueWhy = (): string => auto?.overdue ?? '';
 
@@ -184,10 +199,16 @@ function moment(now: number): ReturnType<AutoDeps['moment']> {
 }
 
 function autoAsk(win: WinKeys): AutoAsk {
+  const marker = path.join(app.getPath('userData'), 'paste-key-down');
+  const send = ctrlGuard(win.send, win.down, {
+    there: () => fs.existsSync(marker),
+    set: (down) => (down ? fs.writeFileSync(marker, '') : fs.rmSync(marker, { force: true })),
+  });
   return new AutoAsk({
     keys: {
-      send: win.send,
+      send,
       pasteScan: win.pasteScan,
+      chat: () => chatBefore(win.frontWindow()),
       down: win.down,
       anyHeld: (except) => win.anyHeld(except),
       mouseHeld: win.mouseHeld,
@@ -207,6 +228,8 @@ function autoAsk(win: WinKeys): AutoAsk {
       return s.locationAutoAsk && s.locationFromClipboard;
     },
     elsewhere: () => hud.working,
+    chatLearned,
+    chatLesson,
     gameRunning: isGameRunning,
     situation,
     moment,
@@ -311,6 +334,8 @@ function followJump(now: number): void {
     position: service.position(), known: routeJumpTarget(),
   };
   const after = afterJump.step(reading, stepJump(reading), jumpLine(now));
+  // after the line above: where the jump began is read off the position as it was
+  if (reading.stage === 'travelling') service.jumping(now);
   if (after === 'left') service.leftBody();
   else if (after) service.estimate(after, now);
 }
@@ -319,9 +344,9 @@ function source(): Source {
   const on = service.onMap();
   if (!on) return null;
   const { position, point, kind, near, carry } = on;
-  const m = motion(Date.now());
+  const m = service.said(Date.now());
   // a last place stands still: no speed, course or climb
-  return { position, point, kind, near, heading: m?.heading ?? null, speed: carry ? m?.speed ?? null : null, aboard: !!m?.aboard, climb: carry?.climb, course: carry?.course, drift: carry?.drift, velocity: carry?.straight?.v };
+  return { position, point, kind, near, heading: m?.heading ?? null, speed: carry ? m?.speed ?? null : null, aboard: !!m?.aboard, climb: carry && !carry.noClimb ? carry.climb : undefined, course: carry?.course, drift: carry?.drift, velocity: carry?.straight?.v };
 }
 
 /** An old last place stays on this PC: what others see of an ended position, and for how long, is the server's. */
@@ -343,15 +368,20 @@ export function initLocation(): void {
     else unwatchGame('location');
   });
   moments = momentWatch();
-  onOwnShipLost((name) => moments?.shipLost(name));
+  onOwnShipLost((name) => {
+    service.quiet();
+    moments?.shipLost(name);
+  });
   getTelemetryService()?.on('event', (e: MomentEvent) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
+    if (ENDS_BRIDGE.has(e.type)) service.quiet();
     moments?.event(e);
     // after the death marker has taken the spot
     if (e.type === 'player_dead' || e.type === 'player_respawn') playerElsewhere();
   });
   service.start();
   initRoute(winKeys());
+  initOwnMarkers(fromMap);
   // the same switches as the map's place and jumps; who sees it is the server's rules
   sendTimer = setInterval(() => (noteSending(), followJump(Date.now()), moments?.tick(), sender.tick(uploaded(source()), streaming() && sharesPosition(), Date.now(), gone())), 500);
   // the app's own Map page has the player's position from here, without the server

@@ -51,7 +51,10 @@ const stood = computed(() => (ship.value?.flight ? (ship.value.landed ? 'Landed'
 const speed = computed(() => (live.value ? lastSpeed(live.value.ship) : ''));
 // "shields down" needs a memory (a shield that was up), as on the ship panel
 const situation = shallowRef<SituationState | null>(null);
-watch(() => live.value?.ship, (s) => (situation.value = s ? stepSituation(situation.value, { at: performance.now(), ship: s, trip: null }) : null), { immediate: true });
+let heardAt = 0;
+watch(lastShipLive, () => (heardAt = Date.now()), { immediate: true });
+// on the clock too: what ends by itself, or has gone quiet, must not stay up
+watch([() => live.value?.ship, now], ([s]) => (situation.value = s ? stepSituation(situation.value, { at: performance.now(), ship: s, trip: null, ageMs: Date.now() - heardAt }) : null), { immediate: true });
 const warnings = computed(() => (live.value ? warningWords(lampRows(live.value.ship), situation.value?.problems ?? []) : []));
 // one line each, so that the panel holds it all in its small size
 const aboard = computed(() => live.value?.crew.map((c) => (c.seat || c.role ? `${c.name} (${c.seat || c.role})` : c.name)).join(', ') ?? '');

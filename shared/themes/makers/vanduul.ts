@@ -11,6 +11,7 @@ export const VANDUUL: Theme = {
     acc: '#eab3b6', accHi: '#f7d3d5', acc2: '#b2353b', onAcc: '#250406',
     data: '#efe3da', shield: '#efe3da', heart: '#f2c3c5', heartHi: '#fde6e7', alarm: '#ff4246', alarmInk: '#ffa29c', onAlarm: '#1c0102',
   },
+  figure: '#a3868f', // dull wine
   frame: { shape: 'cut', corners: [true, false, true, false], size: 14, line: 'single' },
   title: { style: 'tab', mark: 'none', pattern: 'arrow', wrap: 'none' },
   keys: { style: 'outline', selected: 'fill' },

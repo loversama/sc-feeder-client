@@ -12,6 +12,8 @@
  *  - `altitude` is FLT_MAX (3.4e38) when the game has no reading.
  */
 import { withoutMakerCodes } from '../game-names';
+import { heldHeading, instrumentHeading } from '../location/heading';
+import { MAX_FLYING_SPEED } from '../location/carry';
 import { crewRoleText } from './crew-role';
 import { seatId, seatName } from './seats';
 export { seatName };
@@ -183,8 +185,10 @@ export type Ship = {
   /** Per-face shield levels 0..100, clockwise from the nose. One entry = bubble shield. */
   faces: number[];
   speed: number | null;
-  /** Compass heading in degrees (0 = north, clockwise); null when not reported. */
+  /** Compass heading in degrees (0 = north, clockwise); null where the game gives none that can be believed. */
   heading: number | null;
+  /** In a quantum jump: faster than any ship flies. */
+  quantum: boolean;
   /** Identifies the physical vehicle: its entity name when the game gives one, else class + name. Crew of one ship share it. */
   vehicleKey: string;
   altitude: number | null;
@@ -212,6 +216,19 @@ export type Ship = {
   cms: { label: string; amount: number }[];
 };
 
+const headingReadout = (h: number): Readout => ({ label: 'Heading', value: `${Math.round(h) % 360}°`, unit: COMPASS[Math.round(h / 45) % 8] });
+
+/** A frame short of the heading keeps the one of just before (shared/location/heading.ts). */
+function holdHeading(ship: Ship, who: string, at: number): Ship {
+  const heading = heldHeading(`${who}|${ship.vehicleKey}`, ship.heading, at, ship.quantum);
+  if (heading === ship.heading) return ship;
+  const readouts = [...ship.readouts];
+  // where it always stands: before the g-meter and the climb
+  const after = readouts.findIndex((r) => r.label === 'G-force' || r.label === 'Climb');
+  if (heading !== null) readouts.splice(after < 0 ? readouts.length : after, 0, headingReadout(heading));
+  return { ...ship, heading, readouts };
+}
+
 export function buildShip(v: Obj, w: Obj | undefined, locked = false): Ship {
   const fl = v.flight ?? {};
   const ins = fl.instruments ?? {};
@@ -237,7 +254,9 @@ export function buildShip(v: Obj, w: Obj | undefined, locked = false): Ship {
   const sane = (x: unknown) => has(x) && Math.abs(num(x)) < 1e12;
   const alt = sane(ins.radar_altitude) ? num(ins.radar_altitude) : sane(ins.altitude) ? num(ins.altitude) : null;
   if (alt !== null) readouts.push(alt >= 10_000 ? { label: 'Altitude', value: (alt / 1000).toFixed(1), unit: 'km' } : { label: 'Altitude', value: fmt(alt), unit: 'm' });
-  if (has(ins.heading)) readouts.push({ label: 'Heading', value: `${Math.round(num(ins.heading)) % 360}°`, unit: COMPASS[Math.round(num(ins.heading) / 45) % 8] });
+  const quantum = speed > MAX_FLYING_SPEED;
+  const heading = instrumentHeading(ins, quantum);
+  if (heading !== null) readouts.push(headingReadout(heading));
   if (ins.g_meter) readouts.push({ label: 'G-force', value: num(ins.g_meter.current).toFixed(1), unit: 'g' });
   if (has(ins.vertical_speed_indicator)) readouts.push({ label: 'Climb', value: fmt(num(ins.vertical_speed_indicator)), unit: 'm/s' });
 
@@ -294,7 +313,8 @@ export function buildShip(v: Obj, w: Obj | undefined, locked = false): Ship {
     shields: v.shields ? ratioPct(v.shields.level) : null,
     faces: Array.isArray(v.shields?.faces) ? v.shields.faces.map((f: unknown) => ratioPct(f)) : [],
     speed: v.flight ? speed : null,
-    heading: has(ins.heading) && Number.isFinite(num(ins.heading)) ? ((num(ins.heading) % 360) + 360) % 360 : null,
+    heading,
+    quantum,
     vehicleKey: typeof v.name === 'string' && v.name ? v.name : `${className}|${names.model}`,
     // A tank the snapshot does not carry is unknown, not empty: only a reported value can read low.
     altitude: alt,
@@ -311,7 +331,7 @@ export function buildShip(v: Obj, w: Obj | undefined, locked = false): Ship {
     readouts,
     lamps,
     hasLamps: !!v.annunciators,
-    warnings: lamps.filter((l) => l.level === 'warn' || l.level === 'bad').map((l) => ({ key: l.key, level: l.level as 'warn' | 'bad' })),
+    warnings: lamps.filter((l) => (l.key === 'misl' ? l.level === 'bad' && l.blink : l.level === 'warn' || l.level === 'bad')).map((l) => ({ key: l.key, level: l.level as 'warn' | 'bad' })),
     power: v.power ? POWER_KEYS.filter(([k]) => !OPTIONAL_POWER.has(k) || k in v.power).map(([k, label]) => ({ label, on: truthy(v.power[k]) })) : [],
     ifcs,
     chips,
@@ -401,7 +421,7 @@ export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; ale
   const mine = opts.events.filter((e) => e.userId === p.userId);
   const a = p.snapshot?.actor ?? {};
   const v = p.snapshot?.vehicle?.state;
-  const ship = v && (v.name || v.class_name) ? buildShip(v, p.snapshot?.weapons, opts.locked) : null;
+  const ship = v && (v.name || v.class_name) ? holdHeading(buildShip(v, p.snapshot?.weapons, opts.locked), `${p.userId}|${p.clientId}`, Date.parse(p.capturedAt)) : null;
   const loco = enumShort(a.state?.locomotion);
   const bySeat = !ship && loco === 'seated' ? seatVehicle(a.state?.seat_name) : null;
   const status: Row['status'] = ship ? 'In ship' : loco === 'eva' ? 'EVA' : loco === 'seated' ? 'Seated' : loco === 'on foot' ? 'On foot' : 'Unknown';

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { formatMoney } from '../../shared/feed-view';
 import { periodView, PERIOD_LABEL, type MoneyEntry, type Period, type SpendingSummary } from '../../shared/spending';
+import { followSpending, freshRows } from '../../shared/spending-live';
 
 const PAGE = 25;
 const summary = ref<SpendingSummary | null>(null);
@@ -14,29 +15,42 @@ const dir = ref<'all' | 'in' | 'out'>('all');
 const saving = ref(false);
 const saved = ref<string | null>(null);
 
+/** Lines that just came in light up briefly. */
+const fresh = ref(new Set<string>());
+let dim: ReturnType<typeof setTimeout> | undefined;
+
+/** Quiet: the period, filter, scroll position, "Show more" and an open hover stay as they are. */
 async function load() {
   try {
     const data = await window.logMonitorApi.getSpending();
+    const before = summary.value?.ledger;
     summary.value = data.summary;
     failed.value = false;
+    const added = before ? freshRows(before, data.summary.ledger) : new Set<string>();
+    if (!added.size) return;
+    // Rows already opened with "Show more" are not pushed off the end by new ones.
+    if (shown.value > PAGE) shown.value += added.size;
+    fresh.value = added;
+    clearTimeout(dim);
+    dim = setTimeout(() => (fresh.value = new Set()), 2500);
   } catch (e) {
     console.error('[Spending] Could not load money in and out:', e);
-    failed.value = true;
+    failed.value = !summary.value; // keep what is shown
   }
 }
 
-let off: (() => void) | undefined;
-let poll: ReturnType<typeof setInterval> | undefined;
+let stop: (() => void) | undefined;
 onMounted(() => {
-  load();
-  off = window.logMonitorApi.onKillFeedEvent((_e, d) => {
-    if (d === null || d.event?.eventType === 'shop_transaction' || d.event?.eventType === 'funds_transfer') load();
+  stop = followSpending({
+    load,
+    watch: (on) => window.logMonitorApi.watchSpending(on),
+    onChanged: (cb) => window.logMonitorApi.onSpendingChanged(cb),
+    doc: document,
   });
-  poll = setInterval(load, 30_000); // wallet changes come from telemetry, not the feed
 });
 onUnmounted(() => {
-  off?.();
-  if (poll) clearInterval(poll);
+  stop?.();
+  clearTimeout(dim);
 });
 
 const uec = (n: number) => formatMoney(Math.abs(n), '').trim();
@@ -216,7 +230,7 @@ const when = (iso: string) => {
         </div>
         <p v-if="saved" class="note">{{ saved }}</p>
         <p v-if="undo" class="note">{{ undo.text }} <button class="link" @click="undoAnswer">Undo</button></p>
-        <div v-for="e in lines.slice(0, shown)" :key="e.id" class="row" :class="{ estimate: e.estimate }">
+        <div v-for="e in lines.slice(0, shown)" :key="e.id" class="row" :class="{ estimate: e.estimate, fresh: fresh.has(e.id) }">
           <span class="when">{{ when(e.timestamp) }}</span>
           <span class="what"><span class="label-text" :title="e.label">{{ e.label }}</span><span v-if="e.service === 'possible'" class="sub ask" title="The game does not say what this was for (missiles and ammo are never in its data)">Ship services? <button class="link" @click="answer(e, 'yes')">Yes, it was</button><button class="link" @click="answer(e, 'no')">No</button></span><span v-else-if="e.detail || (e.shop && e.kind === 'shop')" class="sub" :title="e.detail">{{ e.detail || e.shop }}</span></span>
           <em v-if="tagOf(e)" class="tag" :title="tagTitle(e)">{{ tagOf(e) }}</em>
@@ -270,6 +284,9 @@ const when = (iso: string) => {
 .link:disabled { color: var(--th-faint, #666); cursor: default; text-decoration: none; }
 .row { display: flex; align-items: center; gap: 10px; background: var(--th-raise, #222); border-radius: 3px; padding: 6px 10px; font-size: 12.5px; min-width: 0; }
 .row.estimate { opacity: 0.7; }
+.row.fresh { animation: lit 2.5s ease-out; }
+@keyframes lit { from { box-shadow: inset 0 0 0 1px var(--th-acc, #6366f1); background: #2e2e5a; } }
+@media (prefers-reduced-motion: reduce) { .row.fresh { animation: none; } }
 .row .ask { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
 .row .ask .link, .row .not { font-size: 11.5px; padding: 2px 4px; }
 .row .not { flex: none; color: var(--th-faint, #858b93); }

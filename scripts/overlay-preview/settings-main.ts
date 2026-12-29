@@ -24,7 +24,7 @@ const party = q.get('noparty') === '1'
     };
 
 const fixtures: Record<string, unknown> = {
-  'telemetry:get-settings': { telemetryEnabled: true, telemetryShare: true, telemetryShareBalance: false, overlayEnabled: false, overlayAlwaysShow: false, overlayHotkey: 'CommandOrControl+Alt+O', logDiffEnabled: true, telemetryRecord: true },
+  'telemetry:get-settings': { telemetryEnabled: true, telemetryShare: true, telemetryShareBalance: false, overlayEnabled: false, overlayAlwaysShow: false, overlayHotkey: 'CommandOrControl+Alt+O', logDiffEnabled: true, telemetryRecord: true, placeTitle: true, placeTitleLook: '' },
   'telemetry:user-cfg-status': { path: 'C:/Games/StarCitizen/LIVE/user.cfg', exists: true, enabled: true, channels: [] },
   'telemetry:get-state': null,
   'party-overlay:get-settings': {

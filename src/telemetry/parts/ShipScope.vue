@@ -8,7 +8,8 @@
  *  - Shields: one arc per face, clockwise from the nose (order assumed until verified in game). A live
  *    face is always full length; its colour shows the level. A face at 0 is a gap. One face = a bubble.
  *  - Compass: the ship stays nose-up and the bezel turns, always the short way round. The letters stay
- *    upright. No heading: only the ticks, no letters or triangles that would claim a north.
+ *    upright. No heading (space, on foot, a jump): only the ticks, which do not turn, and no letters or triangles that
+ *    would claim a north. When it comes back the letters fade in where they belong.
  *  - Hull: the hologram turns red when integrity is critical.
  *
  * A maker's theme may have a dial of its own (shared/themes/dials.ts): other sides, scale and frame, the same data.
@@ -116,10 +117,11 @@ const headingText = computed(() => (headingDeg.value === null ? '' : `${headingD
 const rot = ref(hasHeading.value ? -(props.heading as number) : 0);
 watch(
   () => props.heading,
-  (h) => {
-    const target = typeof h === 'number' && Number.isFinite(h) ? -h : 0;
-    const delta = ((((target - rot.value) % 360) + 540) % 360) - 180;
-    rot.value += delta;
+  (h, before) => {
+    if (typeof h !== 'number' || !Number.isFinite(h)) return;
+    // back after none: there at once, not turned round from where it was left
+    if (typeof before !== 'number') rot.value = -h;
+    else rot.value += ((((-h - rot.value) % 360) + 540) % 360) - 180;
   },
 );
 
@@ -217,8 +219,9 @@ const ariaLabel = computed(() => {
       <path :d="majorTicks" class="tick-major" />
       <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
     </svg>
-    <!-- A line broken by the letters is painted where it stands, not turned as a picture: that would fray it. -->
-    <svg v-if="dial?.ring && !compact" class="layer" data-own viewBox="-17 -17 234 234"><circle :cx="C" :cy="C" :r="dial.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" :stroke-dashoffset="hasHeading ? -rot - 7.5 : 0" stroke-width="1.2" /></svg>
+    <!-- A line broken by the letters is painted where it stands, not turned as a picture: that would fray it. Without a heading the
+         gaps stand square again, not where the letters were last. -->
+    <svg v-if="dial?.ring && !compact" class="layer" data-own viewBox="-17 -17 234 234"><circle :cx="C" :cy="C" :r="dial.ring" class="dl acc2" pathLength="360" stroke-dasharray="75 15" :stroke-dashoffset="(hasHeading ? -rot : 0) - 7.5" stroke-width="1.2" /></svg>
     <span v-for="(l, i) in hasHeading ? CARDINALS : []" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
       <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)`, top: lettersTop }">{{ l }}</b>
     </span>
@@ -261,6 +264,10 @@ const ariaLabel = computed(() => {
 </template>
 
 <style scoped>
+/* once, as they appear: an animation that runs all the time makes the window redraw at the monitor's full rate */
+.arm b, .chevron, .lubber, .hdg { animation: heading-in 0.4s ease-out; }
+@keyframes heading-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .arm b, .chevron, .lubber, .hdg { animation: none; } }
 .scope { --holo: var(--tl-acc); --holo-hi: color-mix(in srgb, var(--tl-acc) 45%, #fff); position: relative; display: block; width: 100%; aspect-ratio: 1 / 1; color: var(--holo); container-type: inline-size; }
 .scope.critical { --holo: var(--tl-bad); --holo-hi: color-mix(in srgb, var(--tl-bad) 50%, #fff); }
 .layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }

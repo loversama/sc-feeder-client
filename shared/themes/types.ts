@@ -110,6 +110,8 @@ export interface Theme {
   /** made-up themes for tests; never offered to players */
   test?: boolean;
   color: ThemeColors;
+  /** the armour of the drawn 3D person while unhurt, where the accent itself would read as an injury (shared/themes/figure.ts) */
+  figure?: string;
   frame: ThemeFrame;
   title: ThemeTitle;
   keys: ThemeKeys;

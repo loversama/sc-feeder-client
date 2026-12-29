@@ -1,0 +1,104 @@
+/* Sizes in --u, one pixel at 1080 lines. Everything is in place within 1.5 s, stands, and is gone after 3.8 s. */
+.pt, .pt * { box-sizing: border-box; }
+.pt { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; color: var(--strong); --out: 3.2s; --ease: cubic-bezier(.16, 1, .3, 1); }
+.pt-box { position: absolute; left: 50%; top: 23.5%; transform: translateX(-50%); text-align: center; animation: pt-out .6s ease-in var(--out) forwards; }
+.pt-name { position: relative; font-family: var(--title-face); font-size: var(--ns); line-height: 1.12; white-space: nowrap; text-transform: uppercase; }
+/* the dark glow lies under all letters, else each one darkens its neighbour */
+.pt-name.pt-glow { position: absolute; inset: 0; color: transparent; text-shadow: 0 0 calc(2 * var(--u)) var(--bg), 0 0 calc(3 * var(--u)) color-mix(in srgb, var(--bg) 85%, transparent), 0 0 .1em color-mix(in srgb, var(--bg) 75%, transparent), 0 0 .32em color-mix(in srgb, var(--bg) 60%, transparent); }
+.pt-thin { -webkit-text-stroke: .022em currentColor; }
+.pt-row { width: max-content; margin: 0 auto; }
+.pt-row span { display: inline-block; }
+.pt-sub { position: relative; font-family: var(--text-face); font-size: calc(27 * var(--u)); line-height: 1.4; font-weight: 700; letter-spacing: .12em; text-shadow: 0 0 calc(1.5 * var(--u)) var(--bg), 0 0 calc(2.5 * var(--u)) var(--bg), 0 0 calc(5 * var(--u)) color-mix(in srgb, var(--bg) 90%, transparent), 0 0 calc(12 * var(--u)) color-mix(in srgb, var(--bg) 65%, transparent); }
+.pt-time { color: color-mix(in srgb, var(--hi) 45%, var(--strong)); }
+.pt-stack { position: relative; }
+.pt-ln { position: absolute; }
+.pt-ln, .pt-arc { filter: drop-shadow(0 0 calc(1.5 * var(--u)) var(--bg)); }
+@keyframes pt-in { from { opacity: 0; } }
+@keyframes pt-out { to { opacity: 0; } }
+@keyframes pt-grow { from { transform: scaleX(0); } }
+@keyframes pt-grow-y { from { transform: scaleY(0); } }
+
+/* ---- big title: wide letters that close in on each other ---- */
+.pt-title .pt-name { font-weight: 400; }
+.pt-title .pt-row span { padding: 0 .16em; animation: pt-in .9s ease-out both, pt-close 1.7s var(--ease) both; }
+@keyframes pt-close { from { transform: translateX(calc(var(--d) * .22em)); } }
+.pt-title .pt-sub { display: flex; justify-content: center; gap: 1.6em; margin-top: calc(40 * var(--u)); animation: pt-in .7s ease-out .8s both; }
+.pt-title .pt-b { left: 50%; bottom: calc(52 * var(--u)); width: calc(520 * var(--u)); margin-left: calc(-260 * var(--u)); height: max(2px, calc(3 * var(--u))); background: linear-gradient(90deg, transparent, var(--acc) 25%, var(--acc) 75%, transparent); animation: pt-grow .9s var(--ease) .45s both; }
+.pt-title .pt-c, .pt-title .pt-d, .pt-title .pt-a { display: none; }
+.pt-title.pt-h-line .pt-c { display: block; left: 50%; bottom: calc(48.5 * var(--u)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin-left: calc(-5 * var(--u)); background: var(--hi); rotate: 45deg; animation: pt-in .5s ease-out .45s both; }
+
+/* the dark edge comes after the letters, else they look dirty on their way in */
+.pt-title:not(.pt-h-term) .pt-glow { animation: pt-in 1.1s ease-in both; }
+
+/* a terminal: letter after letter, between double lines */
+.pt-h-term .pt-row span { padding: 0 .05em; animation: pt-in .01s linear calc(.15s + var(--i) * .045s) both; }
+.pt-h-term.pt-title :is(.pt-a, .pt-b) { display: block; left: calc(-.95 * var(--ns)); right: calc(-.95 * var(--ns)); width: auto; margin: 0; height: calc(7 * var(--u)); background: none; border: solid var(--acc); border-width: max(1px, calc(2 * var(--u))) 0; transform-origin: 0 50%; animation: pt-grow .8s steps(24) both; }
+.pt-h-term.pt-title .pt-a { top: calc(-14 * var(--u)); }
+.pt-h-term.pt-title .pt-stack::before, .pt-h-term.pt-title .pt-stack::after { position: absolute; top: 50%; translate: 0 -50%; font-family: var(--title-face); font-size: var(--ns); line-height: 1; color: var(--acc); text-shadow: 0 0 calc(4 * var(--u)) var(--bg); animation: pt-in .5s ease-out both; }
+.pt-h-term.pt-title .pt-stack::before { content: '<'; right: calc(100% + .25em); } .pt-h-term.pt-title .pt-stack::after { content: '>'; left: calc(100% + .25em); }
+.pt-h-term .pt-sub { font-size: calc(31 * var(--u)); line-height: 1.05; text-transform: uppercase; letter-spacing: .06em; }
+
+/* glass: uncovered from left to right along a slant, a lime end on the line */
+.pt-h-glass:is(.pt-title, .pt-caption) .pt-stack { padding: calc(60 * var(--u)); margin: calc(-60 * var(--u)); }
+.pt-h-glass:is(.pt-title, .pt-caption) .pt-glow { inset: calc(60 * var(--u)); }
+.pt-h-glass:is(.pt-title, .pt-caption) .pt-stack { -webkit-mask: linear-gradient(105deg, #000 42%, transparent 58%) 0 0 / 260% 100% no-repeat; mask: linear-gradient(105deg, #000 42%, transparent 58%) 0 0 / 260% 100% no-repeat; animation: pt-wipe 1.2s cubic-bezier(.3, 0, .2, 1) both; }
+@keyframes pt-wipe { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } }
+.pt-h-glass.pt-title .pt-row span { padding: 0 .13em; animation: pt-slide 1.6s var(--ease) both; }
+@keyframes pt-slide { from { transform: translateX(-.3em); } }
+.pt-h-glass.pt-title .pt-b { display: block; background: var(--acc); transform-origin: 0 50%; skew: -45deg; }
+.pt-h-glass.pt-title .pt-c { display: block; left: 50%; bottom: calc(52 * var(--u)); width: calc(64 * var(--u)); height: calc(6 * var(--u)); margin-left: calc(196 * var(--u)); background: var(--acc2); skew: -45deg; animation: pt-in .4s ease-out 1.1s both; }
+
+/* a targeting screen: brackets close in, the name comes from its middle */
+.pt-h-bracket.pt-title .pt-row span { padding: 0 .13em; animation: pt-in .5s ease-out calc(.25s + var(--ad) * .05s) both; }
+.pt-h-bracket.pt-title :is(.pt-a, .pt-b, .pt-c, .pt-d) { display: block; width: calc(34 * var(--u)); height: calc(34 * var(--u)); margin: 0; background: none; border: 0 solid var(--acc); --bw: max(2px, calc(3 * var(--u))); animation: pt-in .4s ease-out both, pt-lock .8s var(--ease) both; }
+.pt-h-bracket.pt-title .pt-a { left: calc(-56 * var(--u)); top: calc(-26 * var(--u)); border-width: var(--bw) 0 0 var(--bw); --x: -1; --y: -1; }
+.pt-h-bracket.pt-title .pt-b { left: auto; right: calc(-56 * var(--u)); top: calc(-26 * var(--u)); border-width: var(--bw) var(--bw) 0 0; --x: 1; --y: -1; }
+.pt-h-bracket.pt-title .pt-c { left: calc(-56 * var(--u)); bottom: calc(-26 * var(--u)); border-width: 0 0 var(--bw) var(--bw); --x: -1; --y: 1; }
+.pt-h-bracket.pt-title .pt-d { right: calc(-56 * var(--u)); bottom: calc(-26 * var(--u)); border-width: 0 var(--bw) var(--bw) 0; --x: 1; --y: 1; }
+@keyframes pt-lock { from { transform: translate(calc(var(--x) * 70 * var(--u)), calc(var(--y) * 36 * var(--u))); } }
+.pt-h-bracket.pt-title .pt-sub { margin-top: calc(14 * var(--u)); }
+
+/* ---- film caption: bottom right, line by line ---- */
+.pt-caption .pt-box { left: auto; right: calc(64 * var(--u) + var(--keep)); top: auto; bottom: 17%; transform: none; text-align: right; padding-right: calc(26 * var(--u)); }
+.pt-caption .pt-name { font-weight: 600; text-transform: none; line-height: 1.15; letter-spacing: .01em; }
+.pt-caption .pt-row { margin: 0 0 0 auto; }
+.pt-caption .pt-name { animation: pt-rise .9s var(--ease) .25s both; }
+@keyframes pt-rise { from { opacity: 0; transform: translateY(calc(16 * var(--u))); } }
+.pt-caption .pt-sub { letter-spacing: .06em; margin-top: calc(6 * var(--u)); }
+.pt-caption .pt-where { animation: pt-rise .8s var(--ease) .75s both; }
+.pt-caption .pt-time { animation: pt-rise .8s var(--ease) 1.15s both; }
+.pt-caption .pt-ln { display: none; }
+.pt-caption .pt-a { display: block; right: 0; top: calc(6 * var(--u)); bottom: calc(4 * var(--u)); width: max(2px, calc(3 * var(--u))); background: var(--acc); transform-origin: 50% 0; animation: pt-grow-y .8s var(--ease) both; }
+.pt-h-term.pt-caption .pt-name { text-transform: uppercase; animation: none; }
+.pt-h-term.pt-caption .pt-row span { padding: 0; }
+.pt-h-term.pt-caption .pt-a { width: calc(8 * var(--u)); background: none; border: solid var(--acc); border-width: 0 max(1px, calc(2 * var(--u))); animation-timing-function: steps(10); }
+.pt-h-term.pt-caption :is(.pt-where, .pt-time) { animation: pt-in .01s linear 1s both; } .pt-h-term.pt-caption .pt-time { animation-delay: 1.4s; }
+.pt-h-glass.pt-caption .pt-a { width: calc(5 * var(--u)); rotate: 8deg; }
+.pt-h-glass.pt-caption .pt-b { display: block; right: 0; bottom: calc(4 * var(--u)); width: calc(5 * var(--u)); height: calc(26 * var(--u)); translate: calc(-5 * var(--u)) 0; rotate: 8deg; background: var(--acc2); animation: pt-in .4s ease-out 1.15s both; }
+.pt-h-bracket.pt-caption .pt-a { width: calc(26 * var(--u)); background: none; border: solid var(--acc); border-width: max(2px, calc(3 * var(--u))) max(2px, calc(3 * var(--u))) max(2px, calc(3 * var(--u))) 0; top: calc(-14 * var(--u)); bottom: calc(-14 * var(--u)); right: calc(-4 * var(--u)); -webkit-mask: linear-gradient(#000 0 0) top / 100% 26% no-repeat, linear-gradient(#000 0 0) bottom / 100% 26% no-repeat; mask: linear-gradient(#000 0 0) top / 100% 26% no-repeat, linear-gradient(#000 0 0) bottom / 100% 26% no-repeat; animation: pt-in .4s ease-out both, pt-from-right .8s var(--ease) both; }
+@keyframes pt-from-right { from { transform: translateX(calc(40 * var(--u))); } }
+
+/* ---- out of the jump: from the point ahead towards you, settles over the planet's edge, passes over you ---- */
+.pt-jump .pt-box { width: 100%; animation: pt-past .6s ease-in var(--out) forwards; transform-origin: 50% var(--ahead); }
+@keyframes pt-past { to { opacity: 0; transform: translateX(-50%) scale(1.35); } }
+.pt-jump .pt-far { position: relative; }
+.pt-jump .pt-name { font-weight: 800; line-height: 1.02; letter-spacing: .05em; transform-origin: 50% var(--ahead); animation: pt-in .25s ease-out both, pt-near 1.25s cubic-bezier(.12, .8, .2, 1) both; }
+.pt-jump .pt-row span { animation: none; padding: 0; }
+@keyframes pt-near { from { transform: scale(.02); } }
+.pt-jump .pt-ghost { position: absolute; inset: 0; color: var(--acc); animation: pt-ghost 1.25s linear both, pt-near 1.25s cubic-bezier(.12, .8, .2, 1) calc(var(--n) * .07s) both; }
+@keyframes pt-ghost { from { opacity: 0; } 15% { opacity: calc(.6 - var(--n) * .13); } 70% { opacity: calc(.5 - var(--n) * .12); } to { opacity: 0; } }
+.pt-arc { position: relative; display: block; width: calc(1200 * var(--u)); height: calc(90 * var(--u)); margin: calc(12 * var(--u)) auto 0; overflow: visible; fill: none; stroke: var(--acc); stroke-width: 2; -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); transform-origin: 50% 0; animation: pt-in .5s ease-out .7s both, pt-grow 1s var(--ease) .7s both; }
+.pt-arc .pt-l2 { stroke-width: 1; opacity: .6; } .pt-arc .pt-gem { fill: var(--hi); stroke: none; } .pt-arc .pt-tk { stroke-width: 1.5; } .pt-h-glass .pt-arc .pt-tk { stroke: var(--acc2); stroke-width: 2; }
+.pt-jump .pt-sub { display: flex; justify-content: center; gap: 1.6em; margin-top: calc(-54 * var(--u)); animation: pt-in .6s ease-out 1.1s both; }
+
+/* ---- movie: white words at the bottom left, nothing else, in every theme ---- */
+.pt-movie .pt-box { left: 6.5%; top: auto; bottom: 11%; transform: none; text-align: left; animation-duration: .8s; animation-delay: 3s; }
+.pt-movie .pt-name { font-weight: 500; text-transform: none; letter-spacing: .015em; line-height: 1.2; animation: pt-in 1s ease-out both; }
+.pt-movie .pt-name.pt-glow { animation: pt-in 1.2s ease-in both; }
+.pt-movie .pt-row { margin: 0; }
+.pt-movie .pt-name.pt-glow, .pt-movie .pt-sub { text-shadow: 0 0 calc(1.5 * var(--u)) rgb(0 0 0 / .9), 0 calc(1 * var(--u)) calc(3 * var(--u)) rgb(0 0 0 / .6), 0 0 calc(9 * var(--u)) rgb(0 0 0 / .3); }
+.pt-movie .pt-sub { font-weight: 650; text-shadow: 0 0 calc(1.5 * var(--u)) #000, 0 0 calc(2.5 * var(--u)) rgb(0 0 0 / .8), 0 calc(1 * var(--u)) calc(6 * var(--u)) rgb(0 0 0 / .45); letter-spacing: .02em; margin-top: calc(4 * var(--u)); }
+.pt-movie :is(.pt-where, .pt-time) { color: #fff; animation: pt-in 1s ease-out .55s both; }
+
+/* reduced motion: it only fades */
+.pt-calm *, .pt-calm .pt-row span { animation: pt-in .4s ease-out both !important; } .pt-calm .pt-ghost { display: none; } .pt-calm .pt-box { animation: pt-out .4s ease-in var(--out) forwards !important; }

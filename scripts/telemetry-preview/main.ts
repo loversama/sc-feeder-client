@@ -432,7 +432,8 @@ window.voidlogTelemetry = {
   },
   gearFile: async (name: string) => new Uint8Array(await (await fetch(`${q.get('models')}/api/gear-models/f/${name}`)).arrayBuffer()),
   popout: async () => true,
-  popoutState: async () => ({ open: false, onTop: false }),
+  // &popped=1: the page's content is in a window of its own
+  popoutState: async () => ({ open: q.has('popped'), onTop: false }),
   setOnTop: async (on) => on,
   onPopoutChanged: () => () => {},
 };

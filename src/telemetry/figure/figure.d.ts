@@ -24,6 +24,8 @@ export class Figure {
   man: GearSet;
   yaw: number;
   injuries(list: Hurt[]): void;
+  /** The theme on the page, read again: only colours change. */
+  recolour(theme?: string): void;
   look(realColours: boolean): void;
   show(list: Piece[], body?: GearBody, pose?: Pose): Promise<void>;
   resize(width: number, height: number, wide?: number, aside?: number): void;

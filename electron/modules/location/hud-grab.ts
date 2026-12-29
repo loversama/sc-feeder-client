@@ -79,11 +79,11 @@ export function loadGrab(koffi: any, inFront?: () => number) {
     return GetClientRect(hwnd, rect) ? { width: rect.right, height: rect.bottom } : null;
   }
 
-  function grab(hwnd: number): Grabbed {
+  function grab(hwnd: number, all = false): Grabbed {
     if (front() !== hwnd) return 'away';
     const inside = size(hwnd), origin = { x: 0, y: 0 };
     if (!inside || !ClientToScreen(hwnd, origin)) return null;
-    const width = Math.min(CORNER.width, inside.width), height = Math.min(CORNER.height, inside.height);
+    const width = all ? inside.width : Math.min(CORNER.width, inside.width), height = all ? inside.height : Math.min(CORNER.height, inside.height);
     if (width < 200 || height < 100) return null;
     const bits = copy(origin.x + inside.width - width, origin.y, width, height);
     // another window came to the front meanwhile: its picture is thrown away
@@ -95,5 +95,10 @@ export function loadGrab(koffi: any, inFront?: () => number) {
     return unreadable(data) ? 'unreadable' : { width, height, data };
   }
 
-  return { grab, size, front };
+  /** The whole inside of the window, one byte a pixel: the chat box can stand anywhere. */
+  function whole(hwnd: number): Grabbed {
+    return grab(hwnd, true);
+  }
+
+  return { grab, whole, size, front };
 }
