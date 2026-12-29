@@ -478,7 +478,7 @@ test('route: after an unanswered try nothing more is typed, though a route waits
   g.o.game = [];
   g.o.routeSince = g.o.now;
   await g.until(g.o.now + 120_000);
-  assert.match(g.lines.join(' | '), /no answer, no further try/);
+  assert.match(g.lines.join(' | '), /no answer, again in 3 minutes/);
   assert.equal(tries(g.lines), 1, g.lines.join(' | '));
 });
 
