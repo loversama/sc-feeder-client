@@ -206,6 +206,12 @@ jobs:
             npm run test:window-buttons
           fi
 
+      # switched off and on quickly: on Linux a window destroyed too early took the app down (Windows runs it in smoke)
+      - name: Overlay windows
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: xvfb-run -a -s "-screen 0 2560x1440x24" dbus-launch --exit-with-session sh -c 'xfwm4 --compositor=off --sm-client-disable >/dev/null 2>&1 & sleep 3; npm run test:overlay-windows'
+
   # The search dropdown of the big window in the real app, with the system's own mouse and keyboard, against
   # stand-ins for the website and the search. The pictures are kept with the run.
   search-dropdown:
