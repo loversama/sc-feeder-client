@@ -125,7 +125,7 @@ export type Carry = {
    * The way two readings showed, held while the speed stays: a velocity (m/s, system frame) in open space, a course
    * for a decoupled ship at a body, which telemetry says nothing about.
    */
-  straight: { speed: number; v?: Vec; course?: number; /** m/s upwards between the two readings */ up?: number; held?: boolean } | null;
+  straight: { speed: number; v?: Vec; course?: number; /** m/s upwards between the two readings */ up?: number; held?: boolean; /** kept from above the heights telemetry says */ lost?: boolean } | null;
   /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
   track: { offset: number; heading: number } | null;
   /** The readings before this one that may still tell the way, oldest first. */
@@ -309,13 +309,17 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   const s = n.straight;
   // decoupled and still moving: the ship goes on the way it had, whatever the nose does
   const drifting = !coupled && !m.landed && n.speed >= HOVER_SPEED;
+  // high up the game says neither heading nor altitude any more, while the ship flies on
+  const unsaid = m.heading === null && m.altitude === null && !m.landed && n.speed >= HOVER_SPEED;
   if (s) {
     // (coupled, the nose says the way; high up there is none to say it)
     if (coupled && m.heading !== null && (s.course !== undefined || s.held)) n.straight = null;
     else if (s.held) {
-      if (!drifting) n.straight = null;
+      if (!drifting && !(s.lost && unsaid)) n.straight = null;
     } else if (!n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS) n.straight = drifting ? { ...s, held: true } : null;
   } else if (drifting && c.course !== undefined) n.straight = { speed: c.speed, course: c.course, held: true };
+  // on its way up past them: it goes on the way and as steeply as it last said, with the wide ± of not knowing
+  if (unsaid && !n.straight && c.bodyId && c.course !== undefined && c.speed >= HOVER_SPEED && (c.climbed ?? c.climb) > 0) n.straight = { speed: c.speed, course: c.course, up: c.climbed ?? c.climb, held: true, lost: true };
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   n.course = n.drift = undefined;
@@ -323,8 +327,10 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   n.noClimb = false;
   if (!m.landed && n.speed >= HOVER_SPEED) {
     // no climb from the game: what two readings showed, else it is not known
-    const read = m.heading === null ? n.straight?.up : undefined;
-    const climb = sane(m.climb) ? m.climb : read ?? 0;
+    const kept = n.straight?.lost ? Math.min(n.speed, (n.straight.up! * n.speed) / n.straight.speed) : n.straight?.up;
+    const read = m.heading === null ? kept : undefined;
+    // (above the heights it reports the game says "climb 0" whatever the ship does: what was kept counts)
+    const climb = n.straight?.lost ? kept! : sane(m.climb) ? m.climb : read ?? 0;
     n.noClimb = !sane(m.climb) && read === undefined;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
     // coupled, the ship goes where its nose points, a turn included: standing still would be further off

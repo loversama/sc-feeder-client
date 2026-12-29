@@ -14,6 +14,12 @@ import { runTurns, type KeptTurns } from './learned-turns';
 export const POLL_MS = 250;
 /** Telemetry must have been live this long before the clipboard is looked at. */
 export const SETTLE_MS = 20_000;
+/** A silence of the telemetry this short is flown through on what it said last (the map page carries as long). */
+export const BRIDGE_MS = 10_000;
+/** Telemetry events after which what was said last no longer holds. */
+export const ENDS_BRIDGE = new Set(['player_downed', 'player_dead', 'player_respawn', 'vehicle_exited']);
+/** A frame or two missing is not yet a silence. */
+const HEARD_MS = 1500;
 /** A correction up to this far slides over in this long; a bigger one is shown at once. */
 export const SLIDE_MAX_M = 2000;
 export const SLIDE_MS = 1000;
@@ -78,6 +84,7 @@ export type OnMap = { position: LivePosition; point: Vec; kind?: PlaceKind; near
 export class LocationService {
   #d: LocationDeps;
   #carry: Carry | null = null;
+  #heard: { motion: Motion; at: number } | null = null;
   /**
    * Where the player could last be: the last real position on a body, or where a jump was worked out to end. For the
    * maps only, kept apart from the real one: no distance, step of a route or ask for a reading ever goes by it, and a
@@ -120,6 +127,7 @@ export class LocationService {
   }
 
   forget(): void {
+    this.quiet();
     this.#carry = this.#held = this.#line = this.#seq = null;
     this.#liveSince = null;
     this.#system = null;
@@ -138,7 +146,7 @@ export class LocationService {
       return;
     }
     this.#liveSince ??= now;
-    const motion = this.#d.motion(now);
+    const motion = this.said(now);
     if (this.#carry && motion) {
       const before = this.#carry.ended;
       this.#carry = carryOn(this.#carry, motion, now);
@@ -346,8 +354,27 @@ export class LocationService {
     return this.#carry;
   }
 
+  /** Something has happened that ends the flight as it was: a silence from here on is not flown through. */
+  quiet(): void {
+    this.#heard = null;
+  }
+
+  /** What telemetry says, and through a short silence what it said last. */
+  said(now: number): Motion | null {
+    const motion = this.#d.motion(now);
+    if (motion) {
+      this.#heard = { motion, at: now };
+      return motion;
+    }
+    // the altitude of before is not this moment's: the climb goes on, the old reading is left out
+    return this.#heard && now - this.#heard.at <= BRIDGE_MS ? { ...this.#heard.motion, altitude: null, above: null } : null;
+  }
+
   position(): LivePosition | null {
-    return livePosition(this.#carry, this.#d.now?.() ?? Date.now());
+    const now = this.#d.now?.() ?? Date.now(), p = livePosition(this.#carry, now);
+    // standing where telemetry fell silent, the ship may be as far on as it can have flown since
+    const silent = this.#carry && now - this.#carry.at > HEARD_MS ? (now - this.#carry.at) / 1000 : 0;
+    return p && silent ? { ...p, error: p.error + this.#carry!.speed * silent } : p;
   }
 
 
@@ -368,6 +395,7 @@ export class LocationService {
    * (else it would be carried on and sent after the arrival). Not for a reading taken just now, at its end.
    */
   jumping(now: number): void {
+    this.quiet();
     const c = this.#carry;
     if (!c || c.ended || now - c.fixAt < JUMP_TAIL_MS) return;
     this.#carry = { ...c, ended: 'quantum' };
@@ -377,6 +405,7 @@ export class LocationService {
 
   /** Dead and woken elsewhere, or another server: no position from before says anything, the carried one either. */
   elsewhere(): void {
+    this.quiet();
     this.#carry = this.#held = this.#slide = null;
   }
 

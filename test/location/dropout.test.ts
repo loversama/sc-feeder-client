@@ -191,3 +191,85 @@ test('read once a second, a decoupled ship still learns its way, keeps it, and f
   const flown = ((c.lon - 20) * Math.PI * body.radius) / 180;
   assert.ok(Math.abs(flown - 145 * 19) < 150, `${Math.round(flown)} m`);
 });
+
+test('climbing past the heights telemetry says, the ship goes on as it was going, not standing', () => {
+  const read = startCarry(pointOf(body, { lat: 0, lon: 20, height: 30_000 }, T), T, body.system);
+  const said: Motion = { aboard: true, coupled: true, landed: false, quantum: false, speed: 500, climb: 300, altitude: 30_000, heading: 90 };
+  let c = carryOn(read, said, T + 250);
+  for (let t = 1; t <= 10; t++) c = carryOn(c, { ...said, altitude: 30_000 + 300 * t }, T + t * 1000);
+  const at = { lon: c.lon, height: c.height, error: c.error };
+  const unsaid: Motion = { ...said, speed: 1000, climb: 0, altitude: null, heading: null };
+  for (let t = 11; t <= 30; t++) c = carryOn(c, unsaid, T + t * 1000);
+  assert.ok(c.lon > at.lon && c.height > at.height + 10_000, `${c.lon - at.lon} ${c.height - at.height}`);
+  assert.ok(c.error > at.error + 10_000, 'and says how little is known');
+  // standing up there is not carried on
+  const still = carryOn(c, { ...unsaid, speed: 0 }, T + 31_000);
+  assert.deepEqual([still.lon, still.height], [c.lon, c.height]);
+});
+
+test('a short silence of the telemetry is flown through, a longer one says how far the ship may be', () => {
+  let now = T, m: Motion | null = { aboard: true, coupled: true, landed: false, quantum: false, speed: 300, climb: 0, altitude: 5000, heading: 90 };
+  const service = new LocationService({ readClipboard: () => '', clipboardSeq: () => null, enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => m, places: () => [], system: () => body.system, now: () => now });
+  service.tick();
+  service.take(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T);
+  const run = (s: number) => { for (let i = 0; i < s * 4; i++) { now += 250; service.tick(); } return service.position()!; };
+  const before = run(5);
+  m = null;
+  const bridged = run(8);
+  assert.ok(bridged.lon > before.lon, 'on its way');
+  assert.equal(service.said(now)?.speed, 300, 'and what is sent still says so');
+  const later = run(4), much = run(6);
+  assert.equal(much.lon, later.lon, 'then held');
+  assert.ok(much.error >= later.error + 1700, `${later.error} ${much.error}`);
+});
+
+test('15 s without telemetry: never a step back, the ± covers what can have been flown, and after longer it says it has nothing', () => {
+  let now = T, m: Motion | null = { aboard: true, coupled: true, landed: false, quantum: false, speed: 300, climb: 0, altitude: 5000, heading: 90 };
+  const service = new LocationService({ readClipboard: () => '', clipboardSeq: () => null, enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => m, places: () => [], system: () => body.system, now: () => now });
+  service.tick();
+  service.take(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T);
+  const step = () => { now += 250; service.tick(); return service.position(); };
+  for (let i = 0; i < 20; i++) step();
+  const start = service.position()!, from = now;
+  m = null;
+  let last = start;
+  for (let i = 0; i < 60; i++) {
+    const p = step()!;
+    assert.ok(p.lon >= last.lon, 'no step back');
+    // the truth, flown on as before, is within the ±
+    const truly = 300 * ((now - from) / 1000), shown = ((p.lon - start.lon) * Math.PI * body.radius) / 180;
+    assert.ok(Math.abs(truly - shown) <= p.error + 1, `${(now - from) / 1000} s: ${Math.round(truly - shown)} m off, ±${p.error}`);
+    last = p;
+  }
+  for (let i = 0; i < 100; i++) step();
+  assert.equal(service.position(), null);
+});
+
+test('no silence is flown through after death, a jump, leaving the ship or the end of the game', () => {
+  for (const end of ['downed', 'dead', 'jump', 'seat or ship', 'game closed'] as const) {
+    let now = T, running = true, m: Motion | null = { aboard: true, coupled: true, landed: false, quantum: false, speed: 300, climb: 0, altitude: 5000, heading: 90 };
+    const service = new LocationService({ readClipboard: () => '', clipboardSeq: () => null, enabled: () => true, gameRunning: () => running, streaming: () => true, motion: () => m, places: () => [], system: () => body.system, now: () => now });
+    service.tick();
+    service.take(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T);
+    const step = () => { now += 250; service.tick(); };
+    for (let i = 0; i < 20; i++) step();
+    const last = service.position()!;
+    m = null;
+    // (the game takes a moment to be known as closed; the manager hears the events)
+    if (end === 'game closed') running = false;
+    else if (end === 'dead') service.elsewhere();
+    else if (end === 'jump') service.jumping(now);
+    else service.quiet();
+    for (let i = 0; i < 8; i++) step();
+    assert.equal(service.said(now), null, end);
+    const p = service.position();
+    if (p) assert.deepEqual([p.lat, p.lon], [last.lat, last.lon], end);
+  }
+});
+
+test('passing the reported heights while all but standing keeps no climb, and stays a number', () => {
+  let c: Carry = { ...startCarry(pointOf(body, { lat: 10, lon: 20, height: 30_000 }, T), T, body.system), speed: 0, course: 90, climbed: 50 };
+  c = carryOn(c, { aboard: true, coupled: true, landed: false, quantum: false, speed: 200, climb: 0, altitude: null, heading: null }, T + 1000);
+  assert.ok(!c.straight?.lost);
+  assert.ok(Number.isFinite(c.height) && Number.isFinite(c.error));
+});
