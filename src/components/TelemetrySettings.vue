@@ -337,7 +337,7 @@ onUnmounted(() => clearInterval(timer));
         <SettingRow v-if="settings.locationFromClipboard" label="Read the position from the game's display" :help="autoAsk.display ? 'Reading from the game\'s display now: nothing is typed.' : 'While the game shows its position text at the top right (console command r_DisplayInfo 2), VOIDLOG reads it there, on this PC only, and types nothing.'">
           <el-switch :model-value="settings.locationFromDisplay" aria-label="Read the position from the game's display" @change="(v: boolean) => save({ locationFromDisplay: v })" />
         </SettingRow>
-        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">
+        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back. Once it knows your chat box it pastes only when it sees it open (a borderless window helps). If no coordinates come back it tries once more after your next landing or jump, then stops.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
         <SettingRow :label="`At most every ${settings.locationAskGap} s`" help="It asks only when the position has become too loose.">
@@ -385,11 +385,11 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.placeTitle" data-test="place-title-switch" aria-label="Show place names on arrival" @change="(v: boolean) => save({ placeTitle: v })" />
       </SettingRow>
       <SettingRow v-if="settings.placeTitle" label="Style">
-        <el-select :model-value="settings.placeTitleLook || 'title'" aria-label="Style of the place names" style="width: 300px" @change="(v: string) => save({ placeTitleLook: v === 'title' ? '' : v })">
+        <el-select :model-value="settings.placeTitleLook || 'movie'" aria-label="Style of the place names" style="width: 300px" @change="(v: string) => save({ placeTitleLook: v })">
+          <el-option label="Movie, white, bottom left" value="movie" />
           <el-option label="Big title, out of the depth after a jump" value="title" />
           <el-option label="Big title only" value="title-only" />
           <el-option label="Film caption, bottom right" value="caption" />
-          <el-option label="Movie, white, bottom left" value="movie" />
         </el-select>
       </SettingRow>
       <div v-if="settings.placeTitle" class="s-actions">

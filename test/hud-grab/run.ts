@@ -10,6 +10,7 @@ import { inflateSync } from 'node:zlib';
 import path from 'node:path';
 import fixture from '../location/hud-pictures.json';
 import { CORNER, loadGrab } from '../../electron/modules/location/hud-grab';
+import { chatEye } from '../../electron/modules/location/chat-eye';
 import { readHud } from '../../shared/location/hud-read';
 
 const TITLE = 'hud-grab test';
@@ -109,6 +110,37 @@ async function main() {
   const each = (performance.now() - started) / 1000, after = held();
   check(after.gdi - before.gdi < 10 && after.user - before.user < 10 && after.all - before.all < 50, '1,000 copies: the handle counts stay level', `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
   console.log(`# one copy of the corner and its grey picture: ${each.toFixed(1)} ms (build runner, not a player's PC)`);
+
+  // the chat box look on real copies of the screen, with a made-up box drawn on our own window
+  if (visible) {
+    const box = (open: boolean) =>
+      win.webContents.executeJavaScript(`new Promise((done) => {
+        const g = document.querySelector('canvas').getContext('2d');
+        g.fillStyle = 'black'; g.fillRect(0, 300, 500, 300);
+        if (${open}) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(20, 500, 420, 36); g.strokeRect(28, 508, 90, 20); }
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 100)));
+      })`);
+    const eye = chatEye(() => {
+      const p = screen.whole(own);
+      return p && typeof p === 'object' ? p : null;
+    });
+    const attempt = async (open: boolean, after: 'lesson' | 'missed') => {
+      await box(false);
+      eye({ chat: 'before', kept: null });
+      await box(open);
+      const seen = eye({ chat: 'look' });
+      await box(false);
+      const done = eye({ chat: after });
+      return { seen: seen.ok, learned: done.learned };
+    };
+    const lessons = [await attempt(true, 'lesson'), await attempt(true, 'lesson'), await attempt(true, 'lesson')];
+    check(!lessons[1].learned && lessons[2].learned, 'the chat box is learned from three tries', JSON.stringify(lessons));
+    check((await attempt(true, 'lesson')).seen, 'learned: an open box is seen');
+    check(!(await attempt(false, 'missed')).seen, 'learned: a box that did not open is not seen');
+  }
+  const whole = performance.now();
+  for (let i = 0; i < 20; i++) screen.whole(own);
+  console.log(`# one copy of the whole 900x600 window: ${((performance.now() - whole) / 20).toFixed(1)} ms`);
 
   // the reading thread as built: it loads, and a window that is not in front is not looked at
   const worker = new Worker(path.join(import.meta.dirname, 'hud-worker.mjs'));

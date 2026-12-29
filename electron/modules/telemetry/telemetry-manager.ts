@@ -33,10 +33,7 @@ import { getDebugEvents, getUploadCounters, pushDebugEvent, markDebugEventShared
 import { LogDiffTracker, type LogDiffReport } from '../log-diff/log-diff-tracker';
 import { extractBuildInfo, type LogBuildInfo } from '../log-diff/log-signature';
 import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes, isTestBuild } from './telemetry-recorder';
-import { loadTelemetryRoot, TELEMETRY_PACKAGE } from './telemetry-client';
-import { localFrameType } from './local-schema';
-import { startCameraProbe } from './camera-probe';
-import { isGameWindow, winKeys } from '../location/win-keys';
+import { loadTelemetryRoot } from './telemetry-client';
 import { gameFilesStamp, PassphraseChoice, readGamePassphrases, readGameSetup } from './passphrase';
 import { isGameRunning } from '../game-state';
 import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
@@ -259,20 +256,6 @@ export function initTelemetry(): void {
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
   });
   recorder.attach(service);
-
-  // test builds only: does anything follow the camera key? (camera-probe.ts)
-  try {
-    const keys = winKeys();
-    startCameraProbe(isTestBuild(app.getName()), {
-      file: path.join(app.getPath('userData'), 'camera-probe.json'),
-      types: [loadTelemetryRoot().lookupType(`${TELEMETRY_PACKAGE}.TelemetryStreamResponse`), localFrameType()],
-      service,
-      keys,
-      gameInFront: () => !!keys && isGameWindow(keys.foreground()),
-    });
-  } catch (err) {
-    logger.warn(MODULE_NAME, `Camera probe not started: ${err}`);
-  }
 
   // After a server restart / redeploy / network drop the socket is re-authenticated by
   // server-connection; push a fresh snapshot right away and re-send held feed events.

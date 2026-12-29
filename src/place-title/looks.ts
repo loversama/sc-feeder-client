@@ -31,10 +31,10 @@ const look = (id: string, label: string, pick: (t: PlaceTitle) => Drawn): Look =
   },
 });
 
-/** The first entry is the default: the big title, and after a quantum jump the one that comes out of the depth. */
+/** The first entry is the default: the movie caption, after a quantum jump too. */
 export const LOOKS: Look[] = [
+  look('movie', 'Movie, white, bottom left', () => 'movie'),
   look('title', 'Big title, out of the depth after a jump', (t) => (t.kind === 'jump' ? 'jump' : 'title')),
   look('title-only', 'Big title only', () => 'title'),
   look('caption', 'Film caption, bottom right', () => 'caption'),
-  look('movie', 'Movie, white, bottom left', () => 'movie'),
 ];

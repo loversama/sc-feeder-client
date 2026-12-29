@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { StickWatch } from '../../shared/location/sticks';
 import { busyWith, Steady, type ShipSample } from '../../shared/location/good-moment';
 import { AutoAsk, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { SCAN } from '../../electron/modules/location/typer';
 
 const cruise: ShipSample = { heading: 90, speed: 200, climb: 0, radar: 5000, gear: 'up', landed: false };
 
@@ -81,6 +82,7 @@ test('half an hour of play: not one try while the player is doing something', as
         }
         return true;
       },
+      chat: async () => ({ learned: true, seen: async () => true, missed: () => undefined }),
       pasteScan: () => 0x2f,
       down: () => false,
       anyHeld: held,
@@ -92,6 +94,8 @@ test('half an hour of play: not one try while the player is doing something', as
       inputIdleMs: () => now - lastInput,
     },
     now: () => now,
+    chatLearned: () => true,
+    chatLesson: () => undefined,
     on: () => true,
     gameRunning: () => true,
     situation: () => {
