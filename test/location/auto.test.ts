@@ -545,7 +545,7 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
     await silent.a.tick();
     silent.state.now += 60_000;
   }
-  assert.deepEqual(silent.lines.filter((l) => !/^(last minute:|typed in)/.test(l)), ['asked (standing)', 'no answer, once more after the next landing or jump']);
+  assert.deepEqual(silent.lines.filter((l) => !/^(last minute:|typed in)/.test(l)), ['asked (standing)', 'no answer, no further try until the next landing, jump or sitting down']);
   assert.ok(![...good.lines, ...silent.lines].some((l) => /1000|-2000|my own note|Coordinates:/.test(l)));
 });
 

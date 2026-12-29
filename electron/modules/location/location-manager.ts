@@ -14,6 +14,7 @@ import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { HudWatch, HUD_EVERY_MS } from './hud-watch';
 import { readCorner, releaseReader } from './hud-capture';
 import { chatBefore, chatLearned, chatLesson } from './chat-look';
+import { ctrlGuard } from './ctrl-guard';
 import { namesDisplayInfo } from '../telemetry/user-cfg';
 import type { View } from '../../../shared/location/hud-view';
 import { useGoalSystem } from './mission-goals';
@@ -198,9 +199,14 @@ function moment(now: number): ReturnType<AutoDeps['moment']> {
 }
 
 function autoAsk(win: WinKeys): AutoAsk {
+  const marker = path.join(app.getPath('userData'), 'paste-key-down');
+  const send = ctrlGuard(win.send, win.down, {
+    there: () => fs.existsSync(marker),
+    set: (down) => (down ? fs.writeFileSync(marker, '') : fs.rmSync(marker, { force: true })),
+  });
   return new AutoAsk({
     keys: {
-      send: win.send,
+      send,
       pasteScan: win.pasteScan,
       chat: () => chatBefore(win.frontWindow()),
       down: win.down,

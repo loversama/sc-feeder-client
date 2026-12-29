@@ -42,10 +42,10 @@ export class ChatBox {
     return this.learned && this.#size === `${p.width}x${p.height}`;
   }
 
-  /** A try the game answered, so the box was open for it. `closed`: once it was shut again. */
-  learn(before: ChatPicture, after: ChatPicture, closed?: ChatPicture | null): void {
+  /** A try the game answered, so the box was open for it. `closed`: once it was shut again. Returns the lasting edge points. */
+  learn(before: ChatPicture, after: ChatPicture, closed?: ChatPicture | null): number {
     const size = `${after.width}x${after.height}`;
-    if (size !== `${before.width}x${before.height}`) return;
+    if (size !== `${before.width}x${before.height}`) return 0;
     if (size !== this.#size) this.forget(), (this.#size = size);
     const shut = closed && `${closed.width}x${closed.height}` === size ? closed : null;
     const came = (i: number) => edge(after, i) && !edge(before, i) && !(shut && edge(shut, i));
@@ -56,8 +56,10 @@ export class ChatBox {
       this.#points = this.#points.filter((i) => edge(after, i) && !(shut && edge(shut, i)));
     }
     this.#lessons++;
+    const lasting = this.#points.length;
     // nothing lasting in common: perhaps the box has been moved
-    if (this.#points.length < LEAST_POINTS) this.forget();
+    if (lasting < LEAST_POINTS) this.forget();
+    return lasting;
   }
 
   judge(before: ChatPicture, after: ChatPicture): BoxSeen {

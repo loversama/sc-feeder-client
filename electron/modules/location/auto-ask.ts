@@ -71,7 +71,7 @@ const NOT_IN_FRONT = 'game not in front';
 const NOTHING = 'nothing to ask';
 const NOT_LEARNED = 'chat box not learned';
 /** After one try without an answer. */
-export const ONCE_MORE_TEXT = 'No coordinates came back. It tries once more after your next landing or jump. If the chat box is open, close it.';
+export const ONCE_MORE_TEXT = 'No coordinates came back. It tries again after your next landing or jump, or when you sit down. If the chat box is open, close it.';
 const VK_LBUTTON = 0x01;
 /** A reason we only guess from keys is said as a guess. Never an order to press something for one. */
 export const SEEMS: Record<string, string> = {
@@ -116,7 +116,7 @@ export const BLOCKED_TEXT: Record<string, string> = {
 /** Reasons that pass by themselves: shown when the settings are open, never announced. */
 const PASSING: Record<string, string> = {
   'keys in use': 'Waiting: keys or a mouse button are in use.',
-  [NOT_LEARNED]: 'Waiting: until it knows your chat box it only asks while you stand still or are on foot.',
+  [NOT_LEARNED]: 'Waiting: until it knows your chat box it only asks in a seat that is landed or standing still, or on foot once the chat has answered.',
   downed: 'Waiting: you are down.',
   fight: 'Waiting: a fight has just been going on.',
   'in a fight': 'Waiting: a fight has just been going on.',
@@ -196,7 +196,7 @@ export type AutoDeps = {
 };
 
 export const STOPPED_TEXT =
-  'Stopped: no coordinates came back. It asks again once you type /showlocation yourself in the game chat, or press your position key. Is the chat hidden (F12)? If the game runs as administrator, VOIDLOG has to as well.';
+  'Still no coordinates. It tries again after your next landing or jump, or when you sit down; typing /showlocation yourself in the game chat does it at once. Is the chat hidden (F12)? If the game runs as administrator, VOIDLOG has to as well.';
 /** Before the one try in flight that nothing has proven yet. */
 export const TAKE_OFF_QUIET_MS = 3000;
 
@@ -251,7 +251,7 @@ export class AutoAsk {
   /** Until when the player is asked to let go of the keys; 0 = not. */
   #letGoUntil = 0;
   #busy = false;
-  /** Set after two tries the game did not answer: no more on its own until a landing, an arrival or a new game. */
+  /** Set after a try the game did not answer: no more on its own until a landing, an arrival or sitting down. */
   #stopped = false;
   #menu = false;
   /** A try has worked and nothing since could have hidden the chat: until then only tries while standing still. */
@@ -444,33 +444,37 @@ export class AutoAsk {
 
   /** What the settings say while stopped. */
   #stoppedText = STOPPED_TEXT;
-  /** Tries the game did not answer, this game session. */
+  /** Tries in a row the game did not answer: from the second the words say more. */
   #failures = 0;
-  /** Stopped after the first: since when, and whether the ship has moved since. null: stopped for good. */
+  /** Since when it is stopped by that, and what the ship and player have done since. null: not that kind of stop. */
   #stoppedAt: number | null = null;
   #moved = false;
+  #afoot = false;
 
-  /** One try without an answer: one more after the next landing or arrival. The second: no more. */
+  /** A try without an answer: no further one until the next occasion, and no more trust in the chat on foot. */
   #stop(why: string): void {
-    const first = ++this.#failures === 1;
+    this.#answered = false;
     this.#stopped = true;
-    this.#stoppedAt = first ? this.#d.now() : null;
-    this.#moved = false;
-    this.#stoppedText = first ? ONCE_MORE_TEXT : STOPPED_TEXT;
-    this.note(`${why}, ${first ? 'once more after the next landing or jump' : 'stopped for this game session'}`);
+    this.#stoppedAt = this.#d.now();
+    this.#moved = this.#afoot = false;
+    this.#stoppedText = ++this.#failures === 1 ? ONCE_MORE_TEXT : STOPPED_TEXT;
+    this.note(`${why}, no further try until the next landing, jump or sitting down`);
     this.#d.status(this.#stoppedText);
   }
 
+  /** The next occasion: a landing, an arrival by quantum jump, or sitting down again. */
   #startAgain(s: { situation: Situation; arrivedAt: number | null }): void {
     if (this.#stoppedAt === null) return;
     if (s.situation === 'flying' || s.situation === 'space' || s.situation === 'quantum') this.#moved = true;
     const landed = this.#moved && s.situation === 'standing';
     const arrived = s.arrivedAt !== null && s.arrivedAt > this.#stoppedAt;
-    if (!landed && !arrived) return;
+    if (s.situation === 'foot') this.#afoot = true;
+    const sat = this.#afoot && s.situation !== 'foot' && s.situation !== 'quantum';
+    if (!landed && !arrived && !sat) return;
     this.#stopped = false;
     this.#stoppedAt = null;
     this.#d.status('');
-    this.note(`${landed ? 'landed' : 'arrived'}: trying once more`);
+    this.note(`${landed ? 'landed' : arrived ? 'arrived' : 'sat down'}: trying again`);
   }
 
   #clearFailures(): void {
@@ -662,8 +666,9 @@ export class AutoAsk {
 
     const flying = situation.situation === 'flying' || situation.situation === 'space';
     // nothing to see the chat box by: on its own only where a stray key does least. The player's own key is their order.
-    const still = situation.situation === 'standing' || situation.situation === 'foot';
-    if (!once && !still && !d.chatLearned()) return this.#wait(NOT_LEARNED);
+    // in the seat, landed or standing still; on foot (Ctrl is prone there) only while the chat has answered this session
+    const safe = situation.situation === 'standing' || (situation.situation === 'foot' && this.#answered);
+    if (!once && !safe && !d.chatLearned()) return this.#wait(NOT_LEARNED);
     const takeOff = !once && !this.#answered && flying;
     const onFoot = situation.situation === 'foot';
     const hurry = !once && due;
@@ -704,7 +709,7 @@ export class AutoAsk {
     this.#tries.push(now);
     if (onFoot) this.#lastFootAskAt = now;
     try {
-      const result = await this.#ask(saved, once || still, once ? undefined : seen.ship, justOut ? this.#even.rate : null);
+      const result = await this.#ask(saved, once || safe, once ? undefined : seen.ship, justOut ? this.#even.rate : null);
       if (result === 'early') {
         // the game answered, with the place from before the jump: again in a moment
         this.#lastAskAt = before;
@@ -799,8 +804,6 @@ export class AutoAsk {
     this.#gaps.fill(0);
     this.#count = newCount();
   }
-
-  /** Stopped for want of an answer: the next landing or arrival is worth one more try. */
 
   /** For the minute line: how long a reading was due, and the calm pauses in that time that went by. */
   #account(due: boolean, free: boolean, now: number): void {
