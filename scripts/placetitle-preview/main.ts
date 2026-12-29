@@ -7,7 +7,7 @@ import type { PlaceTitle } from '../../shared/place-title';
 import { showPlaceTitle } from '../../src/place-title/place-title';
 import { LOOKS } from '../../src/place-title/looks';
 
-type LookId = 'title' | 'caption' | 'jump';
+type LookId = 'title' | 'caption' | 'jump' | 'movie';
 type Scene = 'snow' | 'sky' | 'space' | 'cockpit';
 let seed = 1;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
