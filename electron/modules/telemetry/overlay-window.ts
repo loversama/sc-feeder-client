@@ -17,6 +17,7 @@ import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
 import { getTelemetrySettings, getPartyOverlaySettings } from '../config-manager';
 import { overlayArea, putAt } from '../overlay/overlay-area';
+import { keep, retire } from '../overlay/overlay-close';
 import { getOverlayState, getOverlayOwn } from './telemetry-manager';
 import { pushDebugEvent } from './debug-bus';
 import { checkSoon } from '../overlay/overlay-check';
@@ -125,6 +126,7 @@ export function refreshOverlay(): void {
   const shouldShow = s.overlayEnabled && !hiddenByHotkey && (isGameRunning() || s.overlayAlwaysShow);
   if (shouldShow) {
     if (!overlay || overlay.isDestroyed()) overlay = createOverlay();
+    keep(overlay);
     putAt(overlay, overlayBounds());
     if (!overlay.isVisible()) {
       overlay.showInactive();
@@ -134,8 +136,8 @@ export function refreshOverlay(): void {
     startPush();
   } else if (overlay && !overlay.isDestroyed()) {
     if (!s.overlayEnabled || hiddenByHotkey) {
-      overlay.destroy(); // switched off: no hidden window stays behind
-      overlay = null;
+      if (overlay.isVisible()) overlay.webContents.send('overlay-state', null);
+      retire(overlay); // switched off: no hidden window stays behind
       stopPush();
     } else if (overlay.isVisible()) {
       overlay.webContents.send('overlay-state', null); // shown again later: first values, nothing to announce
