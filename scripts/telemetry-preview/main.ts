@@ -59,6 +59,8 @@ const PREVIEW_GEAR: LiveGear = {
     undersuit: 'cds_undersuit_01_02_02', backpack: 'cds_combat_medium_backpack_02_01_01', primary1: 'behr_rifle_ballistic_01', sidearm: 'klwe_pistol_energy_01',
   },
 };
+// &mix: armour of all three weights, for the weight tags (the undersuit has none)
+if (q.has('mix')) Object.assign(PREVIEW_GEAR.slots, { helmet: 'basl_combat_heavy_helmet_01_01_01', core: 'cds_combat_medium_core_01_02_01', arms: 'kap_combat_light_arms_01_01_01', legs: 'basl_combat_heavy_legs_01_01_01', backpack: 'cds_combat_light_backpack_01_01_01' });
 // &lastship: a ship you left, on the On foot page (with &kit); &mate: a friend is still in it and shares it
 const LEFT = { class_name: 'RSI_Constellation_Andromeda', name: 'Constellation', health: 0.82, shields: { level: 0.6, faces: [1, 0.7, 0.15, 0.55] }, flight: { state: { is_landed: true }, instruments: {} } };
 const withLast = <T extends { local?: any } | null>(f: T): T =>
@@ -281,7 +283,7 @@ function friendJumps() {
     // &end=interrupted|arrived: the jump has just ended
     const end = q.get('end') as 'interrupted' | 'arrived' | null;
     const trip = { stage: end ?? ('travelling' as const), origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };
-    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip });
+    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip, ...(q.has('mix') ? { kit: kitFromGear(PREVIEW_GEAR, previewName) } : {}) });
   };
   setTimeout(send, 50);
   setInterval(send, 1000);
