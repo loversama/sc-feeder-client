@@ -245,11 +245,26 @@ export function cleanBoard(body: unknown, key: KeyOf, party = false, nameOf?: (c
  */
 export const cleanPeople = (body: unknown, key: KeyOf): Obj => ({
   generatedAt: time(obj(body).generatedAt) ?? '',
-  people: list(obj(body).people, 500).filter((p) => typeof p.id === 'string' && p.guest !== true).map((p) => ({
-    id: key.person(`map ${p.id}`), name: name(p.name, 'Member'), you: p.you === true,
-    via: Array.isArray(p.via) ? p.via.filter((v) => typeof v === 'string' && TAG.test(v) && !['you', 'admin', 'guest'].includes(v)).slice(0, 50) : [],
-    position: cleanPosition(p.position),
-    ...(p.live ? { live: pick(p.live, { status: text, ship: text }) } : {}),
+  people: list(obj(body).people, 500).filter((p) => typeof p.id === 'string' && p.guest !== true).map((p) => cleanPerson(p, key)),
+});
+const cleanPerson = (p: Obj, key: KeyOf): Obj => ({
+  id: key.person(`map ${p.id}`), name: name(p.name, 'Member'), you: p.you === true,
+  via: Array.isArray(p.via) ? p.via.filter((v) => typeof v === 'string' && TAG.test(v) && !['you', 'admin', 'guest'].includes(v)).slice(0, 50) : [],
+  position: cleanPosition(p.position),
+  ...(p.live ? { live: pick(p.live, { status: text, ship: text }) } : {}),
+});
+
+/**
+ * The admin list, for `ask everyone` alone: everybody playing now, field by field as above, so a place and never where
+ * exactly. `via` is empty for somebody who shares nothing with this player, `position` is null while no place is known,
+ * `guest`: an app that is not signed in. `total` may be more than are listed.
+ */
+export const cleanEveryone = (body: unknown, key: KeyOf): Obj => ({
+  generatedAt: time(obj(body).generatedAt) ?? '',
+  total: number(obj(body).total) ?? 0,
+  people: list(obj(body).people, 500).filter((p) => typeof p.id === 'string').map((p) => ({
+    ...cleanPerson(p, key), ...(p.position ? {} : { position: null }), ...(p.guest === true ? { guest: true } : {}),
+    signal: ['live', 'late', 'lost'].includes(p.signal) ? p.signal : 'none',
   })),
 });
 

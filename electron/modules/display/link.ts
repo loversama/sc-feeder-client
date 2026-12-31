@@ -9,7 +9,8 @@
  *  - without a key a display gets a four-digit number and nothing else, only while Settings is adding displays, and the
  *    player allows it there. No window ever opens because something connected.
  *  - a paired display only reads. Setting the route or a marker needs a switch of its own in Settings, off for every new
- *    display, looked up again for every message.
+ *    display, looked up again for every message. So does the admin map list, which is there for an admin's account only
+ *    (everyone.ts).
  * Another program running as the same Windows user could read this app's files anyway; this does not protect against it.
  *
  * No Electron import: tested with real sockets in test/display.
@@ -17,17 +18,20 @@
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { ACTS, ACT_TEXT_MAX, ASKS, DISPLAY_PATH, DISPLAY_PORT, isGated, readMessage, TEXT_MAX, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
+import { ACTS, ACT_TEXT_MAX, ASKS, DISPLAY_PATH, DISPLAY_PORT, isGated, isSee, readMessage, SEES, TEXT_MAX, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
 import type { Socket } from 'node:net';
 import type { DisplayActs } from './acts';
 import type { Answer, DisplayAnswers } from './answers';
-import type { DisplayStore } from './store';
+import type { DisplayEveryone } from './everyone';
+import type { DisplayStore, Permission } from './store';
 
 export type LinkDeps = {
   store: DisplayStore;
   answers: Pick<DisplayAnswers, 'ask'>;
   /** Without it no display can do anything. */
   acts?: Pick<DisplayActs, 'read' | 'act'>;
+  /** The admin map list; without it nobody gets it. */
+  everyone?: Pick<DisplayEveryone, 'admin' | 'look' | 'read'>;
   /** Whole state of the player's own telemetry. */
   whole: () => OwnFrame | null;
   /** Follow it: called with true while a display shows something. Frames come in through `push`. */
@@ -56,7 +60,7 @@ const BEAT_MS = 20_000;
 const CLOSE_MS = 2000;
 const RETRY_MS = 5000;
 
-type Link = { ws: WebSocket; id: number; name: string; code: string; display: string | null; shown: boolean; owed: boolean; alive: boolean; count: number; since: number; asks: number; /** its Origin is "null", as a hidden frame of any website says too */ vague: boolean; hello: NodeJS.Timeout | null };
+type Link = { ws: WebSocket; id: number; name: string; code: string; display: string | null; shown: boolean; owed: boolean; alive: boolean; count: number; since: number; asks: number; /** what it was last told it may see */ sees: string; /** its Origin is "null", as a hidden frame of any website says too */ vague: boolean; hello: NodeJS.Timeout | null };
 
 const ORIGINS = new Set([undefined, 'null', 'file://']);
 /** Only a page of this PC's own, asking for this PC by its own name. */
@@ -78,8 +82,8 @@ export class DisplayLink {
   #problem = '';
   /** What could not be written, each until it is: by display, '' for a new one. */
   #unsaved = new Map<string, string>();
-  /** Permissions taken away that the file does not know of yet. */
-  #unwritten = new Set<string>();
+  /** Permissions taken away that the file does not know of yet, by display and permission. */
+  #unwritten = new Map<string, { id: string; what: Permission }>();
   #again: NodeJS.Timeout | null = null;
   #opening: Promise<void> = Promise.resolve();
   #following = false;
@@ -109,9 +113,9 @@ export class DisplayLink {
   state(): DisplayState {
     const links = [...this.#links];
     return {
-      on: this.#on, problem: this.#problem || ([...this.#unsaved.values()][0] ?? ''), pairing: !!this.#pairUntil,
+      on: this.#on, problem: this.#problem || ([...this.#unsaved.values()][0] ?? ''), pairing: !!this.#pairUntil, admin: this.#d.everyone?.admin === true,
       waiting: links.filter((l) => l.code).map(({ id, name, code }) => ({ id, name, code })),
-      displays: this.#d.store.list.map(({ id, name, addedAt, acts }) => ({ id, name, addedAt, acts: acts === true, connected: links.some((l) => l.display === id) })),
+      displays: this.#d.store.list.map(({ id, name, addedAt, acts, everyone }) => ({ id, name, addedAt, acts: acts === true, everyone: everyone === true, connected: links.some((l) => l.display === id) })),
     };
   }
 
@@ -161,33 +165,43 @@ export class DisplayLink {
     this.#d.changed?.();
   }
 
-  /** The player lets this display set the route and own markers, or no longer. */
-  setActs(display: string, on: boolean): void {
+  /** The player lets this display set the route and own markers, or see the admin list, or no longer. */
+  setMay(display: string, what: Permission, on: boolean): void {
+    if (what === 'everyone' && on && !this.#d.everyone?.admin) return;
     try {
-      this.#d.store.setActs(display, on);
+      this.#d.store.setMay(display, what, on);
       this.#written(display);
     } catch (err) {
       this.#unsaved.set(display, 'The change could not be saved. Try again.');
       // taken away at once all the same (store.ts), and written as soon as it can be
-      if (!on) this.#unwritten.add(display);
+      if (!on) this.#unwritten.set(`${what} ${display}`, { id: display, what });
       this.#retry();
       this.#d.warn?.(`Could not save what a display may do: ${(err as Error).message}`);
     }
-    for (const l of this.#links) if (l.display === display) this.#send(l, { t: 'may', acts: this.#acts(l) });
+    for (const l of this.#links) if (l.display === display) this.#tell(l);
     this.#d.changed?.();
+  }
+
+  /** Another account, or the server has said something else about its role: displays that this changes anything for are told. */
+  roleChanged(): void {
+    for (const l of this.#links) if (l.display && l.sees !== this.#sees(l).join()) this.#tell(l);
+    this.#d.changed?.();
+  }
+  #tell(l: Link): void {
+    this.#send(l, { t: 'may', acts: this.#acts(l), ...this.#saw(l) });
   }
 
   /** A save went through: `key`'s own trouble is over, and the file has every permission as it is now. */
   #written(key: string): void {
     this.#unsaved.delete(key);
-    for (const id of this.#unwritten) this.#unsaved.delete(id);
+    for (const { id } of this.#unwritten.values()) this.#unsaved.delete(id);
     this.#unwritten.clear();
   }
   #writeRevoked(): void {
-    const [id] = this.#unwritten;
+    const [first] = this.#unwritten.values();
     try {
-      if (id) this.#d.store.setActs(id, false);
-      this.#written(id ?? '');
+      if (first) this.#d.store.setMay(first.id, first.what, false);
+      this.#written(first?.id ?? '');
       this.#d.changed?.();
     } catch {
       this.#retry();
@@ -207,6 +221,19 @@ export class DisplayLink {
   }
   #acts(l: Link) {
     return this.#may(l) ? ACTS : [];
+  }
+  /** Switched on for this display, whoever is signed in. */
+  #wants(l: Link): boolean {
+    return !!l.display && this.#d.store.list.some((d) => d.id === l.display && d.everyone === true);
+  }
+  #sees(l: Link) {
+    return this.#on && l.ws.readyState === l.ws.OPEN && this.#d.everyone?.admin && this.#wants(l) ? SEES : [];
+  }
+  /** For a message: nothing at all to a display that sees nothing more, as before there was such a thing. */
+  #saw(l: Link) {
+    const sees = this.#sees(l);
+    l.sees = sees.join();
+    return sees.length ? { sees } : {};
   }
 
   /** A change of the player's own telemetry, for every display that is on screen. */
@@ -312,7 +339,7 @@ export class DisplayLink {
 
   #accept(ws: WebSocket, vague: boolean): void {
     this.#makeRoom();
-    const l: Link = { ws, id: this.#next++, name: '', code: '', display: null, shown: false, owed: false, alive: true, count: 0, since: Date.now(), asks: 0, vague, hello: null };
+    const l: Link = { ws, id: this.#next++, name: '', code: '', display: null, shown: false, owed: false, alive: true, count: 0, since: Date.now(), asks: 0, sees: '', vague, hello: null };
     this.#links.add(l);
     l.hello = setTimeout(() => ws.terminate(), HELLO_MS);
     ws.on('error', () => undefined);
@@ -331,6 +358,10 @@ export class DisplayLink {
       else if (m.t === 'show') this.#show(l, m.on);
       else if (m.t === 'do') void this.#answer(l, m.id, async () => (this.#may(l) ? this.#d.acts!.act(m.what, m.value, () => this.#may(l)) : { status: 403 }));
       else void this.#answer(l, m.id, async () => {
+        if (isSee(m.what)) {
+          const a: Answer = this.#sees(l).length ? await this.#d.everyone!.read() : { status: 403 };
+          return this.#sees(l).length ? a : { status: a.status === 401 ? 401 : 403 };
+        }
         if (!isGated(m.what)) return this.#d.answers.ask(m.what, m.tag, m.who, m.file);
         const a: Answer = this.#may(l) ? await this.#d.acts!.read(m.what) : { status: 403 };
         return this.#may(l) ? a : { status: 403 };
@@ -371,7 +402,8 @@ export class DisplayLink {
   #welcome(l: Link, display: string): void {
     l.code = '';
     l.display = display;
-    this.#send(l, { t: 'ok', app: this.#d.appVersion, asks: ASKS, acts: this.#acts(l) });
+    this.#send(l, { t: 'ok', app: this.#d.appVersion, asks: ASKS, acts: this.#acts(l), ...this.#saw(l) });
+    if (this.#wants(l)) void this.#d.everyone?.look();
     this.#d.changed?.();
   }
 
@@ -426,6 +458,7 @@ export class DisplayLink {
   }
 
   #checkAlive(): void {
+    if ([...this.#links].some((l) => this.#wants(l))) void this.#d.everyone?.look();
     for (const l of this.#links) {
       if (!l.alive) l.ws.terminate();
       l.alive = false;

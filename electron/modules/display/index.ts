@@ -18,6 +18,7 @@ import { changeMarker, listMarkers } from '../location/own-markers';
 import { routeForDisplay, setRouteFromDisplay } from '../location/route-manager';
 import { DisplayActs } from './acts';
 import { DisplayAnswers } from './answers';
+import { DisplayEveryone } from './everyone';
 import { DisplayFigure } from './figure';
 import { sessionKeys } from './keys';
 import { DisplayLink } from './link';
@@ -42,9 +43,10 @@ export function registerDisplays(): void {
       ...(f.events ? { events: cleanEvents(f.events, key, true) } : {}),
     };
   };
-  const link = new DisplayLink({
+  const everyone = new DisplayEveryone({ isSignedIn: () => getAuthStatus().isAuthenticated, get: pageForDisplays.get, key, changed: () => link.roleChanged() });
+  const link: DisplayLink = new DisplayLink({
     store: new DisplayStore(path.join(app.getPath('userData'), 'displays.json')),
-    answers,
+    answers, everyone,
     acts: new DisplayActs({ isSignedIn: () => getAuthStatus().isAuthenticated, route: routeForDisplay, setRoute: setRouteFromDisplay, markers: listMarkers, change: changeMarker }),
     whole: () => {
       const f = pageForDisplays.whole();
@@ -54,7 +56,10 @@ export function registerDisplays(): void {
     appVersion: app.getVersion(),
     warn: (m) => logger.warn(MODULE_NAME, m),
   });
-  pageForDisplays.onAccount(() => answers.forget());
+  pageForDisplays.onAccount(() => {
+    answers.forget();
+    everyone.forget(); // the next look (Settings, or a display that wants it) asks for the new account
+  });
 
   // told also while no telemetry comes in; changes close together are told as one
   let telling: ReturnType<typeof setTimeout> | null = null;
@@ -77,7 +82,10 @@ export function registerDisplays(): void {
       if (!senderIsOwnPage(e)) throw new Error('Not available here');
       return fn(...args);
     });
-  handle('displays:state', () => link.state());
+  handle('displays:state', () => {
+    if (link.state().displays.length) void everyone.look();
+    return link.state();
+  });
   handle('displays:on', async (on) => {
     setDisplaysOn(on === true);
     await link.setOn(on === true);
@@ -91,9 +99,9 @@ export function registerDisplays(): void {
     if (typeof id === 'number') link.allow(id);
     return link.state();
   });
-  handle('displays:acts', (to) => {
-    const { id, on } = (to ?? {}) as { id?: unknown; on?: unknown };
-    if (typeof id === 'string') link.setActs(id, on === true);
+  handle('displays:may', (to) => {
+    const { id, what, on } = (to ?? {}) as { id?: unknown; what?: unknown; on?: unknown };
+    if (typeof id === 'string' && (what === 'acts' || what === 'everyone')) link.setMay(id, what, on === true);
     return link.state();
   });
   handle('displays:remove', async (id) => {

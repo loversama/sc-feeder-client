@@ -2,7 +2,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 
-export type Paired = { id: string; name: string; hash: string; addedAt: number; /** the player lets it set the route and own markers */ acts?: true };
+export type Paired = { id: string; name: string; hash: string; addedAt: number; /** the player lets it set the route and own markers */ acts?: true; /** and ask for the admin map list, while the account is an admin's */ everyone?: true };
+/** What the player can switch on for one display. */
+export type Permission = 'acts' | 'everyone';
 export const MAX_DISPLAYS = 20;
 
 const hashOf = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -15,7 +17,7 @@ export class DisplayStore {
     this.#file = file;
     try {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.#list = (Array.isArray(raw) ? raw : []).filter(isPaired).slice(0, MAX_DISPLAYS).map(({ id, name, hash, addedAt, acts }) => ({ id, name, hash, addedAt, ...((acts as unknown) === true ? { acts: true as const } : {}) }));
+      this.#list = (Array.isArray(raw) ? raw : []).filter(isPaired).slice(0, MAX_DISPLAYS).map(({ id, name, hash, addedAt, acts, everyone }) => ({ id, name, hash, addedAt, ...((acts as unknown) === true ? { acts: true as const } : {}), ...((everyone as unknown) === true ? { everyone: true as const } : {}) }));
     } catch {
       this.#list = [];
     }
@@ -41,8 +43,8 @@ export class DisplayStore {
     this.#save(this.#list.filter((d) => d.id !== id));
   }
   /** Taken away holds at once, written or not: it goes into the file with whatever is saved next. */
-  setActs(id: string, on: boolean): void {
-    const next = this.#list.map(({ acts, ...d }): Paired => ((d.id === id ? on : acts) ? { ...d, acts: true } : d));
+  setMay(id: string, what: Permission, on: boolean): void {
+    const next = this.#list.map(({ [what]: had, ...d }): Paired => ((d.id === id ? on : had) ? { ...d, [what]: true } : d));
     if (!on) this.#list = next;
     this.#save(next);
   }
