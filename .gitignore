@@ -182,3 +182,4 @@ test/panels/.out-themes/
 # Made from shared/themes by scripts/themes/build.mjs
 public/themes/
 test/updates/.out/
+test/display/.out/
