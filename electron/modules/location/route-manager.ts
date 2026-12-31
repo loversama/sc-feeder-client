@@ -1,9 +1,10 @@
 /**
  * The route from the website's Map page, held for the step line under the compass. Only our own map page may set or
- * read it (the main window's and the pop-out's, top frame at <our site>/map). It stays on this PC.
+ * read it (the main window's and the pop-out's, top frame at <our site>/map), and a display on this PC that the player
+ * has allowed to (display/acts.ts). It stays on this PC.
  */
 import { ipcMain } from 'electron';
-import { RouteHolder, tickDue, type RouteInput, type RouteView } from '../../../shared/location/route';
+import { RouteHolder, sanitizeRoute, tickDue, type Route, type RouteInput, type RouteView } from '../../../shared/location/route';
 import { bodyById, placeHeight, pointOf } from '../../../shared/location/geo';
 import { getSavedRoute, getTelemetrySettings, setSavedRoute } from '../config-manager';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
@@ -160,6 +161,23 @@ export function initRoute(win: WinKeys | null): void {
     const run = holder.run;
     return fromMap(e.senderFrame) && run?.status === 'running' ? { ...run.route, step: run.index } : null;
   });
+}
+
+/** For a display that may act. Somebody else's place is not told: with a route to a person there is none to see. */
+export function routeForDisplay(): { route: Route; step: number; status: string } | null {
+  const run = holder.run;
+  return run && run.route.target.kind !== 'person' ? { route: run.route, step: run.index, status: run.status } : null;
+}
+
+export function setRouteFromDisplay(raw: unknown): 'ok' | 'bad' | 'soon' {
+  if (raw !== null && !sanitizeRoute(raw)) return 'bad';
+  const before = holder.run?.route.id;
+  if (!holder.set(raw, Date.now())) return 'soon';
+  // an open map page says its own route again every 20 seconds: it has to hear that this one is over
+  if (holder.run && before && before !== holder.run.route.id) for (const f of mapFrames()) f.send('voidlog-map:route-state', { v: 1, id: before, status: 'ended' });
+  if (holder.run) startTicking();
+  tickNow();
+  return 'ok';
 }
 
 export function stopRoute(): void {

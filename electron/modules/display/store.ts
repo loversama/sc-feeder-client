@@ -2,7 +2,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 
-export type Paired = { id: string; name: string; hash: string; addedAt: number };
+export type Paired = { id: string; name: string; hash: string; addedAt: number; /** the player lets it set the route and own markers */ acts?: true };
 export const MAX_DISPLAYS = 20;
 
 const hashOf = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -15,7 +15,7 @@ export class DisplayStore {
     this.#file = file;
     try {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.#list = (Array.isArray(raw) ? raw : []).filter(isPaired).slice(0, MAX_DISPLAYS);
+      this.#list = (Array.isArray(raw) ? raw : []).filter(isPaired).slice(0, MAX_DISPLAYS).map(({ id, name, hash, addedAt, acts }) => ({ id, name, hash, addedAt, ...((acts as unknown) === true ? { acts: true as const } : {}) }));
     } catch {
       this.#list = [];
     }
@@ -39,6 +39,10 @@ export class DisplayStore {
   }
   remove(id: string): void {
     this.#save(this.#list.filter((d) => d.id !== id));
+  }
+  setActs(id: string, on: boolean): void {
+    const set = ({ acts: _, ...d }: Paired): Paired => (on ? { ...d, acts: true } : d);
+    this.#save(this.#list.map((d) => (d.id === id ? set(d) : d)));
   }
   #save(next: Paired[]): void {
     fs.writeFileSync(`${this.#file}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 });

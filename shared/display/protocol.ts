@@ -1,6 +1,7 @@
 /**
- * The link between this app and a VOIDLOG display on the same PC (the iCUE widgets). Read-only: a display can ask
- * for the things listed in `ASKS` and nothing else; there is no message that changes, sends or presses anything.
+ * The link between this app and a VOIDLOG display on the same PC (the iCUE widgets). A display can ask for the things
+ * listed in `ASKS`. Only one the player has allowed to in Settings (off for every new display) can also do what `ACTS`
+ * lists: the player's own route and own private markers. Nothing presses a key or reaches other people.
  *
  *   ws://localhost:28460/v1, JSON texts; a file is one binary message: the question's id (uint32) + its bytes
  * (`cam`: a JPEG; `gear`: one model of a figure, built on this PC, only while 3D is on).
@@ -10,10 +11,16 @@
  *
  *   display -> app   hello { key? }           its key, or none: it wants to be let in
  *                    show { on }              on screen or hidden; hidden gets nothing
- *                    ask { id, what, tag?, who?, file? }
+ *                    ask { id, what, tag?, who?, file? }    `route` and `markers`: 403 unless it may act
+ *                    do { id, what, value }    `route`: the Map page's route or null to end it; `marker`: one own marker,
+ *                                              new or changed; `unmark`: the id of one. Answered with `re`:
+ *                                              400 refused by the app's rules, 403 not allowed to, 409 others see this
+ *                                              marker, 429 too many, 507 no room for another marker
  *   app -> display   code { code }            shown on both screens while the player decides
  *                    key { key }              let in; the display keeps it, the app keeps only its hash
- *                    ok { app, asks }         `asks`: what this app answers; from here on data may flow
+ *                    ok { app, asks, acts }   `asks`: what this app answers; from here on data may flow; `acts`: what this
+ *                                             display may do now
+ *                    may { acts }             the player has changed that
  *                    no { why }               and the link is closed
  *                    me { ... }               your own telemetry (OwnFrame), at most five a second
  *                    re { id, status, body? } the answer to `ask`; status as in HTTP, 0 = the server did not answer
@@ -27,8 +34,17 @@ import type { Obj } from '../telemetry/live-model';
 export const DISPLAY_PORT = 28460;
 export const DISPLAY_PATH = '/v1';
 
-export const ASKS = ['orgs', 'org', 'board', 'party', 'cams-on', 'cams', 'cam', 'figure', 'gear', 'people'] as const;
+export const ASKS = ['orgs', 'org', 'board', 'party', 'cams-on', 'cams', 'cam', 'figure', 'gear', 'people', 'route', 'markers'] as const;
 export type Ask = (typeof ASKS)[number];
+/** Asks that hold what only a display that may act gets to see. */
+export const GATED = ['route', 'markers'] as const;
+export type GatedAsk = (typeof GATED)[number];
+export const isGated = (what: Ask): what is GatedAsk => (GATED as readonly Ask[]).includes(what);
+export const ACTS = ['route', 'marker', 'unmark'] as const;
+export type Act = (typeof ACTS)[number];
+/** The longest text before the key, and after it (a route is up to 32 KB). */
+export const TEXT_MAX = 4096;
+export const ACT_TEXT_MAX = 40_000;
 
 /** Why a display is not let in. `off` is never said: the port is closed then. */
 export type NoWhy = 'pair' | 'busy' | 'removed';
@@ -58,14 +74,15 @@ export type OwnFrame = {
 export type ToDisplay =
   | { t: 'code'; code: string }
   | { t: 'key'; key: string }
-  | { t: 'ok'; app: string; asks: readonly Ask[] }
+  | { t: 'ok'; app: string; asks: readonly Ask[]; acts: readonly Act[] }
+  | { t: 'may'; acts: readonly Act[] }
   | { t: 'no'; why: NoWhy }
   | OwnFrame
   | { t: 're'; id: number; status: number; body?: unknown };
 
-export type FromDisplay = { t: 'hello'; key: string; name: string } | { t: 'show'; on: boolean } | { t: 'ask'; id: number; what: Ask; tag: string; who: string; file: string };
+export type FromDisplay = { t: 'hello'; key: string; name: string } | { t: 'show'; on: boolean } | { t: 'ask'; id: number; what: Ask; tag: string; who: string; file: string } | { t: 'do'; id: number; what: Act; value: unknown };
 
-/** A message from a display, or null for anything that is not exactly one of the three. */
+/** A message from a display, or null for anything that is not exactly one of these. */
 export function readMessage(text: string): FromDisplay | null {
   let m: Record<string, unknown>;
   try {
@@ -80,13 +97,15 @@ export function readMessage(text: string): FromDisplay | null {
     const name = word(m.name, /^[A-Za-z0-9 ]{0,24}$/);
     return key === null || name === null ? null : { t: 'hello', key, name };
   }
+  const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffffff;
+  if (m.t === 'do') return isId(m.id) && ACTS.includes(m.what as Act) && m.value !== undefined ? { t: 'do', id: m.id, what: m.what as Act, value: m.value } : null;
   if (m.t === 'show') return typeof m.on === 'boolean' ? { t: 'show', on: m.on } : null;
   if (m.t === 'ask') {
     const tag = word(m.tag, /^[A-Za-z0-9_-]{1,32}$/);
     const who = word(m.who, /^p[a-z0-9]{16}$/);
     const file = word(m.file, /^[a-z0-9_-]{1,100}(\.[a-z0-9_-]{1,32}){1,3}$/);
-    if (tag === null || who === null || file === null || !Number.isInteger(m.id) || (m.id as number) < 0 || (m.id as number) > 0xffffffff || !ASKS.includes(m.what as Ask)) return null;
-    return { t: 'ask', id: m.id as number, what: m.what as Ask, tag, who, file };
+    if (tag === null || who === null || file === null || !isId(m.id) || !ASKS.includes(m.what as Ask)) return null;
+    return { t: 'ask', id: m.id, what: m.what as Ask, tag, who, file };
   }
   return null;
 }
@@ -98,5 +117,6 @@ export type DisplayState = {
   problem: string;
   pairing: boolean;
   waiting: { id: number; name: string; code: string }[];
-  displays: { id: string; name: string; addedAt: number; connected: boolean }[];
+  /** `acts`: may set the route and own markers. */
+  displays: { id: string; name: string; addedAt: number; connected: boolean; acts: boolean }[];
 };

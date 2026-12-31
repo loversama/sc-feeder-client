@@ -1,5 +1,6 @@
 /**
- * The signed-in player's markers for the compass, and those others share with them. Only reads: no change is sent.
+ * The signed-in player's markers for the compass, and those others share with them. Only reads, except for what a
+ * display on this PC does that the player has allowed to (changeMarker, display/acts.ts).
  * Three ways in: the app's own Map page hands its list over the moment it changes, the server says `markers_changed`
  * after a change made anywhere else, and once a minute the list is read in any case.
  */
@@ -8,6 +9,8 @@ import { getFreshAccessToken, getLoggedInUser } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getServerLink } from '../server-connection';
 import { handedMarkers, ownMarkers, sharedMarkers, type OwnMarker } from '../../../shared/location/own-markers';
+import { changeOn, idsShared } from './marker-change';
+import { readMarkers, type DisplayMarker } from '../../../shared/display/marker';
 
 const EVERY_MS = 60_000;
 /** After a word that something changed: at most one read a second; after a change of the party, one in ten. */
@@ -19,6 +22,9 @@ const HELD_MS = 3000;
 let moments: OwnMarker[] = [];
 let own: OwnMarker[] = [];
 let shared: OwnMarker[] = [];
+/** The account's own list as it is kept; null = not read yet. And which of them the party or an org sees. */
+let list: DisplayMarker[] | null = null;
+let seen = new Set<string>();
 let owner = '';
 let askedAt = -Infinity;
 /** How long after the last read the next one may go; EVERY_MS unless something changed. */
@@ -31,6 +37,8 @@ function account(): string {
   if (who !== owner) {
     owner = who;
     moments = own = shared = [];
+    list = null;
+    seen = new Set();
     askedAt = -Infinity;
     heldUntil = 0;
     wait = EVERY_MS;
@@ -54,8 +62,10 @@ async function readOwn(who: string, token: string): Promise<void> {
   // too many at once: again shortly
   if (res.status === 429) changed(5000);
   if (!res.ok) return;
-  const got = ownMarkers(await res.json(), Date.now());
+  const answer = (await res.json()) as { markers?: unknown };
+  const got = ownMarkers(answer, Date.now());
   if (who !== owner) return;
+  if (Date.now() >= heldUntil || !list) list = readMarkers(answer.markers);
   moments = got.filter((m) => m.until);
   if (Date.now() >= heldUntil) own = got.filter((m) => !m.until);
   else changed(SOON_MS);
@@ -66,8 +76,10 @@ async function readShared(who: string, token: string): Promise<void> {
   const refused = res.status === 401 || res.status === 403 || res.status === 409;
   if (res.status === 429) changed(5000);
   if (!res.ok && !refused) return;
-  const got = refused ? [] : sharedMarkers(await res.json());
+  const answer = refused ? {} : ((await res.json()) as { mine?: unknown });
+  const got = sharedMarkers(answer);
   if (who !== owner) return;
+  seen = idsShared(answer.mine);
   if (Date.now() >= heldUntil) shared = got;
   else changed(SOON_MS);
 }
@@ -85,6 +97,29 @@ async function read(who: string): Promise<void> {
   }
 }
 
+/** For a display that may act: the own list as last read, and a fresh one behind it. Null: the server did not answer. */
+export async function listMarkers(): Promise<DisplayMarker[] | null> {
+  const who = account();
+  if (who && !list) await read(who);
+  else myMarkers(Date.now());
+  return who === owner && list ? list.map((m) => (seen.has(m.id) ? { ...m, shared: true as const } : m)) : null;
+}
+
+/** One own private marker set or taken away (null) by a display that may; a status as in HTTP (marker-change.ts). */
+export async function changeMarker(id: string, marker: DisplayMarker | null, may: () => boolean): Promise<number> {
+  const who = account();
+  const token = who && (await getFreshAccessToken().catch(() => null));
+  if (!token || who !== account()) return 401;
+  const { status, answer } = await changeOn((path, body) => post(path, token, body), who, id, marker, () => may() && who === account());
+  if (answer && who === owner) {
+    const got = ownMarkers(answer, Date.now());
+    moments = got.filter((m) => m.until);
+    own = got.filter((m) => !m.until);
+    list = readMarkers((answer as { markers?: unknown }).markers);
+  }
+  return status;
+}
+
 /** What is known now; a fresh list is fetched behind it. Nothing for somebody signed out. */
 export function myMarkers(now: number): OwnMarker[] {
   const who = account();
@@ -98,11 +133,12 @@ export function myMarkers(now: number): OwnMarker[] {
 
 /** `fromMap`: only the app's own Map page may hand a list over. */
 export function initOwnMarkers(fromMap: (frame: Electron.WebFrameMain | null) => boolean): void {
-  ipcMain.on('voidlog-map:markers-set', (e, list: unknown) => {
+  ipcMain.on('voidlog-map:markers-set', (e, raw: unknown) => {
     if (!fromMap(e.senderFrame)) return;
-    const got = handedMarkers(list, account());
+    const got = handedMarkers(raw, account());
     if (!got) return;
     own = got.own;
+    list = readMarkers((raw as { markers?: unknown }).markers);
     shared = got.shared ?? shared;
     heldUntil = Date.now() + HELD_MS;
   });

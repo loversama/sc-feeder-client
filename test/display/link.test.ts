@@ -6,25 +6,27 @@ import { connect, createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
+import { changeOn, type Post } from '../../electron/modules/location/marker-change';
+import { DisplayActs, type ActDeps } from '../../electron/modules/display/acts';
 import { DisplayAnswers, STILL_MAX } from '../../electron/modules/display/answers';
 import { sessionKeys } from '../../electron/modules/display/keys';
 import { DisplayFigure, GEAR_FILE_MAX } from '../../electron/modules/display/figure';
 import { DisplayLink, MAX_ASKS, MAX_STRANGERS, MAX_WAITING } from '../../electron/modules/display/link';
 import { DisplayStore } from '../../electron/modules/display/store';
-import { ASKS, type OwnFrame } from '../../shared/display/protocol';
+import { ACTS, ASKS, type OwnFrame } from '../../shared/display/protocol';
 
 const freePort = () => new Promise<number>((done) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => done(port)); }); });
 const until = async (ok: () => unknown, what = 'it') => { for (let i = 0; i < 200; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`waited for ${what}`); };
 const me = (more: Partial<OwnFrame> = {}): OwnFrame => ({ t: 'me', at: 1, status: 'streaming', cfg: true, channel: 'LIVE', fps: 10, lastFrameAt: 1, name: 'Test_Ava', account: '', look: 'default', figure: '', snapshot: {}, local: null, ...more });
 
-async function setup(t: TestContext, o: { pairMs?: number; answers?: DisplayAnswers } = {}) {
+async function setup(t: TestContext, o: { pairMs?: number; answers?: DisplayAnswers; acts?: DisplayActs } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'displays-'));
   const file = path.join(dir, 'displays.json');
   const port = await freePort();
   const follows: boolean[] = [];
   const asked: string[] = [];
   const make = () => new DisplayLink({
-    store: new DisplayStore(file), appVersion: '9.9.9', port, pairMs: o.pairMs, whole: () => me({ events: [] }), follow: (on) => follows.push(on),
+    store: new DisplayStore(file), appVersion: '9.9.9', port, pairMs: o.pairMs, acts: o.acts, whole: () => me({ events: [] }), follow: (on) => follows.push(on),
     answers: o.answers ?? { ask: async (what, tag) => (asked.push(`${what} ${tag}`), { status: 200, body: { what } }) },
   });
   const link = make();
@@ -138,7 +140,7 @@ test('the key lets it in again after a restart; only its hash is on disk; Remove
   await d.ready;
   d.say({ t: 'hello', key });
   await until(() => d.heard.length);
-  assert.deepEqual(d.heard, [{ t: 'ok', app: '9.9.9', asks: [...ASKS] }]);
+  assert.deepEqual(d.heard, [{ t: 'ok', app: '9.9.9', asks: [...ASKS], acts: [] }]);
   assert.deepEqual(second.state().displays.map((x) => [x.name, x.connected]), [['iCUE', true]]);
   await second.remove(second.state().displays[0].id);
   await until(() => d.closed);
@@ -408,4 +410,113 @@ test("a mate's figure: only of the gear their board shares, and nothing after si
   signedIn = false;
   answers.forget();
   assert.equal((await answers.ask('gear', '', '', core)).status, 404);
+});
+
+const MARKER = { id: 'marker-0001', icon: 'flag', spot: { name: 'Camp', system: 'stanton', body: 'hurston', lat: 10, lon: 20 } };
+const actsWith = (over: Partial<ActDeps> = {}) => {
+  const did: unknown[] = [];
+  const acts = new DisplayActs({
+    isSignedIn: () => true, route: () => null, setRoute: (x) => (did.push(['route', x]), 'ok'), markers: async () => [MARKER as any],
+    change: async (id, m, may) => (may() ? (did.push(['marker', id, m]), 200) : 403), ...over,
+  });
+  return { acts, did };
+};
+
+test('a new display only reads: route and markers are refused until the player allows that one, and again right after', async (t) => {
+  const { acts, did } = actsWith();
+  const { link, paired, display, file } = await setup(t, { acts });
+  const { d, key } = await paired();
+  const other = display();
+  await other.ready;
+  other.say({ t: 'hello' });
+  await until(() => link.state().waiting.length);
+  link.allow(link.state().waiting[0].id);
+  let id = 0;
+  const say = async (x: typeof d, m: object) => { const n = ++id; x.say({ id: n, ...m }); await until(() => x.heard.some((h) => h.t === 're' && h.id === n)); return x.heard.find((h) => h.t === 're' && h.id === n); };
+  const all = [{ t: 'ask', what: 'route' }, { t: 'ask', what: 'markers' }, { t: 'do', what: 'route', value: null }, { t: 'do', what: 'marker', value: MARKER }, { t: 'do', what: 'unmark', value: MARKER.id }];
+  assert.deepEqual(d.heard.find((m) => m.t === 'ok').acts, []);
+  for (const m of all) assert.equal((await say(d, m)).status, 403);
+  assert.deepEqual(did, []);
+
+  const [one] = link.state().displays;
+  assert.equal(one.acts, false);
+  link.setActs(one.id, true);
+  await until(() => d.heard.some((m) => m.t === 'may'));
+  assert.deepEqual(d.heard.at(-1), { t: 'may', acts: [...ACTS] });
+  for (const m of all) assert.equal((await say(d, m)).status, 200);
+  assert.deepEqual(did, [['route', null], ['marker', MARKER.id, MARKER], ['marker', MARKER.id, null]]);
+  for (const m of all) assert.equal((await say(other, m)).status, 403, 'the other display was not allowed to');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).map((x: any) => x.acts), [true, undefined]);
+
+  // kept over a reconnect, and gone with the switch even when the file cannot be written
+  const back = display();
+  await back.ready;
+  back.say({ t: 'hello', key });
+  await until(() => back.heard.length);
+  assert.deepEqual(back.heard[0].acts, [...ACTS]);
+  const rename = fs.renameSync;
+  t.after(() => { fs.renameSync = rename; });
+  fs.renameSync = () => { throw new Error('in use'); };
+  link.setActs(one.id, false);
+  fs.renameSync = rename;
+  assert.deepEqual([link.state().displays[0].acts, /could not be saved/.test(link.state().problem)], [false, true]);
+  for (const m of all) assert.equal((await say(back, m)).status, 403);
+  assert.equal(did.length, 3);
+});
+
+test('acting before the key ends the connection; a long text only after it', async (t) => {
+  const { acts, did } = actsWith();
+  const { link, display, paired } = await setup(t, { acts });
+  const { d } = await paired();
+  link.setActs(link.state().displays[0].id, true);
+  const early = display();
+  await early.ready;
+  early.say({ t: 'do', id: 1, what: 'route', value: null });
+  await until(() => early.closed);
+  d.say({ t: 'do', id: 1, what: 'route', value: { pad: 'x'.repeat(30_000) } });
+  await until(() => d.heard.some((m) => m.t === 're'));
+  assert.equal(did.length, 1);
+  d.say({ t: 'do', id: 2, what: 'route', value: { pad: 'x'.repeat(41_000) } });
+  await until(() => d.closed);
+  assert.equal(did.length, 1);
+});
+
+test('what a display may set: checked markers of the player, no automatic ones, no route to a person, not too many', async () => {
+  let now = 0;
+  const { acts, did } = actsWith({ now: () => now });
+  const yes = () => true;
+  const status = async (what: any, value: unknown, may = yes) => (await acts.act(what, value, may)).status;
+  assert.equal(await status('route', { v: 1, target: { kind: 'person' } }), 400);
+  for (const bad of [null, 'x', { ...MARKER, id: 'moment-ship' }, { ...MARKER, id: '../../x' }, { ...MARKER, spot: { ...MARKER.spot, lat: 'x' } }, { ...MARKER, spot: { ...MARKER.spot, name: '\u0000 ' } }, { ...MARKER, spot: { ...MARKER.spot, system: 'sol' } }]) assert.equal(await status('marker', bad), 400);
+  for (const bad of ['death-1800000000000', 'moment-ship', 7, null, { id: MARKER.id }]) assert.equal(await status('unmark', bad), 400);
+  assert.deepEqual(did, []);
+  assert.equal(await status('marker', { ...MARKER, shared: true, to: ['VOID'], spot: { ...MARKER.spot, extra: 1 } }), 200);
+  assert.deepEqual(did, [['marker', MARKER.id, MARKER]], 'nothing but the known fields');
+  assert.equal(await status('marker', MARKER, () => false), 403);
+  for (let i = 0; i < 9; i++) await status('unmark', MARKER.id);
+  assert.equal(await status('unmark', MARKER.id), 429);
+  now += 60_000;
+  assert.equal(await status('unmark', MARKER.id), 200);
+  assert.equal((await new DisplayActs({ ...actsWith().acts, isSignedIn: () => false, route: () => null, setRoute: () => 'soon', markers: async () => null, change: async () => 200 }).act('marker', MARKER, yes)).status, 401);
+});
+
+test('a marker others see is never changed, nor one of which that is not known', async () => {
+  const sent: any[] = [];
+  const server = (shared: any, sync: any = { status: 200, body: { markers: [], refused: [] } }): Post => async (path, body) => {
+    sent.push([path, body]);
+    const a = path === 'shared' ? shared : sync;
+    return { ok: a.status === 200, status: a.status, json: async () => a.body };
+  };
+  const run = async (post: Post, marker: any = null, may = () => true) => { sent.length = 0; const { status } = await changeOn(post, 'user-0001', MARKER.id, marker, may); return [status, sent.filter(([p]) => p === 'sync').length]; };
+  const mine = (list: unknown) => ({ status: 200, body: { shared: [], mine: list } });
+  assert.deepEqual(await run(server(mine([{ id: MARKER.id, to: { org: 'VOID' } }]))), [409, 0]);
+  assert.deepEqual(await run(server(mine(undefined))), [502, 0]);
+  assert.deepEqual(await run(server({ status: 500 })), [502, 0]);
+  assert.deepEqual(await run(server(mine([])), MARKER, () => false), [403, 0], 'taken away meanwhile');
+  assert.deepEqual(await run(server(mine([{ id: 'marker-0002' }])), MARKER), [200, 1]);
+  assert.deepEqual(sent[1], ['sync', { owner: 'user-0001', changes: [{ id: MARKER.id, age: 1, marker: { spot: MARKER.spot, icon: 'flag' } }] }]);
+  assert.deepEqual(await run(server(mine([])), null), [200, 1]);
+  assert.deepEqual(sent[1][1].changes, [{ id: MARKER.id, age: 1, gone: true }]);
+  assert.deepEqual(await run(server(mine([]), { status: 200, body: { markers: [], refused: [{ id: MARKER.id, why: 'limit' }] } }), MARKER), [507, 1]);
+  assert.deepEqual(await run(server(mine([]), { status: 429 })), [429, 1]);
 });

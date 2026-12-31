@@ -8,6 +8,8 @@
  *    alone opens nothing:
  *  - without a key a display gets a four-digit number and nothing else, only while Settings is adding displays, and the
  *    player allows it there. No window ever opens because something connected.
+ *  - a paired display only reads. Setting the route or a marker needs a switch of its own in Settings, off for every new
+ *    display, looked up again for every message.
  * Another program running as the same Windows user could read this app's files anyway; this does not protect against it.
  *
  * No Electron import: tested with real sockets in test/display.
@@ -15,14 +17,17 @@
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { ASKS, DISPLAY_PATH, DISPLAY_PORT, readMessage, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
+import { ACTS, ACT_TEXT_MAX, ASKS, DISPLAY_PATH, DISPLAY_PORT, isGated, readMessage, TEXT_MAX, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
 import type { Socket } from 'node:net';
-import type { DisplayAnswers } from './answers';
+import type { DisplayActs } from './acts';
+import type { Answer, DisplayAnswers } from './answers';
 import type { DisplayStore } from './store';
 
 export type LinkDeps = {
   store: DisplayStore;
   answers: Pick<DisplayAnswers, 'ask'>;
+  /** Without it no display can do anything. */
+  acts?: Pick<DisplayActs, 'read' | 'act'>;
   /** Whole state of the player's own telemetry. */
   whole: () => OwnFrame | null;
   /** Follow it: called with true while a display shows something. Frames come in through `push`. */
@@ -71,6 +76,8 @@ export class DisplayLink {
   #beat: NodeJS.Timeout | null = null;
   #problem = '';
   #unsaved = '';
+  /** Not allowed to act any more though the file still says so. */
+  #revoked = new Set<string>();
   #opening: Promise<void> = Promise.resolve();
   #following = false;
 
@@ -99,7 +106,7 @@ export class DisplayLink {
     return {
       on: this.#on, problem: this.#problem || this.#unsaved, pairing: !!this.#pairUntil,
       waiting: links.filter((l) => l.code).map(({ id, name, code }) => ({ id, name, code })),
-      displays: this.#d.store.list.map(({ id, name, addedAt }) => ({ id, name, addedAt, connected: links.some((l) => l.display === id) })),
+      displays: this.#d.store.list.map(({ id, name, addedAt, acts }) => ({ id, name, addedAt, acts: acts === true && !this.#revoked.has(id), connected: links.some((l) => l.display === id) })),
     };
   }
 
@@ -148,6 +155,29 @@ export class DisplayLink {
     this.#d.changed?.();
   }
 
+  /** The player lets this display set the route and own markers, or no longer. */
+  setActs(display: string, on: boolean): void {
+    // taken away at once, whatever becomes of the file
+    if (!on) this.#revoked.add(display);
+    try {
+      this.#d.store.setActs(display, on);
+      this.#revoked.delete(display);
+      this.#unsaved = '';
+    } catch (err) {
+      this.#unsaved = 'The change could not be saved. Try again.';
+      this.#d.warn?.(`Could not save what a display may do: ${(err as Error).message}`);
+    }
+    for (const l of this.#links) if (l.display === display) this.#send(l, { t: 'may', acts: this.#acts(l) });
+    this.#d.changed?.();
+  }
+
+  #may(l: Link): boolean {
+    return !!this.#d.acts && !!l.display && !this.#revoked.has(l.display) && this.#d.store.list.some((d) => d.id === l.display && d.acts === true);
+  }
+  #acts(l: Link) {
+    return this.#may(l) ? ACTS : [];
+  }
+
   /** A change of the player's own telemetry, for every display that is on screen. */
   push(f: OwnFrame): void {
     let text = '';
@@ -178,7 +208,7 @@ export class DisplayLink {
   }
 
   async #open(): Promise<void> {
-    const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
+    const wss = new WebSocketServer({ noServer: true, maxPayload: ACT_TEXT_MAX, perMessageDeflate: false });
     const problems: string[] = [];
     // "localhost" is either of the two, and Chromium tries both
     for (const host of ['127.0.0.1', '::1']) {
@@ -262,12 +292,18 @@ export class DisplayLink {
         l.since = now;
         l.count = 0;
       }
-      const m = binary || ++l.count > MESSAGES_PER_10S ? null : readMessage(String(data));
+      const text = binary || ++l.count > MESSAGES_PER_10S ? '' : String(data);
+      const m = text.length > (l.display ? ACT_TEXT_MAX : TEXT_MAX) ? null : readMessage(text);
       if (!m) return ws.terminate();
       if (m.t === 'hello') this.#hello(l, m.key, m.name);
       else if (!l.display) ws.terminate(); // nothing before the key
       else if (m.t === 'show') this.#show(l, m.on);
-      else void this.#answer(l, m.id, m.what, m.tag, m.who, m.file);
+      else if (m.t === 'do') void this.#answer(l, m.id, async () => (this.#may(l) ? this.#d.acts!.act(m.what, m.value, () => this.#may(l)) : { status: 403 }));
+      else void this.#answer(l, m.id, async () => {
+        if (!isGated(m.what)) return this.#d.answers.ask(m.what, m.tag, m.who, m.file);
+        const a: Answer = this.#may(l) ? await this.#d.acts!.read(m.what) : { status: 403 };
+        return this.#may(l) ? a : { status: 403 };
+      });
     });
     ws.on('close', () => {
       if (l.hello) clearTimeout(l.hello);
@@ -304,7 +340,7 @@ export class DisplayLink {
   #welcome(l: Link, display: string): void {
     l.code = '';
     l.display = display;
-    this.#send(l, { t: 'ok', app: this.#d.appVersion, asks: ASKS });
+    this.#send(l, { t: 'ok', app: this.#d.appVersion, asks: ASKS, acts: this.#acts(l) });
     this.#d.changed?.();
   }
 
@@ -327,11 +363,11 @@ export class DisplayLink {
     }
   }
 
-  async #answer(l: Link, id: number, what: Parameters<DisplayAnswers['ask']>[0], tag: string, who: string, file: string): Promise<void> {
+  async #answer(l: Link, id: number, get: () => Promise<Answer>): Promise<void> {
     const full = () => l.ws.bufferedAmount > UNSENT_MAX;
     if (l.asks >= MAX_ASKS || full()) return this.#send(l, { t: 're', id, status: 503 });
     l.asks++;
-    const a = await this.#d.answers.ask(what, tag, who, file).finally(() => l.asks--);
+    const a = await get().catch((): Answer => ({ status: 502 })).finally(() => l.asks--);
     if (!l.display || l.ws.readyState !== l.ws.OPEN) return; // removed meanwhile
     if (full()) return this.#send(l, { t: 're', id, status: 503 });
     if (!a.bytes) return this.#send(l, { t: 're', id, status: a.status, ...(a.body === undefined ? {} : { body: a.body }) });
