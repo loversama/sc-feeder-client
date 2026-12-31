@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { get } from 'node:http';
-import { cancelBrowserSignIn, signInThroughBrowser, type BrowserAnswer } from '../../electron/modules/browser-sign-in';
+import { cancelBrowserSignIn, openBrowserAgain, signInThroughBrowser, type BrowserAnswer } from '../../electron/modules/browser-sign-in';
 
 const CODE = 'c'.repeat(43);
 const ask = (url: string, headers: Record<string, string> = {}) =>
@@ -77,4 +77,18 @@ test('begun twice: the first ends, the second works', async () => {
 
 test('no browser to open', async () => {
   assert.equal((await signInThroughBrowser('https://voidlog.gg', async () => { throw new Error('none'); })).kind, 'no-browser');
+});
+
+test('opened again: the same page of the same sign-in, and only while one is waiting', async () => {
+  assert.equal(await openBrowserAgain(), false);
+  const opened: string[] = [];
+  const answer = signInThroughBrowser('https://voidlog.gg', async (u) => void opened.push(u));
+  while (!opened.length) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await openBrowserAgain(), true);
+  assert.equal(opened.length, 2);
+  assert.equal(opened[0], opened[1]);
+  cancelBrowserSignIn();
+  assert.equal((await answer).kind, 'cancelled');
+  assert.equal(await openBrowserAgain(), false);
+  assert.equal(opened.length, 2);
 });
