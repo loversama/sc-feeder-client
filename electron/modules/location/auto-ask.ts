@@ -69,10 +69,8 @@ export type Saved = { restore(): boolean | void };
 const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back';
 const NOT_IN_FRONT = 'game not in front';
 const NOTHING = 'nothing to ask';
-const NOT_LEARNED = 'chat box not learned';
-/** The chat box is known, so a try can't stray: after no answer it is made again after this, once per occasion. */
-export const AGAIN_AFTER_MS = 180_000;
-export const AGAIN_TEXT = 'No coordinates came back. It tries again in a few minutes. If the chat box is open, close it.';
+/** Without a chat box, Ctrl and V are movement keys: not while flying or on foot before the chat has answered. */
+const NOT_PROVEN = 'the chat has not answered yet';
 /** After one try without an answer. */
 export const ONCE_MORE_TEXT = 'No coordinates came back. It tries again after your next landing or jump, or when you sit down. If the chat box is open, close it.';
 const VK_LBUTTON = 0x01;
@@ -119,7 +117,7 @@ export const BLOCKED_TEXT: Record<string, string> = {
 /** Reasons that pass by themselves: shown when the settings are open, never announced. */
 const PASSING: Record<string, string> = {
   'keys in use': 'Waiting: keys or a mouse button are in use.',
-  [NOT_LEARNED]: 'Waiting: until it knows your chat box it only asks in a seat that is landed or standing still, or on foot once the chat has answered.',
+  [NOT_PROVEN]: 'Waiting: until the game chat has answered once it only asks in a seat that is landed or standing still.',
   downed: 'Waiting: you are down.',
   fight: 'Waiting: a fight has just been going on.',
   'in a fight': 'Waiting: a fight has just been going on.',
@@ -184,10 +182,6 @@ export type AutoDeps = {
   clipboardKinds?(): string;
   /** A better reason than "no live telemetry", when one is known. */
   noTelemetryWhy?(): string | null;
-  /** The app knows what the open chat box looks like; until then it only tries while the player is not flying. */
-  chatLearned(): boolean;
-  /** The try was answered: a lesson in what the box looks like. */
-  chatLesson(): void;
   /** A reading that came from a try. false: it is the place from before the last jump, asked too early. */
   take(p: Vec, at: number): boolean | void;
   /** What lies on the clipboard now is ours or old: it is not a new reading. */
@@ -453,20 +447,10 @@ export class AutoAsk {
   #stoppedAt: number | null = null;
   #moved = false;
   #afoot = false;
-  /** Unanswered tries since the last answer or occasion. */
-  #inRow = 0;
 
   /** A try without an answer: no further one until the next occasion, and no more trust in the chat on foot. */
   #stop(why: string): void {
     this.#answered = false;
-    if (this.#d.chatLearned() && ++this.#inRow < 2) {
-      // nothing is pasted without the box being seen: the next try costs one Enter at the most
-      this.#retryAt = this.#d.now() + AGAIN_AFTER_MS;
-      this.#failures++;
-      this.note(`${why}, again in ${AGAIN_AFTER_MS / 60_000} minutes`);
-      this.#d.status(AGAIN_TEXT);
-      return;
-    }
     this.#stopped = true;
     this.#stoppedAt = this.#d.now();
     this.#moved = this.#afoot = false;
@@ -486,7 +470,6 @@ export class AutoAsk {
     if (!landed && !arrived && !sat) return;
     this.#stopped = false;
     this.#stoppedAt = null;
-    this.#inRow = 0;
     this.#d.status('');
     this.note(`${landed ? 'landed' : arrived ? 'arrived' : 'sat down'}: trying again`);
   }
@@ -494,7 +477,6 @@ export class AutoAsk {
   #clearFailures(): void {
     this.#stopped = false;
     this.#failures = 0;
-    this.#inRow = 0;
     this.#stoppedAt = null;
   }
 
@@ -680,15 +662,13 @@ export class AutoAsk {
     }
 
     const flying = situation.situation === 'flying' || situation.situation === 'space';
-    // nothing to see the chat box by: on its own only where a stray key does least. The player's own key is their order.
-    // in the seat, landed or standing still; on foot (Ctrl is prone there) only while the chat has answered this session
-    const safe = situation.situation === 'standing' || (situation.situation === 'foot' && this.#answered);
-    if (!once && !safe && !d.chatLearned()) return this.#wait(NOT_LEARNED);
+    // The player's own key is their order.
+    if (!once && situation.situation !== 'standing' && !this.#answered && !(flying && this.#everAnswered)) return this.#wait(NOT_PROVEN);
     const takeOff = !once && !this.#answered && flying;
     const onFoot = situation.situation === 'foot';
     const hurry = !once && due;
-    // on foot and not known: still in every way, the mouse too
-    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: hurry && !(onFoot && !d.chatLearned()) ? this.#lastPressAt : this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : hurry && !(this.#lastBrokenAt !== null && now - this.#lastBrokenAt < BROKEN_WINDOW_MS) ? DUE_QUIET_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
+    // on foot: still in every way, the mouse too
+    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: hurry && !onFoot ? this.#lastPressAt : this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : hurry && !(this.#lastBrokenAt !== null && now - this.#lastBrokenAt < BROKEN_WINDOW_MS) ? DUE_QUIET_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
     // their own order: a guessed screen or chat, a pause, a fight or the gear don't count
     if (once) Object.assign(facts, { open: this.#ownLine?.typedAt != null ? 'chat' : null, quietMs: 0, lastFightAt: null, landing: false });
     const bad = badMoment({ ...facts, clipboardSafe: true });
@@ -724,7 +704,7 @@ export class AutoAsk {
     this.#tries.push(now);
     if (onFoot) this.#lastFootAskAt = now;
     try {
-      const result = await this.#ask(saved, once || safe, once ? undefined : seen.ship, justOut ? this.#even.rate : null);
+      const result = await this.#ask(saved, once ? undefined : seen.ship, justOut ? this.#even.rate : null);
       if (result === 'early') {
         // the game answered, with the place from before the jump: again in a moment
         this.#lastAskAt = before;
@@ -880,7 +860,7 @@ export class AutoAsk {
   }
 
   /** `rate`: just out of a jump, the ship may go on speeding up or slowing at this; null = it may not. */
-  async #ask(saved: Saved, blind: boolean, from?: ShipSample, rate: number | null = null): Promise<'interrupted' | 'swayed' | 'away' | 'early' | void> {
+  async #ask(saved: Saved, from?: ShipSample, rate: number | null = null): Promise<'interrupted' | 'swayed' | 'away' | 'early' | void> {
     const d = this.#d;
     const restore = () => {
       if (saved.restore() === false) this.note('the clipboard did not come back as it was');
@@ -899,8 +879,7 @@ export class AutoAsk {
       anyHeld: (except: readonly number[] = []) => d.keys.anyHeld([...except, ...stuck]),
       mouseHeld: () => [1, 2, 4, 5, 6].some((vk) => !stuck.includes(vk) && d.keys.down(vk)),
     };
-    const learned = d.chatLearned();
-    const result = await sendShowLocation({ ...keys, moved }, (w) => (by = w), blind);
+    const result = await sendShowLocation({ ...keys, moved }, (w) => (by = w));
     this.note(`typed in ${d.now() - began} ms${result !== 'typed' ? ', not to the end' : by ? `, sent although: ${by}` : ''}`);
     // After our own write the clipboard holds the command: anything newer is the game's answer or the player's own.
     const giveBack = () => {
@@ -913,17 +892,6 @@ export class AutoAsk {
       giveBack();
       this.#count.notSent++;
       this.#last = { at: d.now(), result: 'not sent' };
-      if (result === 'not learned') {
-        // the box was thought known and is not (another resolution, a screen that can't be read): wait to stand still
-        this.#count.tries--;
-        this.note('chat box not known here: nothing typed');
-        return;
-      }
-      if (result === 'unseen') {
-        this.#owed = true;
-        this.#last = { at: d.now(), result: 'no answer' };
-        return this.#stop('chat box not seen, nothing pasted');
-      }
       if (result === 'interrupted' || result === 'away') {
         this.note(result === 'away' ? 'interrupted, the game is not in front: nothing more pressed, the chat may be open' : `interrupted (${by || 'a key, another window or a copy'}), not sent`);
         return result === 'interrupted' && by === 'steering' ? 'swayed' : result;
@@ -948,7 +916,6 @@ export class AutoAsk {
       const taken = d.take(p, d.now() - ANSWER_POLL_MS / 2) !== false;
       restore();
       d.ignoreClipboard();
-      d.chatLesson();
       this.#answered = true;
       this.#owed = false;
       this.#broken = 0;
@@ -958,7 +925,7 @@ export class AutoAsk {
       this.#count.answered++;
       d.status('');
       this.#last = { at: d.now(), result: 'answered' };
-      this.note(`answered after ${waited + ANSWER_POLL_MS} ms${learned ? '' : ', chat box lesson'}`);
+      this.note(`answered after ${waited + ANSWER_POLL_MS} ms`);
       if (!taken) {
         this.note('that was the place from before the jump: asking again');
         return 'early';

@@ -138,6 +138,7 @@ const schema = {
   compassPlaces: { type: 'number', default: 3 },
   // the place's name on screen on arrival; '' = the first look
   placeTitle: { type: 'boolean', default: true },
+  displaysOn: { type: 'boolean', default: true },
   placeTitleLook: { type: 'string', default: '' },
   /** Send /showlocation in the game by itself (Windows) */
   locationAutoAsk: { type: 'boolean', default: true },
@@ -554,6 +555,10 @@ export function setThemeChoice(patch: Partial<ThemeChoice>): ThemeChoice {
   (store as any).set('theme', next);
   return next;
 }
+
+// --- Displays on this PC (iCUE widgets). On, nothing listens before the player adds one. ---
+export const getDisplaysOn = (): boolean => (store as any).get('displaysOn') !== false;
+export const setDisplaysOn = (on: boolean): void => (store as any).set('displaysOn', on);
 
 // --- Party / org overlay settings (validated by party-overlay-settings.ts) ---
 export function getPartyOverlaySettings(): PartyOverlaySettings {

@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 import fixture from './hud-pictures.json';
 import { HudCheck, planetRow } from '../../shared/location/hud-check';
 import { ALL_BODIES, spotOn } from '../../shared/location/geo';
-import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
+import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, LOOK_AGAIN_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
 import { viewOf, forwardOf } from '../../shared/location/hud-view';
 import { cornerScript } from '../../electron/modules/capture-page';
 import { unreadable } from '../../electron/modules/location/hud-grab';
@@ -128,6 +128,18 @@ test('without the text: a look every minute for five, then every five', async ()
   await run(16 * 60_000);
   const gaps = r.looks.slice(1).map((t, i) => t - r.looks[i]);
   assert.deepEqual(gaps, [...Array(5).fill(LOOK_MS), LOOK_LATE_MS, LOOK_LATE_MS]);
+});
+
+test('once read, a text that is gone for minutes is found again within seconds of coming back', async () => {
+  const { r, watch, run } = rig();
+  await run(5000);
+  const there = r.shown;
+  r.shown = blank;
+  await run(4 * 60_000);
+  assert.ok(!watch.working);
+  r.shown = there;
+  await run(LOOK_AGAIN_MS + 3000);
+  assert.ok(watch.working);
 });
 
 test('looks when the loading ends, and at once when the settings file names the text', async () => {

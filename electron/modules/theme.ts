@@ -32,6 +32,8 @@ let every = 0;
 let showing: Showing | null = null;
 let worn = 'default';
 const read = new Map<string, string>();
+/** For the displays on this PC, which wear the same. */
+export const wornTheme = (): string => worn;
 
 function cssOf(id: string): string {
   if (id === 'default') return '';
