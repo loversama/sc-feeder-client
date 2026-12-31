@@ -103,7 +103,8 @@ export async function signInThroughBrowser(siteUrl: string, open: (url: string) 
   };
   endWaiting = () => end('cancelled');
   const timer = setTimeout(() => end('timeout'), waitMs);
-  const url = `${siteUrl}/login/app?${new URLSearchParams({ port: String(port), challenge, state })}`;
+  // `with`: Discord was chosen here already, so the website doesn't ask again (one that doesn't know the word shows the choice)
+  const url = `${siteUrl}/login/app?${new URLSearchParams({ port: String(port), challenge, state, with: 'discord' })}`;
   waiting = { url, open: () => open(url) };
   waiting.open().catch(() => (notOpened ? wanted() && notOpened() : end('no-browser')));
   const answer = await answered;

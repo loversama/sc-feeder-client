@@ -32,6 +32,7 @@ test('the website gets a port, a challenge and a state; the right answer gives t
   const s = await begin();
   assert.equal(s.at.origin + s.at.pathname, 'https://voidlog.gg/login/app');
   assert.ok(Number(s.port) >= 1024);
+  assert.equal(s.at.searchParams.get('with'), 'discord');
   const res = await ask(s.local());
   assert.equal(res.status, 200);
   assert.match(res.body, /postMessage\('voidlog-app-signed-in',"https:\/\/voidlog\.gg"\)/);
