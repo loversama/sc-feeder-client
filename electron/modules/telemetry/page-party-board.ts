@@ -1,21 +1,28 @@
 /**
- * The party board is read by the person being watched and by the ship you left, in any window. They share the
- * answer, so that the server is asked once however many look. Pure: fetch and clock are injected.
+ * The boards are read by several widgets and by several windows. They share the answers, so that the server is asked
+ * about as often however many look. Pure: fetch and clock are injected.
  */
 export const PARTY_BOARD = '/telemetry/board/party';
-/** The server asks for no more than one request in this time. */
+/** The server asks for no more than one party board request in this time. */
 export const PARTY_EVERY_MS = 5000;
+/** An org's board, the party list and the places count as fresh for this long: under every poller's own interval. */
+export const BOARD_SHARE_MS = 2900;
 
 type Answer = Promise<{ status: number; body: any } | null>;
 
+const keptFor = (path: string): number =>
+  path === PARTY_BOARD ? PARTY_EVERY_MS : /^\/(telemetry\/board\/org\/|overlay\/party\/me$|starmap\/people\?)/.test(path) ? BOARD_SHARE_MS : 0;
+
 export function shareParty(get: (path: string) => Answer, now: () => number = Date.now) {
-  let last: { at: number; answer: Answer } | null = null;
+  const last = new Map<string, { at: number; answer: Answer }>();
   const shared = (path: string): Answer => {
-    if (path !== PARTY_BOARD) return get(path);
-    if (!last || now() - last.at >= PARTY_EVERY_MS) last = { at: now(), answer: get(path) };
-    return last.answer;
+    const ms = keptFor(path);
+    if (!ms) return get(path);
+    let kept = last.get(path);
+    if (!kept || now() - kept.at >= ms) last.set(path, (kept = { at: now(), answer: get(path) }));
+    return kept.answer;
   };
-  /** Another account: its party is not ours. */
-  shared.forget = () => void (last = null);
+  /** Another account: its boards are not ours. */
+  shared.forget = () => last.clear();
   return shared;
 }

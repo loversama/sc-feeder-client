@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PARTY_BOARD, PARTY_EVERY_MS, shareParty } from '../../electron/modules/telemetry/page-party-board';
+import { BOARD_SHARE_MS, PARTY_BOARD, PARTY_EVERY_MS, shareParty } from '../../electron/modules/telemetry/page-party-board';
 import { TelemetryPeople } from '../../electron/modules/telemetry/page-people';
 import { partyPeople } from '../../electron/modules/telemetry/page-roster';
 import type { PersonFrame } from '../../shared/telemetry/page-types';
@@ -57,6 +57,22 @@ test('everybody who reads the party board within 5 s gets one answer', async () 
   get.forget();
   await get(PARTY_BOARD);
   assert.deepEqual(asked, [PARTY_BOARD, '/overlay/my-orgs', '/overlay/my-orgs', PARTY_BOARD, PARTY_BOARD]);
+});
+
+test('four windows on the same org view ask the server once', async () => {
+  let now = 1000;
+  const asked: string[] = [];
+  const get = shareParty(async (p) => (asked.push(p), { status: 200, body: asked.length }), () => now);
+  const paths = ['/telemetry/board/org/TEST', '/overlay/party/me', '/starmap/people?scope=party'];
+  for (let window = 0; window < 4; window++, now += 100) for (const p of paths) await get(p);
+  assert.deepEqual(asked, paths);
+  // and a poller 3 s later, the quickest there is, gets a new answer
+  now = 1000 + BOARD_SHARE_MS;
+  await get(paths[0]);
+  assert.equal(asked.length, 4);
+  await get('/telemetry/bodycam/status');
+  await get('/telemetry/bodycam/status');
+  assert.equal(asked.length, 6, 'anything else is asked each time');
 });
 
 test('party tab: live members of the in-game party open, those of an invite-code party do not', () => {
