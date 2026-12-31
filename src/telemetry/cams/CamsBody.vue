@@ -68,6 +68,6 @@ li { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; color: var(--tl-te
 @container cb (max-height: 439px) and (min-width: 380px) { ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* wide enough (three quarters of its height): the figure at the left, everything by name beside it */
 @container cb (min-aspect-ratio: 13 / 20) and (min-width: 340px) {
-  .in { flex-direction: row; align-items: stretch; } .side { flex: 0 1 52%; max-height: none; justify-content: center; } ul { grid-template-columns: minmax(0, 1fr); }
+  .in { flex-direction: row; align-items: stretch; } .side { flex: 0 1 52%; max-height: none; justify-content: safe center; } ul { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
