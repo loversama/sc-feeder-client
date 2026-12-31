@@ -1,10 +1,10 @@
 /**
  * Writing the player's user.cfg (no Electron, tested on real files). Players write-protect it on purpose: the
- * protection comes off for our one write and always goes back on. The new text is written beside the file and moved
+ * protection is only taken off when the player asks for that, for one write, and always goes back on. The new text is written beside the file and moved
  * over it, so the game never finds an empty or half file.
  */
 import { promises as fsp } from 'node:fs';
-import { cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
+import { enableCfgFlag, readCfgForEdit } from './user-cfg';
 
 /** A virus scanner or the game may hold the file for a moment. */
 const TRIES = 4;
@@ -46,17 +46,29 @@ export type CfgWrite = {
   path: string;
   changed: boolean;
   backup?: string;
-  /** Refused by the system: the line the player has to add themselves. */
+  /** Not written: the line the player has to add themselves, and why. */
   byHand?: string;
+  why?: 'read-only' | 'refused';
 };
 
-/** Set `key=1`. A file that already has it is not touched at all. Never throws: a refusal is part of the answer. */
-export async function enableKeyInCfgFile(p: string, key: string, log: { warn(m: string): void; error(m: string): void }): Promise<CfgWrite> {
+/** The file carries the write protection (the Windows read-only attribute). A missing file does not. */
+export const isWriteProtected = (p: string): Promise<boolean> =>
+  fsp.stat(p).then(
+    (s) => !(s.mode & 0o200),
+    () => false,
+  );
+
+/**
+ * Set `key=1`. A file that already has it is not touched at all, and a write-protected one only with `unlock` (the
+ * player asked). Never throws: not writing is part of the answer.
+ */
+export async function enableKeyInCfgFile(p: string, key: string, log: { warn(m: string): void; error(m: string): void }, unlock = false): Promise<CfgWrite> {
   try {
     // Only ENOENT means "new file"; any other read error throws (never overwrite without a backup).
     const { text } = await readCfgForEdit(p, (f) => fsp.readFile(f, 'utf8'));
     const { text: next, changed } = enableCfgFlag(text, key);
     if (!changed) return { path: p, changed: false };
+    if (!unlock && (await isWriteProtected(p))) return { path: p, changed: false, byHand: `${key}=1`, why: 'read-only' };
     let backup: string | undefined;
     if (text) {
       // written afresh, not copied: a copy would carry the protection with it
@@ -67,12 +79,6 @@ export async function enableKeyInCfgFile(p: string, key: string, log: { warn(m: 
     return { path: p, changed: true, backup };
   } catch (err) {
     log.error(`Could not set ${key} in ${p}: ${err}`);
-    return { path: p, changed: false, byHand: `${key}=1` };
+    return { path: p, changed: false, byHand: `${key}=1`, why: 'refused' };
   }
-}
-
-/** Which of these files have `key` switched on now (for the player who adds the line by hand). */
-export async function cfgFilesWith(paths: string[], key: string): Promise<string[]> {
-  const has = await Promise.all(paths.map((p) => fsp.readFile(p, 'utf8').then((t) => cfgFlag(t, key), () => false)));
-  return paths.filter((_, i) => has[i]);
 }

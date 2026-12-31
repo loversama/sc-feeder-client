@@ -11,6 +11,8 @@ import {
   getTelemetryRecorder,
   enableTelemetryInUserCfg,
   isShownCfgPath,
+  cfgManual,
+  addToCfgForMe,
   getLogDiffTracker,
   getOverlayState,
   getUserCfgStatus,
@@ -27,7 +29,6 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import fs from 'node:fs';
 import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY } from './user-cfg';
-import { cfgFilesWith } from './cfg-write';
 
 const MODULE_NAME = 'TelemetryIPC';
 
@@ -120,7 +121,8 @@ export function registerTelemetryIpc(): void {
     else return !(await shell.openPath(path.dirname(p)));
     return true;
   });
-  ipcMain.handle('telemetry:cfg-check', (_e, paths?: unknown, key?: unknown) => cfgFilesWith(Array.isArray(paths) ? paths.filter(isShownCfgPath) : [], cfgKey(key)));
+  ipcMain.handle('telemetry:cfg-manual', (_e, paths?: unknown) => cfgManual(paths));
+  ipcMain.handle('telemetry:cfg-add', (_e, p?: unknown, control?: unknown) => addToCfgForMe(p, control === true));
 
   ipcMain.handle('logdiff:get-report', () => getLogDiffTracker()?.report() ?? null);
   ipcMain.handle('logdiff:export', async () => {

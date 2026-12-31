@@ -168,7 +168,7 @@ async function openCfgDialog() {
   try {
     cfgPreview.value = await api.userCfgPreview();
   } catch (err) {
-    pushToast({ ok: false, code: 'ERROR', action: 'user.cfg', label: 'user.cfg', message: `Could not read user.cfg: ${(err as Error)?.message ?? err}`, sent: false, at: Date.now() });
+    pushToast({ ok: false, code: 'ERROR', action: 'user.cfg', label: 'user.cfg', message: 'Could not read user.cfg.', sent: false, at: Date.now() });
   }
 }
 
@@ -179,15 +179,15 @@ async function pickGameFolder() {
   if (!r.ok && !r.canceled) pushToast({ ok: false, code: 'ERROR', action: 'user.cfg', label: 'Star Citizen folder', message: r.error ?? 'Not a Star Citizen folder', sent: false, at: Date.now() });
 }
 
-/** The files shown with the line to add by hand, after a refusal or because the player asked. */
-const cfgByHand = ref<{ files: Array<{ channel: string; path: string }>; refused: boolean } | null>(null);
+/** The instructions for doing it by hand: because the player asked, or because the file was not written. */
+const cfgByHand = ref<{ paths: string[]; why?: 'read-only' | 'refused' } | null>(null);
 async function cfgFound() {
   if (api) applyState(await api.getState());
 }
 function byHandFromPreview() {
-  const files = cfgPreview.value?.files.filter((f) => !f.alreadyEnabled) ?? [];
+  const paths = cfgPreview.value?.files.filter((f) => !f.alreadyEnabled).map((f) => f.path) ?? [];
   cfgPreview.value = null;
-  cfgByHand.value = files.length ? { files, refused: false } : null;
+  cfgByHand.value = paths.length ? { paths } : null;
 }
 
 async function enableCfg() {
@@ -195,7 +195,7 @@ async function enableCfg() {
   const token = cfgPreview.value.token;
   cfgPreview.value = null;
   const r = await api.enableTriggerInUserCfg(token);
-  cfgByHand.value = r.byHand?.length ? { files: r.byHand, refused: true } : null;
+  cfgByHand.value = r.byHand?.length ? { paths: r.byHand.map((f) => f.path), why: r.byHand.some((f) => f.why === 'refused') ? 'refused' : 'read-only' } : null;
   if (!cfgByHand.value) pushToast({ ok: r.ok, code: r.ok ? 'OK' : 'ERROR', action: 'user.cfg', label: 'user.cfg', message: r.ok ? 'Game control enabled in user.cfg. Restart Star Citizen to apply.' : `Could not update user.cfg: ${r.error}`, sent: false, at: Date.now() });
   applyState(await api.getState());
 }
@@ -427,13 +427,13 @@ const ago = (t: number) => {
       </div>
     </div>
 
-    <CfgByHand v-if="cfgByHand" :files="cfgByHand.files" :refused="cfgByHand.refused" cfg-key="server.game.telemetry.trigger.actions.enabled" @found="cfgFound" @close="cfgByHand = null" />
+    <CfgByHand v-if="cfgByHand" :key="`${cfgByHand.why}${cfgByHand.paths}`" control :paths="cfgByHand.paths" :why="cfgByHand.why" @changed="cfgFound" @close="cfgByHand = null" />
 
     <!-- user.cfg confirm -->
     <div v-if="cfgPreview" class="modal-back" @click.self="cfgPreview = null">
       <div class="modal modal-wide">
         <h3>Enable game control in user.cfg</h3>
-        <p class="muted">This line will be added (or an existing value changed to 1). A dated <code>.bak</code> copy of each existing file is saved first; a write-protected file stays write-protected. Restart Star Citizen afterwards.</p>
+        <p class="muted">This line will be added (or an existing value changed to 1). A dated <code>.bak</code> copy of each existing file is saved first. A write-protected file is not changed here. Restart Star Citizen afterwards.</p>
         <pre class="cfg-line">{{ cfgPreview.line }}</pre>
         <div class="cfg-root" :class="{ warn: cfgPreview.source === 'default' }">
           <span v-if="cfgPreview.source === 'default'">No Star Citizen folder is configured yet, so this is the default install path. Pick your folder if the game is elsewhere.</span>
