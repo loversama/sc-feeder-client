@@ -190,6 +190,11 @@ function escape() {
   </div>
 </template>
 
+<style>
+/* the window buttons lie over the page, which has the whole window (custom-electron-titlebar would push it down) */
+.cet-container { position: relative !important; top: 0 !important; overflow: hidden !important; }
+</style>
+
 <style scoped>
 .sign-in {
   --ground: #0b0b0e; --panel: #131317; --raise: #1c1c23; --line: rgba(255, 255, 255, 0.14); --text: #ececf1; --dim: #a9a9b6; --acc: #8484fc; --acc-hi: #a5a5ff; --bad: #f87171;
