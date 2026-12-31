@@ -232,8 +232,8 @@ function ensureView(w: BrowserWindow): WebContentsView {
     },
   });
   view = v;
-  v.setBackgroundColor('#171717');
-  keepGround(v, '#171717');
+  v.setBackgroundColor('#0b0b0e');
+  keepGround(v, '#0b0b0e');
   v.setVisible(false);
   w.contentView.addChildView(v);
   const wc = v.webContents;
