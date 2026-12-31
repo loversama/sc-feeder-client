@@ -14,6 +14,9 @@ import type { GearBody } from '../../../shared/telemetry/gear-set';
 import type { BodyPart, Injuries } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS, TIER_NOTE } from '../widgets/gear-format';
 
+/** A figure narrower than this is mostly hidden by labels: none are drawn, and whoever shows it lists the injuries. */
+const LABELS_FROM = 170;
+const emit = defineEmits<{ crowded: [yes: boolean] }>();
 const props = defineProps<{ kit: (KitView & { injuries?: Injuries }) | null; body: GearBody; real?: boolean; now: number; tight?: boolean; mine?: boolean }>();
 
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
@@ -53,8 +56,9 @@ const labels = computed(() => {
     const at = points.value[ZONE[i.part]];
     return at ? [{ ...i, x: at[0], y: at[1] }] : [];
   });
-  return flat.value ? [] : placeLabels(hurt, w, h);
+  return flat.value || w < LABELS_FROM ? [] : placeLabels(hurt, w, h);
 });
+watch(() => size.value.w > 0 && size.value.w < LABELS_FROM, (yes) => emit('crowded', yes));
 </script>
 
 <template>

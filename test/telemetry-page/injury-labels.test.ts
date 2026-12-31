@@ -19,11 +19,6 @@ test('two, three and six on one side never lie on each other or past the edges',
   }
 });
 
-test('too narrow for two columns: one, so that none meets another', () => {
-  const placed = placeLabels([at(30, 50), at(100, 50)], 128, 160);
-  assert.ok(placed.every((p) => p.left) && apart(tops(placed, true)));
-});
-
 test('where not all fit, the worst stay and the rest are counted', () => {
   const placed = placeLabels([at(10, 10, 3), at(10, 30, 1), at(10, 50, 3), at(290, 20)], 300, 40);
   assert.deepEqual(placed.filter((p) => p.left).map((p) => [p.tier, p.more]), [[1, 2]]);
