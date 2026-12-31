@@ -19,10 +19,15 @@ export function shareParty(get: (path: string) => Answer, now: () => number = Da
     const ms = keptFor(path);
     if (!ms) return get(path);
     let kept = last.get(path);
-    if (!kept || now() - kept.at >= ms) last.set(path, (kept = { at: now(), answer: get(path) }));
+    if (!kept || now() - kept.at >= ms) {
+      // answers past their time are dropped, so that paths no longer asked do not stay
+      for (const [p, k] of last) if (now() - k.at >= keptFor(p)) last.delete(p);
+      last.set(path, (kept = { at: now(), answer: get(path) }));
+    }
     return kept.answer;
   };
   /** Another account: its boards are not ours. */
   shared.forget = () => last.clear();
+  shared.kept = () => [...last.keys()];
   return shared;
 }

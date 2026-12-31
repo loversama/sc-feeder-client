@@ -75,6 +75,16 @@ test('four windows on the same org view ask the server once', async () => {
   assert.equal(asked.length, 6, 'anything else is asked each time');
 });
 
+test('an answer past its time is dropped when another one is stored', async () => {
+  let now = 1000;
+  const get = shareParty(async () => ({ status: 200, body: 0 }), () => now);
+  await get('/starmap/people?scope=party');
+  await get(PARTY_BOARD);
+  now += BOARD_SHARE_MS;
+  await get('/starmap/people?scope=org&tag=TEST');
+  assert.deepEqual(get.kept(), [PARTY_BOARD, '/starmap/people?scope=org&tag=TEST'], 'the party board still counts for its 5 s');
+});
+
 test('party tab: live members of the in-game party open, those of an invite-code party do not', () => {
   const body = (source: string) => ({
     party: { source, selfId: 'me' },
