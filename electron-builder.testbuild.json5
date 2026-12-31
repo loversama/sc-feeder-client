@@ -1,0 +1,9 @@
+// The test build: its own name, settings folder and lock, a folder to unzip, never published and never updating.
+{
+  "extends": "./electron-builder.json5",
+  "appId": "com.voidlog.gg.test054",
+  "productName": "VOIDLOG.GG Test 054",
+  "extraMetadata": { "name": "voidlog-gg-test-054", "productName": "VOIDLOG.GG Test 054" },
+  "directories": { "output": "release/test-054" },
+  "publish": null
+}

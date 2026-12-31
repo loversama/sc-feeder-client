@@ -1,0 +1,52 @@
+name: Test build (Windows)
+
+# A Windows test app from a test branch, kept with the run. Never published, never updates itself.
+on:
+  push:
+    branches: ['int/test-*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Build and test the 3D helper
+        working-directory: helper/local3d
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          node fetch-starbreaker.mjs
+          cargo +stable build --release --locked
+          node stage.mjs
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build
+        run: npm run build
+
+      - name: Position tests
+        shell: bash
+        run: npm run test:location
+
+      - name: Package
+        run: npx electron-builder --config electron-builder.testbuild.json5 --win --dir --publish never
+
+      - name: Smoke test
+        run: node scripts/smoke-packaged.mjs release/test-054/win-unpacked
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VOIDLOG-Test-054-Windows
+          path: release/test-054/win-unpacked
+          retention-days: 14
