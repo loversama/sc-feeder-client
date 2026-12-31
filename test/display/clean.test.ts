@@ -83,6 +83,22 @@ test('own place, jump, contract and last ship are kept, field by field', () => {
   clear(out);
 });
 
+test('gear, the ship somebody left and their contract go along by class and name, without ids', () => {
+  const gear = salted({ slots: salted({ core: 'test_core_01', primary1: 'test_rifle_01', sidearm: `gun_${ID}`, legs: 5, pocket: 'test_rifle_02' }), helmetAt: 'belt', hand: 'primary1', injuries: { armL: 2, tail: 3, head: 9 }, body: 'f' });
+  const lastShip = salted({ shipKey: ID, name: 'Galaxy', className: 'RSI_Galaxy', hull: 80, shields: null, faces: [1, 0.5], leftAt: at, lost: false, place: { id: 'microtech_22462085_37185745', name: 'microTech' } });
+  const contract = salted({ name: 'Haul', organization: 'Covalex', objective: 'Load it' });
+  const out = cleanBoard({ generatedAt: at, players: [{ userId: 'user-0001', username: 'Test_Ava', snapshot, gear, lastShip, contract }, { userId: 'user-0002', username: 'Test_Bo', snapshot, shipKey: ID, gear: { slots: {}, body: 'm' } }] }, key, true, (cls) => `Name of ${cls}`);
+  clear(out);
+  const [a, b] = out.players;
+  assert.deepEqual(a.gear, { slots: { core: 'test_core_01', primary1: 'test_rifle_01' }, helmetAt: 'belt', hand: 'primary1', injuries: { armL: 2 }, body: 'f' });
+  assert.deepEqual(out.names, { test_rifle_01: 'Name of test_rifle_01' });
+  assert.equal(a.lastShip.shipKey, b.shipKey, 'the ship left is the one somebody else is in');
+  assert.match(b.shipKey, /^p[a-z0-9]{16}$/);
+  assert.deepEqual([a.lastShip.className, a.lastShip.hull, a.lastShip.faces, a.lastShip.place.name, a.contract], ['RSI_Galaxy', 80, [1, 0.5], 'microTech', { name: 'Haul', organization: 'Covalex', objective: 'Load it' }]);
+  assert.deepEqual([b.gear, b.lastShip, b.contract], [undefined, undefined, undefined]);
+  assert.equal(out.generatedAt, at);
+});
+
 test('boards, rosters and cams name nobody by an account id, and stay consistent with each other', () => {
   const p = salted({ userId: 'user-0001', username: 'Test_Ava', clientId: 'client-9', gear: { a: SECRET }, snapshot, capturedAt: at, receivedAt: at, fps: 10, channel: 'LIVE', you: true });
   p.position = { source: 'telemetry', x: 22462085.5, room: 'room-77', place: { id: 'microtech_22462085_37185745', name: 'microTech' }, seenAt: at, trip: { phase: 'travelling', from: { id: 'room-77' }, to: { id: 'microtech' }, totalM: 5, remainingM: 1, pos: [SECRET] } };
@@ -98,10 +114,10 @@ test('boards, rosters and cams name nobody by an account id, and stay consistent
   assert.equal(board.players[0].position, undefined);
   assert.equal(party.players[0].position.place.id, cleanPlace({ id: 'microtech' })!.id);
   assert.equal(party.players[0].position.trip.remainingM, 1);
-  // of the party's timeline only who is down, dead or up again, without its words
+  // the party's timeline says what a board's does: no money, none of the log's own lines
   const event = (type: string) => ({ id: type, userId: 'user-0001', type, at, severity: 'alert', summary: 'said in full', data: { to: 'somewhere' } });
   const down = cleanBoard({ players: [], timeline: ['game_actor_downed', 'player_respawn', 'jump_started', 'balance_changed', 'log_line'].map(event) }, key, true) as { timeline: Array<Record<string, unknown>> };
-  assert.deepEqual(down.timeline.map((e) => [e.type, e.summary, e.data, e.userId]), [['game_actor_downed', '', {}, me], ['player_respawn', '', {}, me]]);
+  assert.deepEqual(down.timeline.map((e) => [e.type, e.summary, e.data, e.userId]), ['game_actor_downed', 'player_respawn', 'jump_started'].map((type) => [type, 'said in full', { to: 'somewhere' }, me]));
 });
 
 test('odd answers do not break it', () => {

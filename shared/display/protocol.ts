@@ -3,7 +3,9 @@
  * for the things listed in `ASKS` and nothing else; there is no message that changes, sends or presses anything.
  *
  *   ws://localhost:28460/v1, JSON texts; a file is one binary message: the question's id (uint32) + its bytes
- * (`cam`: a JPEG; `gear`: one model of the player's own figure, built on this PC, only while 3D is on).
+ * (`cam`: a JPEG; `gear`: one model of a figure, built on this PC, only while 3D is on).
+ * `figure` without `who`: your own; with it: somebody on the party's or an org's board, in the gear they share there.
+ * `cams` without `tag`: the party's.
  *
  *   display -> app   hello { key? }           its key, or none: it wants to be let in
  *                    show { on }              on screen or hidden; hidden gets nothing

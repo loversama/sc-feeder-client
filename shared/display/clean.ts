@@ -10,6 +10,7 @@ import type { LocalPageData, PageEvent } from '../telemetry/page-types';
 import type { Trip, TripPlace } from '../telemetry/trip';
 import type { GearBody, GearSet } from '../telemetry/gear-set';
 import type { Injuries } from '../telemetry/injuries';
+import type { LiveGear } from '../telemetry/live-gear';
 import { KIT_SLOTS, type KitSlot, type KitView } from '../telemetry/kit';
 import { ANNUNCIATORS, type Obj } from '../telemetry/live-model';
 
@@ -194,20 +195,47 @@ function cleanPosition(raw: unknown): Obj {
   };
 }
 
-/** What says that somebody is down, dead or up again: all a display needs of the party's timeline. */
-const CONDITION = /^(game_actor|player)_(downed|dead|respawn|spawn|revived)$/;
-/** The live board of an org or of the party. */
-export function cleanBoard(body: unknown, key: KeyOf, party = false): Obj {
-  const b = obj(body);
+/** The gear somebody shares with this board (live-gear.ts): class names by place, the hurt limbs, the body. */
+export function cleanGear(raw: unknown): LiveGear | undefined {
+  const g = obj(raw);
+  const from = obj(g.slots);
+  const slots: LiveGear['slots'] = {};
+  for (const slot of KIT_SLOTS) if (slot !== 'hand' && typeof from[slot] === 'string' && isClass(from[slot] as string)) slots[slot] = from[slot] as string;
+  const hurt = obj(g.injuries);
+  const injuries = Object.fromEntries(PARTS.filter((p) => [1, 2, 3].includes(hurt[p] as number)).map((p) => [p, hurt[p]])) as LiveGear['injuries'];
+  const some = !!Object.keys(injuries!).length;
+  if (!Object.keys(slots).length && !some) return undefined;
   return {
+    slots,
+    ...(['head', 'belt', 'hand'].includes(g.helmetAt as string) ? { helmetAt: g.helmetAt as LiveGear['helmetAt'] } : {}),
+    ...(g.hand === null || (typeof g.hand === 'string' && g.hand in slots) ? { hand: g.hand as LiveGear['hand'] } : {}),
+    ...(some ? { injuries } : {}),
+    ...(g.body === 'm' || g.body === 'f' ? { body: g.body } : {}),
+  };
+}
+const shipKey = (v: unknown, key: KeyOf): string | null => (typeof v === 'string' && v ? key.person(`ship ${v}`) : null);
+function cleanLeftShip(raw: unknown, key: KeyOf): Obj {
+  const s = obj(raw);
+  return { ...pick(s, { name: text, className: text, hull: number, shields: number, leftAt: time, lost: flag }), faces: Array.isArray(s.faces) ? s.faces.slice(0, 8).map((f) => number(f) ?? 0) : [], shipKey: shipKey(s.shipKey, key), place: cleanPlace(s.place) };
+}
+/** The live board of an org or of the party. */
+/** `nameOf`: a class in the game's words, for the guns people share. */
+export function cleanBoard(body: unknown, key: KeyOf, party = false, nameOf?: (cls: string) => string): Obj {
+  const b = obj(body);
+  const guns = new Set(list(b.players, 200).flatMap((p) => Object.entries(cleanGear(p.gear)?.slots ?? {}).flatMap(([slot, cls]) => (/^(primary|sidearm)/.test(slot) ? [cls] : []))));
+  return {
+    generatedAt: time(b.generatedAt) ?? '',
     players: list(b.players, 200).filter((p) => typeof p.userId === 'string').map((p) => ({
       userId: key.person(p.userId), username: name(p.username, 'Member'), clientId: '', capturedAt: time(p.capturedAt) ?? '', receivedAt: time(p.receivedAt) ?? '',
-      fps: number(p.fps) ?? 0, channel: words(p.channel, 12), snapshot: cleanSnapshot(p.snapshot, key),
+      fps: number(p.fps) ?? 0, channel: words(p.channel, 12), snapshot: cleanSnapshot(p.snapshot, key), shipKey: shipKey(p.shipKey, key),
+      ...(cleanGear(p.gear) ? { gear: cleanGear(p.gear) } : {}),
+      ...(p.lastShip ? { lastShip: cleanLeftShip(p.lastShip, key) } : {}),
+      ...(p.contract && text(obj(p.contract).name) ? { contract: pick(p.contract, { name: text, organization: text, objective: (v) => text(v, 300) }) } : {}),
       ...(party ? { you: p.you === true, position: cleanPosition(p.position) } : {}),
     })),
-    ...(party
-      ? { timeline: cleanEvents(list(b.timeline, 200).filter((e) => CONDITION.test(String(e.type))), key).map((e) => ({ ...e, summary: '', data: {} })) }
-      : { timeline: cleanEvents(b.timeline, key), alerts: cleanEvents(b.alerts, key) }),
+    ...(nameOf && guns.size ? { names: Object.fromEntries([...guns].map((cls) => [cls, words(nameOf(cls))])) } : {}),
+    timeline: cleanEvents(b.timeline, key),
+    ...(party ? {} : { alerts: cleanEvents(b.alerts, key) }),
   };
 }
 
@@ -215,7 +243,7 @@ export const cleanCams = (body: unknown, key: KeyOf): Obj => ({
   frames: list(obj(body).frames, 100).filter((f) => typeof f.userId === 'string' && time(f.at)).map((f) => ({ userId: key.person(f.userId), username: name(f.username, 'Member'), at: f.at, ageMs: number(f.ageMs) ?? 0 })),
 });
 
-// --- the player's own figure ---------------------------------------------------------------------------------------
+// --- the figures ---------------------------------------------------------------------------------------
 
 export type CleanKit = KitView & { injuries: Injuries };
 /** The answer to `ask figure`. `set` names the models (`ask gear`, one file each) and is empty while 3D is off. */
@@ -232,7 +260,7 @@ export type CleanFigure = {
   waits: string[];
 };
 
-const CLS = /^[a-z0-9_-]{2,100}$/i;
+const isClass = (v: string): boolean => /^[a-z0-9_-]{2,100}$/i.test(v) && !/\d{5,}/.test(v);
 const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'] as const;
 /** What is worn by class and name, and the hurt limbs; never the entity ids, nor when the log said it. */
 export function cleanKit(raw: KitView & { injuries?: Injuries }): CleanKit {
@@ -240,7 +268,7 @@ export function cleanKit(raw: KitView & { injuries?: Injuries }): CleanKit {
   for (const slot of KIT_SLOTS) {
     const item = raw.slots[slot];
     if (item === null) slots[slot] = null;
-    else if (item && CLS.test(item.cls) && !/\d{5,}/.test(item.cls)) slots[slot] = { cls: item.cls, name: text(item.name) ?? '', lost: item.lost === true };
+    else if (item && isClass(item.cls)) slots[slot] = { cls: item.cls, name: text(item.name) ?? '', lost: item.lost === true };
   }
   const injuries: Injuries = {};
   for (const p of PARTS) {

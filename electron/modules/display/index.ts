@@ -7,6 +7,7 @@ import type { TelemetryPageFrame } from '../../../shared/telemetry/page-types';
 import { getAccountHandle, getAuthStatus } from '../auth-manager';
 import { figureBody, onFigureBody } from '../body-choice-app';
 import { getDisplaysOn, getTelemetrySettings, setDisplaysOn } from '../config-manager';
+import { nameOfItem } from '../item-names';
 import { kitStore } from '../kit-live';
 import { local3dForDisplays, local3dGear } from '../local3d';
 import * as logger from '../logger';
@@ -24,10 +25,10 @@ const MODULE_NAME = 'Displays';
 export function registerDisplays(): void {
   const key = sessionKeys();
   const figure = new DisplayFigure({
-    kit: () => kitStore.kit, body: () => figureBody().current(), real: () => getTelemetrySettings().figureColours === 'real',
+    kit: () => kitStore.kit, name: nameOfItem, body: () => figureBody().current(), real: () => getTelemetrySettings().figureColours === 'real',
     on: local3dForDisplays.on, pending: local3dForDisplays.pending, models: local3dGear,
   });
-  const answers = new DisplayAnswers({ figure, isSignedIn: () => getAuthStatus().isAuthenticated, get: pageForDisplays.get, getBytes: pageForDisplays.getBytes, key });
+  const answers = new DisplayAnswers({ figure, name: nameOfItem, isSignedIn: () => getAuthStatus().isAuthenticated, get: pageForDisplays.get, getBytes: pageForDisplays.getBytes, key });
 
   const frame = (f: TelemetryPageFrame): OwnFrame => {
     const who = getAuthStatus();

@@ -259,7 +259,7 @@ test('the figure: only files of the figure answered last, this body only, and no
   let asked = 0;
   const figure = new DisplayFigure({
     kit: () => ({ slots: { core: { cls: worn, name: 'Test Core', lost: false, id: '877609015558' } as any, helmet: null }, helmetAt: 'head', handFrom: null, lost: false, fullAt: '2026-01-01T00:00:00Z', injuries: { armL: { tier: 2, at: '2026-01-01T00:00:00Z' } } }),
-    body: () => 'f', real: () => false, on: () => on, pending: () => [`${worn}.f`, 'somebody_elses_01.m'],
+    name: (cls) => cls, body: () => 'f', real: () => false, on: () => on, pending: () => [`${worn}.f`, 'somebody_elses_01.m'],
     models: () => ({
       set: async (classes) => (asked++, { items: { [String(classes[0])]: { slot: 'core', name: 'Test Core', paint: ['ffffff'], files: { m: file('m_core'), f: file(`f_${classes[0]}`) } } }, bodies: { m: file('body_m'), f: file('body_f') } }),
       file: async () => new Uint8Array(size).fill(7),
@@ -294,4 +294,43 @@ test('the figure: only files of the figure answered last, this body only, and no
   // a way out of the folder is no name at all
   d.say({ t: 'ask', id: 10, what: 'gear', file: '../displays.json' });
   await until(() => d.closed);
+});
+
+test("a mate's figure: only of the gear their board shares, and nothing after signing out", async () => {
+  const file = (n: string) => ({ file: `${n}.0123456789ab.bin`, bytes: 3, sha256: 'x' });
+  const mine: boolean[] = [];
+  let signedIn = true;
+  let players: object[] = [{ userId: 'user-0002', username: 'Test_Bo', gear: { slots: { core: 'test_core_01' }, body: 'f' } }, { userId: 'user-0003', username: 'Test_Cy' }];
+  const figure = new DisplayFigure({
+    kit: () => undefined, name: (cls) => `Name of ${cls}`, body: () => 'm', real: () => false, on: () => true, pending: () => [],
+    models: () => ({
+      set: async (classes, _body, own) => (mine.push(own === true), { items: Object.fromEntries(classes.map((c) => [c, { slot: 'core', name: c, paint: [], files: { f: file(`f_${c}`) } }])), bodies: { f: file('body_f') } }) as any,
+      file: async () => new Uint8Array(3),
+    }),
+  });
+  const key = sessionKeys();
+  let now = 0;
+  const asked: string[] = [];
+  const answers = new DisplayAnswers({ key, now: () => now, isSignedIn: () => signedIn, get: async (p) => (asked.push(p), { status: 200, body: p.includes('bodycam') ? { frames: [{ userId: 'user-0002', username: 'Test_Bo', at: '2026-01-01T00:00:00Z', ageMs: 5 }] } : { players } }), getBytes: async (p) => (asked.push(p), { status: 200, bytes: new Uint8Array([0xff, 0xd8, 1]) }), figure });
+  const [bo, cy] = [key.person('user-0002'), key.person('user-0003')];
+  const core = 'f_test_core_01.0123456789ab.bin';
+  assert.equal((await answers.ask('figure', '', bo)).status, 404, 'no board was asked for yet');
+  await answers.ask('party', '', '');
+  const { body } = (await answers.ask('figure', '', bo)) as { body: any };
+  assert.deepEqual([body.body, body.kit.slots.core.name, body.set.items.test_core_01.files.f.file, mine], ['f', 'Name of test_core_01', core, [false]]);
+  assert.equal((await answers.ask('gear', '', '', core)).status, 200);
+  assert.equal((await answers.ask('figure', '', cy)).status, 404, 'shares no gear');
+  assert.equal((await answers.ask('figure', '', 'user-0002')).status, 404, 'an account id is no key');
+  // the party's cams, by the party's own way
+  await answers.ask('cams', '', '');
+  assert.equal((await answers.ask('cam', '', bo)).status, 200);
+  assert.deepEqual(asked.slice(-2), ['/telemetry/bodycam/party', '/telemetry/bodycam/party/user-0002/frame']);
+  // no longer shared: no longer answered
+  players = [];
+  now = 10_000;
+  await answers.ask('party', '', '');
+  assert.equal((await answers.ask('figure', '', bo)).status, 404);
+  signedIn = false;
+  answers.forget();
+  assert.equal((await answers.ask('gear', '', '', core)).status, 404);
 });
