@@ -439,7 +439,15 @@ window.voidlogTelemetry = {
   setOnTop: async (on) => on,
   onPopoutChanged: () => () => {},
 };
-(window as any).logMonitorApi = { invoke: async () => ({ ok: true }) };
+// user.cfg set by hand (&scene=cfgoff, then the button): write-protected, &cfg=refused, or &cfg=found
+const CFG_FILES = ['LIVE', 'PTU'].map((channel) => ({ channel, active: channel === 'LIVE', path: `C:\\Program Files\\Roberts Space Industries\\StarCitizen\\${channel}\\user.cfg`, exists: channel === 'LIVE' || q.get('cfg') === 'found', readOnly: channel === 'LIVE', enabled: q.get('cfg') === 'found', triggerEnabled: false }));
+(window as any).logMonitorApi = {
+  invoke: async (ch: string) => {
+    if (ch === 'telemetry:cfg-manual') return CFG_FILES;
+    if (ch === 'telemetry:enable-user-cfg') return { ok: true, results: CFG_FILES.map((f) => ({ ...f, changed: false, byHand: 'server.game.telemetry.enabled=1', why: q.get('cfg') ?? 'read-only' })) };
+    return { ok: true };
+  },
+};
 (window as any).__feed = feed;
 
 const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPage.vue');

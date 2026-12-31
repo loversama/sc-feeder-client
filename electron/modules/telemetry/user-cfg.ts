@@ -10,8 +10,8 @@ const escapeRe = (k: string) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Is `key` set to 1/true in this user.cfg text? */
 export function cfgFlag(text: string, key: string): boolean {
-  const m = text.match(new RegExp(`^[ \\t]*${escapeRe(key)}[ \\t]*=[ \\t]*([^\\s;#]+)`, 'im'));
-  return !!m && /^(1|true)$/i.test(m[1]);
+  // any case, spaces around, a comment straight behind, and the mark some editors put first in a file
+  return new RegExp(`^\\uFEFF?[ \\t]*${escapeRe(key)}[ \\t]*=[ \\t]*(?:1|true)(?=$|\\s|;|#|//|--)`, 'im').test(text);
 }
 
 /** The passphrase a player or one of their tools put into user.cfg; the game uses it instead of making one. */
@@ -33,7 +33,7 @@ export const namesDisplayInfo = (text: string): boolean => /^[123](?:\s|;|#|$)/.
 export function enableCfgFlag(text: string, key: string): { text: string; changed: boolean } {
   // [ \t] instead of \s so a match never spans lines; (?=\r?$) keeps CRLF line endings intact.
   // A trailing comment (`; ...`, `# ...`, `-- ...`, `// ...`) is kept: `key=0 ; note` → `key=1 ; note`.
-  const re = new RegExp(`^([ \\t]*)${escapeRe(key)}[ \\t]*=[ \\t]*([^\\s;#]*)((?:[ \\t]*(?:;|#|--|//).*?)?)[ \\t]*(?=\\r?$)`, 'im');
+  const re = new RegExp(`^(\\uFEFF?[ \\t]*)${escapeRe(key)}[ \\t]*=[ \\t]*([^\\s;#]*?)((?:[ \\t]*(?:;|#|--|//).*?)?)[ \\t]*(?=\\r?$)`, 'im');
   const m = text.match(re);
   if (m && /^(1|true)$/i.test(m[2])) return { text, changed: false };
   const line = `${key}=1`;
