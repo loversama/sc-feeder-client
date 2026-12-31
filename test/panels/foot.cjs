@@ -79,6 +79,16 @@ const SCROLLS = `(() => {
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Vitals] .vm-ring b')) { const ring = e.closest('.dial').getBoundingClientRect().width; if (e.getBoundingClientRect().width > ring * 0.72) out.push('value on the ring: ' + Math.round(e.getBoundingClientRect().width) + ' in ' + Math.round(ring)); }
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] .arms dd span')) { const r = e.closest('dd'); if (r.getBoundingClientRect().height > 40) out.push('name on three lines: ' + e.textContent.trim()); if (getComputedStyle(r).whiteSpace === 'nowrap' && e.closest('.f1, .f2')) out.push('weapon name may not wrap: ' + e.textContent.trim()); }
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] dd span, .tl-panel[aria-label$=haracter] header h3')) { const box = e.closest('dd, h3'); if (box.scrollWidth > box.clientWidth + 1) out.push('cut ' + e.textContent.trim()); }
+  // the weight tags: in every armour row of the list, inside their word's column, never over a name, one size
+  for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] .worn > div')) {
+    const tag = e.querySelector('.wt'), name = e.querySelector('dd').getBoundingClientRect(), word = e.querySelector('dt');
+    if (!tag) continue;
+    const t = tag.getBoundingClientRect(), k = word.getBoundingClientRect();
+    if (t.width !== 14 || t.right > k.right + 0.5 || word.scrollWidth > word.clientWidth + 1) out.push('weight tag out of its column: ' + word.textContent);
+    if (t.right > name.left + 0.5 && t.left < name.right - 0.5 && t.bottom > name.top + 0.5 && t.top < name.bottom - 0.5) out.push('weight tag over a name: ' + word.textContent);
+  }
+  const rows = document.querySelectorAll('.tl-panel[aria-label=Gear] .worn > div.worn').length;
+  if (rows && document.querySelector('.tl-panel[aria-label=Gear] .worn .wt') === null) out.push('armour without weight tags');
   if (figure && figure.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom + 0.5) out.push('figure below the page');
   return out;
 })()`;

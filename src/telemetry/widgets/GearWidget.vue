@@ -3,6 +3,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import MoreList from '../parts/MoreList.vue';
 import TlPanel from '../parts/TlPanel.vue';
+import WeightTag from '../../components/WeightTag.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
 import { gearFit, gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE, wornLabel, type GearForm, type GearRow } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
@@ -124,14 +125,14 @@ function open(cls?: string): void {
           @keydown.space.prevent="open(r.cls)"
         >
           <span v-if="!fit.form && modelled(r.cls)" class="pic"><WeaponShot :cls="r.cls!" size="worn" @none="without(r.cls!)" /></span>
-          <dt class="tl-k">{{ r.label }}</dt>
+          <dt class="tl-k">{{ r.label }}<WeightTag :cls="r.cls" /></dt>
           <dd><span>{{ r.name }}</span></dd>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
         </div>
       </dl>
       <MoreList v-else-if="worn.length" class="pieces" label="" title="Armour and pack">
         <template #line><b class="tl-k">Armour</b> {{ armour.length ? `${armour.length} ${armour.length > 1 ? 'pieces' : 'piece'}` : 'not known' }}<span v-if="setName">, {{ setName }}</span></template>
-        <p v-for="r in worn" :key="r.slot" class="line"><span class="tl-k">{{ r.label }}</span> <a v-if="pageOf(r.cls)" href="#" @click.prevent="open(r.cls)">{{ r.name }}</a><template v-else>{{ r.name }}</template>{{ note(r) }}</p>
+        <p v-for="r in worn" :key="r.slot" class="line"><span class="tl-k">{{ r.label }}</span> <WeightTag :cls="r.cls" /> <a v-if="pageOf(r.cls)" href="#" @click.prevent="open(r.cls)">{{ r.name }}</a><template v-else>{{ r.name }}</template>{{ note(r) }}</p>
       </MoreList>
     </div>
   </TlPanel>
@@ -143,6 +144,9 @@ p { margin: 0; }
 dl { margin: 0; }
 dl > div { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; grid-template-areas: 'k n w'; align-items: center; column-gap: 8px; min-height: 25px; border-bottom: 1px solid var(--tl-line-soft); }
 dt { grid-area: k; margin: 0; }
+/* the weight stands at the end of the word's column, next to the name, and takes nothing from the name */
+.worn dt { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.lost :deep(.wt) { opacity: 0.55; }
 dd { grid-area: n; margin: 0; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--tl-strong); overflow-wrap: anywhere; }
 em { grid-area: w; }
 small { grid-area: w; font-size: 11.5px; color: var(--tl-faint); white-space: nowrap; }
@@ -171,7 +175,7 @@ h4 { margin: 12px 0 2px; }
 .f0 dl.arms .pic :deep(.shot) { position: absolute; inset: 0; max-height: 170px; margin: auto; object-position: center; }
 .f0 > dl.worn { flex: 2 0 auto; display: grid; grid-auto-rows: minmax(42px, 1fr); column-gap: 14px; }
 .f0 > dl.worn > div { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto 1fr; grid-template-areas: 'p . .' 'p k w' 'p n w' 'p . .'; column-gap: 10px; }
-.f0 dl.worn dt { line-height: 14px; }
+.f0 dl.worn dt { line-height: 14px; justify-content: flex-start; gap: 6px; }
 .f0 dl.worn dd { line-height: 16px; }
 .f0 dl.worn em { grid-area: w; }
 .f0 dl.worn .pic { position: relative; min-height: 42px; align-self: stretch; justify-self: stretch; max-width: none; height: auto; min-height: 0; }
@@ -194,7 +198,8 @@ h4 { margin: 12px 0 2px; }
 @container g (min-width: 460px) {
   .f2 dl.worn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
   .f2 dl.worn > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'k k' 'n w'; align-content: center; min-height: 34px; }
-  .f2 dl.worn dt { line-height: 12px; }
+  .f2 dl.worn dt { line-height: 12px; justify-content: flex-start; gap: 6px; }
+  .f2 dl.worn :deep(.wt) { height: 12px; }
 }
 /* smallest: words only */
 .f3 dl > div { min-height: 22px; }
