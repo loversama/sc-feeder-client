@@ -237,7 +237,7 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
 .body { flex: 0 1 250px; min-height: 0; margin-inline: 8px; display: flex; flex-direction: column; }
 .body :deep(.in) { flex: 1; min-height: 0; flex-direction: row; gap: 8px; }
 .body :deep(.fig) { flex: 0 0 22%; }
-.body :deep(.side) { flex: 1; max-height: none; justify-content: center; gap: 4px; }
+.body :deep(.side) { flex: 1; max-height: none; justify-content: safe center; gap: 4px; }
 .body :deep(ul) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 8px; font-size: 11px; }
 .body.dead :deep(.fig) { filter: grayscale(1) brightness(0.62) sepia(1) hue-rotate(-52deg) saturate(3.6); } .body.lost :deep(.fig) { filter: grayscale(1) brightness(0.62); }
 /* the timeline has whatever is left, and only shows where that is a few lines */

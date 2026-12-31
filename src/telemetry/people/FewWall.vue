@@ -159,7 +159,7 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
 /* a tall Gear panel: the figure and the names stand at its top, not far down in the middle */
 .body :deep(.in) { flex: 0 1 440px; }
 /* a low one: the names stand beside the figure, so that neither is cut; with no room beside it, the names go first */
-@container cb (max-height: 399px) and (min-width: 260px) { .body :deep(.in) { flex-direction: row; } .body :deep(.side) { flex: 0 1 62%; max-height: none; justify-content: center; } .body :deep(ul) { grid-template-columns: minmax(0, 1fr); font-size: 12px; gap: 1px; } }
+@container cb (max-height: 399px) and (min-width: 260px) { .body :deep(.in) { flex-direction: row; } .body :deep(.side) { flex: 0 1 62%; max-height: none; justify-content: safe center; } .body :deep(ul) { grid-template-columns: minmax(0, 1fr); font-size: 12px; gap: 1px; } }
 @container cb (max-height: 399px) and (max-width: 259px) { .body :deep(ul) { display: none; } }
 /* vitals in a high panel stand at its top, never adrift in the middle of it */
 .blk.vitals :deep(.vw) { max-height: 220px; }
