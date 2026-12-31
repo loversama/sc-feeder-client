@@ -34,7 +34,7 @@ const day = (at: number) => new Date(at).toLocaleDateString();
 </script>
 
 <template>
-  <SettingsCard v-if="s" title="Displays on this PC" anchor="displays" description="Shows your telemetry, org, party and body cams in the VOIDLOG widgets for Corsair iCUE and on other displays you add. A display only reads, unless you let it see and set your route and markers.">
+  <SettingsCard v-if="s" title="Displays on this PC" anchor="displays" description="Shows your telemetry, org, party and body cams in the VOIDLOG widgets for Corsair iCUE and on other displays you add. A display only reads, unless you let it see and set your route and markers. Its routes work like those from the Map page, automatic /showlocation included.">
     <template #action>
       <el-switch :model-value="s.on" data-test="displays-switch" aria-label="Displays on this PC" @change="(v: boolean) => call('displays:on', v)" />
     </template>
