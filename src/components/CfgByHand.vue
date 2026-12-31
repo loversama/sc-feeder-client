@@ -36,6 +36,8 @@ const forMe = computed(() => (props.why === 'refused' ? [] : files.value.filter(
 const refusedHere = ref(false);
 const reason = computed(() => (refusedHere.value ? 'refused' : props.why));
 const copied = ref('');
+/** By hand a write-protected file can't be saved either. */
+const locked = computed(() => reason.value !== 'refused' && windows.value && files.value.some((f) => f.readOnly && !has(f)));
 const busy = ref(false);
 let timer: ReturnType<typeof setInterval> | undefined;
 let copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -103,6 +105,7 @@ onUnmounted(() => {
       </li>
     </ul>
     <p v-if="done.length < files.length" class="how">Open the file in a text editor, add the line (or change it, if it is there with another value), save, then restart the game.</p>
+    <p v-if="locked" class="how">If it can’t be saved: right-click user.cfg, Properties, untick Read-only, save the line, then tick it again.</p>
     <p v-if="reason === 'refused' && windows" class="how">If it can’t be saved there: start Notepad with “Run as administrator” and open the file from it, or copy the file to the desktop, change the copy and drag it back; Windows then asks.</p>
     <div v-if="forMe.length" class="for-me">
       <button type="button" class="main" :disabled="busy" @click="addForMe">Add it for me</button>

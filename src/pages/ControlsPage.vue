@@ -327,6 +327,8 @@ const ago = (t: number) => {
         <button class="btn-small" @click="openCfgDialog">Add to user.cfg...</button>
       </div>
 
+      <CfgByHand class="cp-by-hand" v-if="cfgByHand" :key="`${cfgByHand.why}${cfgByHand.paths}`" control :paths="cfgByHand.paths" :why="cfgByHand.why" @changed="cfgFound" @close="cfgByHand = null" />
+
       <div class="cp-tools">
         <input v-model="search" class="search" placeholder="Search actions (e.g. gear, quantum, shields)" />
         <span class="hint">Red buttons: hold to confirm · Hold radar ping to charge</span>
@@ -426,8 +428,6 @@ const ago = (t: number) => {
         </div>
       </div>
     </div>
-
-    <CfgByHand v-if="cfgByHand" :key="`${cfgByHand.why}${cfgByHand.paths}`" control :paths="cfgByHand.paths" :why="cfgByHand.why" @changed="cfgFound" @close="cfgByHand = null" />
 
     <!-- user.cfg confirm -->
     <div v-if="cfgPreview" class="modal-back" @click.self="cfgPreview = null">
@@ -571,4 +571,5 @@ h2 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacin
 .toast.ok { border-left-color: #4ade80; }
 .toast.warn { border-left-color: #fbbf24; }
 .toast.err { border-left-color: #f87171; }
+.cp-by-hand { flex: none; margin: 10px 0 14px; }
 </style>
