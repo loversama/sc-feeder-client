@@ -4,7 +4,8 @@
  *
  * A part that is absent means nothing is known about it, never that it is fine. The game writes nothing for most
  * treatments (5.0 has no line), so an old report runs out by itself (`currentInjuries`), and a new body or a death
- * drops all. The medical bed's notice clears nothing: the bed refills health, the injuries stay.
+ * drops all. The medical bed's notice clears nothing: the bed refills health, the injuries stay. They may be treated
+ * there though, so what was reported before a notice the telemetry says nothing about runs out by age again.
  *
  * The game's own telemetry is the better witness where it is on: it lowers the maximum health while somebody is
  * injured. While a fresh reading says so, nothing runs out and a new body line clears nothing; once the maximum is
@@ -38,6 +39,7 @@ const NOTICE = new RegExp(`^<([^>]+)> \\[Notice\\] <SHUDEvent_OnNotification> Ad
  */
 const AGAIN = /"(?:Minor|Moderate|Severe) Injury Detected - (Head|Torso|Left arm|Right arm|Left leg|Right leg) - Tier ([123])\b/;
 const AGAIN_AFTER_CLEAR_MS = 30_000;
+const BED_HINT = /^<[^>]+> \[Notice\] <SHUDEvent_OnNotification> Added notification "Medical Bed:/;
 const STAMP = /^<(\d{4}-[^>]+)>/;
 const BED_TREATED = /^<[^>]+> \[Notice\] <MED BED HEAL> Actor: (\S+) .*Perform surgery event Success/;
 const DIED = /^<[^>]+> \[Notice\] <\[ActorState\] Dead>.*?Actor '([^']+)'/;
@@ -58,6 +60,8 @@ export class InjuryReader {
   private wasLow = false;
   private reportedAt = -Infinity;
   private treatedAt = -Infinity;
+  /** Reported before a bed's notice nobody can vouch for: the maximum health no longer keeps these from running out. */
+  private readonly doubtful = new Set<BodyPart>();
   /** A change of the maximum that no line of the log explains yet. */
   private step: { from: number; to: number; at: number } | null = null;
   /** The time of the last line that had one, and of the last clearing, both as the log writes it. */
@@ -82,6 +86,7 @@ export class InjuryReader {
   clear(): void {
     this.clearedAt = this.lineAt;
     this.injuries = {};
+    this.doubtful.clear();
     this.fullSince = null;
     this.wasLow = false;
   }
@@ -117,7 +122,7 @@ export class InjuryReader {
 
   /**
    * Does the reading speak for this log line? Only one written about now: the log is also read from its start, and
-   * what a new body did an hour ago is not undone by an injury somebody has now.
+   * what a bed or a new body did an hour ago is not undone by an injury somebody has now.
    */
   private witnessed(line: string): boolean {
     return this.hurt && this.now() - Date.parse(line.slice(1, line.indexOf('>'))) < HEALTH_FRESH_MS;
@@ -125,7 +130,9 @@ export class InjuryReader {
 
   /** What to show: all of it while the game says injured, else the reports still young enough. */
   current(): Injuries {
-    return this.hurt ? { ...this.injuries } : currentInjuries(this.injuries, this.now());
+    const young = currentInjuries(this.injuries, this.now());
+    if (!this.hurt) return young;
+    return Object.fromEntries(Object.entries(this.injuries).filter(([part]) => !this.doubtful.has(part as BodyPart) || part in young));
   }
 
   /** Once per change of the maximum that the log did not explain: what to note in the app's log, so the gap is found. */
@@ -145,6 +152,8 @@ export class InjuryReader {
       if ((m = NOTICE.exec(line))) this.report(PARTS[m[2]], Number(m[3]) as InjuryTier, m[1]);
       // a line without a time stands where the last one did
       else if ((m = AGAIN.exec(line)) && this.lineAt - this.clearedAt >= AGAIN_AFTER_CLEAR_MS) this.report(PARTS[m[1]], Number(m[2]) as InjuryTier, stamp?.[1] ?? new Date(this.lineAt).toISOString(), true);
+    } else if (BED_HINT.test(line)) {
+      if (!this.witnessed(line)) for (const part of Object.keys(this.injuries)) this.doubtful.add(part as BodyPart);
     } else if (line.includes('<AttachmentReceived>')) {
       if (SPAWNED.test(line) && !this.witnessed(line)) this.clear();
       if ((m = OWN_ITEM.exec(line))) this.handle = m[1];
@@ -173,7 +182,9 @@ export class InjuryReader {
   /** The worst report of a part stands until it is treated or runs out. `again` = the same report shown once more. */
   private report(part: BodyPart, tier: InjuryTier, at: string, again = false): void {
     const had = this.injuries[part];
-    const witnessed = this.hurt && this.now() - Date.parse(at) < HEALTH_FRESH_MS;
+    const witnessed = this.hurt && !this.doubtful.has(part) && this.now() - Date.parse(at) < HEALTH_FRESH_MS;
+    // a new report, not the old one shown again: the doubt is gone
+    if (!again) this.doubtful.delete(part);
     const stands = had && (witnessed || Date.parse(at) - Date.parse(had.at) < INJURY_KEPT_MS);
     if (stands && (had.tier < tier || (again && had.tier === tier))) return;
     this.reportedAt = this.now();

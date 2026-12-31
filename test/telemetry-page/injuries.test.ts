@@ -211,3 +211,45 @@ test('a fall with its report, before or after, is not noted', () => {
   m.to(3);
   assert.equal(m.reader.unexplained(), null);
 });
+
+/** The log read again from its start, 20 or 70 minutes later: the arm, the bed, then the leg, and telemetry says hurt. */
+function readAgain(armAge: number) {
+  const m = live();
+  m.to(armAge);
+  m.reader.line(hurt(0, 'Left arm', 2));
+  m.reader.line(bedHint(0));
+  m.reader.line(hurt(armAge - 1, 'Right leg', 2));
+  m.max(armAge, 90.625);
+  return m;
+}
+
+test('a bed hint read from earlier in the log: what came before it follows the hour, not the maximum', () => {
+  assert.deepEqual(readAgain(20).shown(), ['armL 2', 'legR 2']);
+  assert.deepEqual(readAgain(70).shown(), ['legR 2']);
+});
+
+test('a new report of the part takes the doubt away', () => {
+  const m = readAgain(20);
+  m.say(21, hurt(21, 'Left arm', 2));
+  m.max(90, 90.625);
+  assert.deepEqual(m.shown(), ['armL 2', 'legR 2']);
+});
+
+test('without telemetry the bed hint leaves the arm until its hour is over', () => {
+  const m = live();
+  m.say(0, hurt(0, 'Left arm', 2));
+  m.say(1, bedHint(1));
+  m.to(59);
+  assert.deepEqual(m.shown(), ['armL 2']);
+  m.to(60);
+  assert.deepEqual(m.shown(), []);
+});
+
+test('a bed hint while the maximum is low changes nothing', () => {
+  const m = live();
+  m.say(0, hurt(0, 'Left arm', 2));
+  m.max(1, 95.16);
+  m.say(1, bedHint(1));
+  m.max(90, 95.16);
+  assert.deepEqual(m.shown(), ['armL 2']);
+});
