@@ -33,6 +33,9 @@ let heldUntil = 0;
 let asking: Promise<void> | null = null;
 /** While the first read for a display has not come through. */
 const AGAIN_MS = 10_000;
+/** When a display last asked for the list, and how long after that it counts as shown. */
+let listedAt = -Infinity;
+const LISTED_MS = 2 * 60_000;
 
 function account(): string {
   const who = getLoggedInUser()?.userId ?? '';
@@ -99,6 +102,9 @@ async function read(who: string): Promise<void> {
 /** For a display that may act: the own list as last read, and a fresh one behind it. Null: the server did not answer. */
 export async function listMarkers(): Promise<DisplayMarker[] | null> {
   const who = account();
+  // the first display in a while: what the page handed over meanwhile is not in the list
+  if (Date.now() - listedAt >= LISTED_MS) changed(SOON_MS);
+  listedAt = Date.now();
   if (who && !list) changed(AGAIN_MS);
   myMarkers(Date.now());
   if (!list) await asking; // one read for everybody who asks
@@ -139,7 +145,9 @@ export function initOwnMarkers(fromMap: (frame: Electron.WebFrameMain | null) =>
     const got = handedMarkers(raw, account());
     if (!got) return;
     own = got.own;
-    changed(SOON_MS); // `list` waits for the server's: the page leaves the icons out
+    // `list` waits for the server's, as the page leaves the icons out. The page hands over every 30 seconds, changed or
+    // not: only somebody with a display that shows markers reads that often.
+    if (Date.now() - listedAt < LISTED_MS) changed(SOON_MS);
     shared = got.shared ?? shared;
     heldUntil = Date.now() + HELD_MS;
   });
