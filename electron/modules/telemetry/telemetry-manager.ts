@@ -184,6 +184,11 @@ export function initTelemetry(): void {
   });
   // What the missile lamp does over time, state and duration only (shared/telemetry/missile.ts).
   const noteMissile = missileLog((line) => logger.info(MODULE_NAME, line));
+  // The player's own maximum health is the witness for their injuries: only from reports that carry it now.
+  service.on('frame', (frame: any) => {
+    const max = frame?.actor?.vitals?.health?.max;
+    if (max) kitStore.health(Number(max));
+  });
   service.on('frame', () => {
     const now = Date.now();
     noteMissile((service?.state.section('vehicle', now)?.state as any)?.annunciators?.misl, now);

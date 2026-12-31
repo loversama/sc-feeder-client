@@ -146,3 +146,27 @@ test('stop() during a read: nothing is added after it', async () => {
   }
   m.done();
 });
+
+test('the telemetry maximum health keeps and clears injuries', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-'));
+  const log = path.join(dir, 'Game.log');
+  const noted: string[] = [];
+  let clock = Date.parse('2031-03-04T10:00:05.000Z');
+  const store = new KitStore(nameOf, 60_000, (line) => noted.push(line), () => clock);
+  fs.writeFileSync(log, `${started(0)}${mode}${at(2)} [Notice] <SHUDEvent_OnNotification> Added notification "Moderate Injury Detected - Left arm - Tier 2 (Test hint): " [3]\n`);
+  await store.follow(log);
+  store.health(95);
+  clock += 20_000;
+  store.health(90);
+  assert.equal(noted.length, 0);
+  clock += 20_000;
+  store.health(90);
+  assert.equal(noted.length, 1);
+  assert.deepEqual(Object.keys(store.kit.injuries), ['armL']);
+  store.health(100);
+  clock += 5000;
+  store.health(100);
+  assert.deepEqual(store.kit.injuries, {});
+  store.stop();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
