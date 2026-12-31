@@ -9,7 +9,7 @@ const WORDS: Record<SignInReason, string> = {
   busy: 'VOIDLOG.GG isn’t answering right now.',
   'no-connection': 'No connection to VOIDLOG.GG.',
   offline: 'Offline mode is on.',
-  'too-long': 'The browser took too long, so the sign-in has ended.',
+  'too-long': 'The sign-in took too long.',
   'no-browser': 'The browser didn’t open.',
   failed: 'The sign-in didn’t work.',
 };

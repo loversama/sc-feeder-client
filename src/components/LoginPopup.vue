@@ -130,7 +130,6 @@ function escape() {
   <div class="sign-in" :class="`at-${step}`" @keydown.esc="escape">
     <header class="bar">
       <div class="window-drag" />
-      <img src="/voidlog-icon-colour.png" alt="" width="22" height="22" />
       <span class="word">VOIDLOG<i>.GG</i></span>
     </header>
 
@@ -194,7 +193,8 @@ function escape() {
   --ground: #0b0b0e; --panel: #131317; --raise: #1c1c23; --line: rgba(255, 255, 255, 0.14); --text: #ececf1; --dim: #a9a9b6; --acc: #8484fc; --acc-hi: #a5a5ff; --bad: #f87171;
   position: relative; display: flex; flex-direction: column; height: 100vh; overflow: hidden auto; background: var(--ground); color: var(--text); font: 400 14px/1.5 Inter, system-ui, sans-serif;
 }
-.bar { position: sticky; top: 0; z-index: 2; flex: none; display: flex; align-items: center; gap: 10px; height: var(--window-bar); padding-left: 16px; }
+.sign-in ::selection { background: var(--acc); color: var(--ground); }
+.bar { position: sticky; top: 0; z-index: 2; flex: none; display: flex; align-items: center; height: var(--window-bar); padding-left: 28px; background: linear-gradient(rgba(11, 11, 14, 0.85), transparent); }
 .word { font-size: 14px; font-weight: 700; color: #fff; }
 .word i { font-style: normal; color: var(--acc-hi); }
 
@@ -208,7 +208,8 @@ function escape() {
 
 main { position: relative; z-index: 1; flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 28px 24px; }
 .step, form { display: flex; flex-direction: column; }
-.step { width: 100%; max-width: 400px; margin: 0 auto; }
+/* as high as the first step, so the heading stays where it is */
+.step { width: 100%; max-width: 400px; min-height: 206px; margin: 0 auto; }
 h1 { margin: 0 0 20px; font-size: 28px; line-height: 1.2; font-weight: 750; letter-spacing: -0.02em; color: #fff; outline: none; text-wrap: balance; }
 
 .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 16px; border: 1px solid transparent; border-radius: 2px; font: 600 14px/1.3 Inter, system-ui, sans-serif; cursor: pointer; transition: background-color 0.12s, border-color 0.12s, color 0.12s; }
