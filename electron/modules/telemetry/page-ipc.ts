@@ -52,7 +52,7 @@ import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-typ
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
 import { getFrontendSocket, needFrontend, renewFrontend } from '../frontend-connection';
 import { getOwnCamStatus } from '../bodycam-manager';
-import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
+import type { TelemetryPageFrame, TelemetryPerson } from '../../../shared/telemetry/page-types';
 
 const MODULE_NAME = 'TelemetryPage';
 
@@ -68,6 +68,8 @@ let cams: BodycamWall | null = null;
 /** The ship you left, live while a friend is in it (only while a page shows the ship). */
 let lastShipLive: LastShipLive | null = null;
 let accountChanged = () => {};
+const accountListeners = new Set<() => void>();
+const colourListeners = new Set<() => void>();
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 let hasPassphrase: boolean | null = null;
@@ -181,6 +183,7 @@ export const searchWith = (): string => getWiki().searchWith();
 export function tellFigureColours(): void {
   const colours = getTelemetrySettings().figureColours;
   for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
+  for (const heard of colourListeners) heard();
 }
 
 let boards: ReturnType<typeof shareParty> | null = null;
@@ -252,6 +255,27 @@ function getCams(): BodycamWall {
     selfCam: getOwnCamStatus,
   }));
 }
+
+/** No window has this id. */
+const DISPLAYS = -1;
+/** The same telemetry and the same requests for the displays on this PC (electron/modules/display). */
+export const pageForDisplays = {
+  whole: (): TelemetryPageFrame | null => getFeed()?.snapshot() ?? null,
+  /** null = nobody looks any more. */
+  follow: (send: ((f: TelemetryPageFrame) => void) | null): void => {
+    const f = getFeed();
+    if (send) f?.subscribe(DISPLAYS, send, true);
+    else f?.unsubscribe(DISPLAYS);
+    if (f?.running) watchGame('telemetry-page');
+    else unwatchGame('telemetry-page');
+    watchSetup(!!f?.running);
+    if (send) void refreshCfg();
+  },
+  get: (path: string) => getBoards()(path),
+  getBytes: pageApi.getBytes,
+  onAccount: (heard: () => void): void => void accountListeners.add(heard),
+  onFigureColours: (heard: () => void): void => void colourListeners.add(heard),
+};
 
 function asPerson(x: unknown): TelemetryPerson | null {
   const p = x as Partial<TelemetryPerson> | null;
@@ -387,6 +411,7 @@ export function registerTelemetryPageIpc(): void {
     wall?.reset();
     renewFrontend(getAuthStatus().isAuthenticated);
     accountChanged();
+    for (const heard of accountListeners) heard();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);

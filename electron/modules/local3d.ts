@@ -56,6 +56,11 @@ let folderModels: GearModels | null = null;
 let why: BuildWait | null = null;
 let stationsWaited = false;
 let send: (channel: string, value: unknown) => void = () => {};
+/** For the paired displays (display/index.ts), which are no window of ours: what is built, and what waits. */
+let pendingGear: readonly string[] = [];
+const gearListeners = new Set<() => void>();
+const gearChanged = () => { for (const heard of gearListeners) heard(); };
+export const local3dForDisplays = { on: () => isOn(), pending: () => pendingGear, onChange: (heard: () => void): void => void gearListeners.add(heard) };
 
 /** 2D: no model is asked for, from anywhere. */
 const NONE: GearModels = { set: async () => ({ items: {}, bodies: {} }), file: async () => null, tidy: async () => {} };
@@ -165,10 +170,17 @@ function makeBuilder(): BuiltGearModels {
     },
     gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),
     built: (classes) => {
+      gearChanged();
       send('telemetry-page:gear-built', classes);
       for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && isSite(wc.getURL())) wc.send('local3d:built', classes);
     },
-    pending: (keys) => send('telemetry-page:gear-pending', keys),
+    pending: (keys) => {
+      if (keys.join() !== pendingGear.join()) {
+        pendingGear = [...keys];
+        gearChanged();
+      }
+      send('telemetry-page:gear-pending', keys);
+    },
     waiting: (reason) => {
       why = reason;
       send('telemetry-page:gear-waiting', reason);
@@ -242,6 +254,7 @@ async function yes(): Promise<void> {
   await builder?.dispose();
   builder = null;
   local3dGear();
+  gearChanged();
   changed();
 }
 
@@ -254,6 +267,7 @@ function setOn(on: boolean): void {
     why = null;
     void stations.stop();
   }
+  gearChanged();
   changed();
 }
 
@@ -264,6 +278,8 @@ async function remove(): Promise<void> {
   await stations.stop();
   builder = null;
   why = null;
+  pendingGear = [];
+  gearChanged();
   for (const name of LEFT_BEHIND) await fs.rm(path.join(work(), name), { recursive: true, force: true }).catch(() => undefined);
   measured = { at: -Infinity, bytes: 0 };
   changed();

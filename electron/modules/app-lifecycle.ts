@@ -30,6 +30,7 @@ import { initLocation, stopLocation } from './location/location-manager';
 import { initCompass, destroyCompass } from './location/compass-window';
 import { initPlaceTitle } from './title/place-title';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
+import { registerDisplays } from './display';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { startMemoryWatch } from './memory-watch';
 import { registerMapSharePrompt } from './map-share-prompt';
@@ -380,6 +381,7 @@ async function onReady() {
   // Star Citizen game telemetry (local gRPC API) + Game.log diff tracker
   try {
     registerTelemetryIpc();
+    registerDisplays();
     initTelemetry();
     startTelemetryPageFeed();
     startMemoryWatch();
