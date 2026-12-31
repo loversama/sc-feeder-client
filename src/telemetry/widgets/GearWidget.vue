@@ -3,6 +3,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import MoreList from '../parts/MoreList.vue';
 import TlPanel from '../parts/TlPanel.vue';
+import WeightTag from '../../components/WeightTag.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
 import { gearFit, gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE, wornLabel, type GearForm, type GearRow } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
@@ -125,13 +126,13 @@ function open(cls?: string): void {
         >
           <span v-if="!fit.form && modelled(r.cls)" class="pic"><WeaponShot :cls="r.cls!" size="worn" @none="without(r.cls!)" /></span>
           <dt class="tl-k">{{ r.label }}</dt>
-          <dd><span>{{ r.name }}</span></dd>
+          <dd><WeightTag :cls="r.cls" /><span class="nm">{{ r.name }}</span></dd>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
         </div>
       </dl>
       <MoreList v-else-if="worn.length" class="pieces" label="" title="Armour and pack">
         <template #line><b class="tl-k">Armour</b> {{ armour.length ? `${armour.length} ${armour.length > 1 ? 'pieces' : 'piece'}` : 'not known' }}<span v-if="setName">, {{ setName }}</span></template>
-        <p v-for="r in worn" :key="r.slot" class="line"><span class="tl-k">{{ r.label }}</span> <a v-if="pageOf(r.cls)" href="#" @click.prevent="open(r.cls)">{{ r.name }}</a><template v-else>{{ r.name }}</template>{{ note(r) }}</p>
+        <p v-for="r in worn" :key="r.slot" class="line"><span class="tl-k">{{ r.label }}</span> <WeightTag :cls="r.cls" /> <a v-if="pageOf(r.cls)" href="#" @click.prevent="open(r.cls)">{{ r.name }}</a><template v-else>{{ r.name }}</template>{{ note(r) }}</p>
       </MoreList>
     </div>
   </TlPanel>
@@ -143,6 +144,12 @@ p { margin: 0; }
 dl { margin: 0; }
 dl > div { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; grid-template-areas: 'k n w'; align-items: center; column-gap: 8px; min-height: 25px; border-bottom: 1px solid var(--tl-line-soft); }
 dt { grid-area: k; margin: 0; }
+/* the weight stands directly before the name, in the room after the slot's word, so the name keeps its place and width */
+.worn dd { position: relative; }
+.worn dd :deep(.wt) { position: absolute; left: -20px; top: calc(50% - 7px); }
+/* a little less space between letters: the longest word here (Backpack) stays clear of its tag */
+.gw dt.tl-k { letter-spacing: 0.08em; }
+.lost :deep(.wt) { opacity: 0.55; }
 dd { grid-area: n; margin: 0; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--tl-strong); overflow-wrap: anywhere; }
 em { grid-area: w; }
 small { grid-area: w; font-size: 11.5px; color: var(--tl-faint); white-space: nowrap; }
@@ -155,7 +162,7 @@ dl > div.arm.long { min-height: 60px; }
 .link { cursor: pointer; }
 .link:hover, .link:focus-visible { background: color-mix(in srgb, var(--tl-acc) 16%, transparent); }
 [tabindex]:focus-visible { outline: 2px solid var(--tl-acc); outline-offset: -2px; }
-.link dd span::after { content: '›'; margin-left: 6px; color: var(--tl-acc); }
+.link dd span:not(.wt)::after { content: '›'; margin-left: 6px; color: var(--tl-acc); }
 @media (pointer: coarse) { .link { min-height: 44px; } }
 .empty dd, .unknown dd, .lost dd { color: var(--tl-faint); font-weight: 400; }
 .tier { color: var(--tier); }
@@ -172,6 +179,9 @@ h4 { margin: 12px 0 2px; }
 .f0 > dl.worn { flex: 2 0 auto; display: grid; grid-auto-rows: minmax(42px, 1fr); column-gap: 14px; }
 .f0 > dl.worn > div { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto 1fr; grid-template-areas: 'p . .' 'p k w' 'p n w' 'p . .'; column-gap: 10px; }
 .f0 dl.worn dt { line-height: 14px; }
+/* the word above its name: the tags make a column of their own before the names */
+.f0 dl.worn dd { padding-left: 20px; }
+.f0 dl.worn dd :deep(.wt) { left: 0; }
 .f0 dl.worn dd { line-height: 16px; }
 .f0 dl.worn em { grid-area: w; }
 .f0 dl.worn .pic { position: relative; min-height: 42px; align-self: stretch; justify-self: stretch; max-width: none; height: auto; min-height: 0; }
@@ -188,13 +198,17 @@ h4 { margin: 12px 0 2px; }
 .f2 dl > div.arm, .f2 dl > div.arm.long { min-height: 40px; }
 .f2 .pic, .f2 .long .pic { max-width: 96px; height: 34px; }
 .f2 dl.hurt > div, .f2 dl.worn > div { min-height: 20px; }
-.f2 dl.worn dd, .f2 dl.hurt dd, .f3 dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f2 dl.hurt dd, .f3 dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the name is what shortens, never the tag */
+.f2 dl.worn dd .nm { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a weapon's name stays whole, on two lines if it has to */
 .f2 .arms dd { line-height: 15px; }
 @container g (min-width: 460px) {
   .f2 dl.worn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
   .f2 dl.worn > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'k k' 'n w'; align-content: center; min-height: 34px; }
   .f2 dl.worn dt { line-height: 12px; }
+  .f2 dl.worn dd { padding-left: 20px; }
+  .f2 dl.worn dd :deep(.wt) { left: 0; }
 }
 /* smallest: words only */
 .f3 dl > div { min-height: 22px; }

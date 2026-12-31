@@ -7,6 +7,7 @@ import CamsShape from '../cams/CamsShape.vue';
 import Local3dButton from '../../local3d/Local3dButton.vue';
 import { kitKnown, kitShows } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
+import { armourWeight, WEIGHT_WORDS } from '../../../shared/telemetry/armour-weight';
 
 const { own, kit, now, body, personBody, setBody, realColours, wornAt } = useTelemetry();
 /** THEIR body while you look at somebody, never yours. */
@@ -14,10 +15,10 @@ const shownBody = computed(() => (own.value ? body.value : personBody.value));
 const classes = computed(() => Object.values(kit.value?.slots ?? {}).flatMap((item) => (item?.cls ? [item.cls] : [])));
 /** On the large page: the most the figure's box is high, px. */
 const most = inject<ComputedRef<number | undefined>>('tlFigure', computed(() => undefined));
-/** The weight of the armour worn, read from the chest piece's class; '' = not known. */
+/** The weight of the armour worn, the chest piece's; '' = not known. */
 const armour = computed(() => {
-  const m = /_(light|medium|heavy)_/.exec(kit.value?.slots.core?.cls.toLowerCase() ?? '');
-  return m ? `${m[1]} armour` : '';
+  const w = armourWeight(kit.value?.slots.core?.cls);
+  return w ? `${WEIGHT_WORDS[w].toLowerCase()} armour` : '';
 });
 /** Beside the body switch a narrow panel has no room for "Your character". */
 const who = ref<HTMLElement | null>(null);
