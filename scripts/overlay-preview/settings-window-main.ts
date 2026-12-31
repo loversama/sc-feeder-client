@@ -26,7 +26,7 @@ const linuxRoot = '/home/player/Games/star-citizen/drive_c/Program Files/Roberts
 const minutesAgo = (m: number) => Date.now() - m * 60_000;
 
 const invokeFixtures: Record<string, unknown> = {
-  'displays:state': { on: true, problem: '', pairing: false, waiting: [], displays: [{ id: 'd1', name: 'iCUE XENEON EDGE', addedAt: 1798700000000, connected: true, acts: true }, { id: 'd2', name: 'Hearth', addedAt: 1798700000000, connected: false, acts: false }] },
+  'displays:state': { on: true, problem: '', pairing: false, waiting: [], displays: [{ id: 'd1', name: 'iCUE XENEON EDGE', addedAt: 1798700000000, connected: true, acts: true }, { id: 'd2', name: 'Desk display', addedAt: 1798700000000, connected: false, acts: false }] },
   'channels:get': {
     mode: 'root',
     root: 'C:/Program Files/Roberts Space Industries/StarCitizen',
