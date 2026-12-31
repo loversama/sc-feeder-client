@@ -1,5 +1,6 @@
 import { IpcRendererEvent } from 'electron';
 import { KillEvent } from '../shared/types';
+import type { SignInResult } from '../shared/sign-in-words';
 
 // Re-define a more specific Profile type for the API, matching loggedInUser structure
 interface UserProfile {
@@ -199,9 +200,12 @@ export interface LogMonitorApi {
   // These are accessed via invoke() method with specific channels
 
   // Auth Actions
-  authLogin: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  authLoginInBrowser: () => Promise<{ success: boolean; error?: string; cancelled?: boolean }>;
+  authLogin: (identifier: string, password: string) => Promise<SignInResult>;
+  authLoginInBrowser: () => Promise<SignInResult>;
   authCancelBrowserLogin: () => Promise<void>;
+  authOpenBrowserAgain: () => Promise<boolean>;
+  authCopyBrowserLink: () => Promise<boolean>;
+  onBrowserNotOpened: (callback: () => void) => () => void;
   authLogout: () => Promise<boolean>;
   authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; displayName?: string | null; userId: string | null; loginLost: boolean }>;
   authGetAccessToken: () => Promise<string | null>; // May deprecate in favor of authGetTokens
@@ -215,7 +219,6 @@ export interface LogMonitorApi {
   authLoginSuccess: () => Promise<void>;
   authContinueAsGuest: () => Promise<void>;
   authCloseLoginWindow: () => Promise<void>;
-  authResizeLoginWindow: (newHeight: number) => Promise<boolean>;
 
   // --- New WebContentsView Architecture API ---
   

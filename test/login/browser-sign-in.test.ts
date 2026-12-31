@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { get } from 'node:http';
-import { cancelBrowserSignIn, signInThroughBrowser, type BrowserAnswer } from '../../electron/modules/browser-sign-in';
+import { browserSignInUrl, cancelBrowserSignIn, openBrowserAgain, signInThroughBrowser, type BrowserAnswer } from '../../electron/modules/browser-sign-in';
 
 const CODE = 'c'.repeat(43);
 const ask = (url: string, headers: Record<string, string> = {}) =>
@@ -32,6 +32,7 @@ test('the website gets a port, a challenge and a state; the right answer gives t
   const s = await begin();
   assert.equal(s.at.origin + s.at.pathname, 'https://voidlog.gg/login/app');
   assert.ok(Number(s.port) >= 1024);
+  assert.equal(s.at.searchParams.get('with'), 'discord');
   const res = await ask(s.local());
   assert.equal(res.status, 200);
   assert.match(res.body, /postMessage\('voidlog-app-signed-in',"https:\/\/voidlog\.gg"\)/);
@@ -77,4 +78,29 @@ test('begun twice: the first ends, the second works', async () => {
 
 test('no browser to open', async () => {
   assert.equal((await signInThroughBrowser('https://voidlog.gg', async () => { throw new Error('none'); })).kind, 'no-browser');
+});
+
+test('opened again: the same page of the same sign-in, and only while one is waiting', async () => {
+  assert.equal(await openBrowserAgain(), false);
+  const opened: string[] = [];
+  const answer = signInThroughBrowser('https://voidlog.gg', async (u) => void opened.push(u));
+  while (!opened.length) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(await openBrowserAgain(), true);
+  assert.equal(opened.length, 2);
+  assert.equal(opened[0], opened[1]);
+  cancelBrowserSignIn();
+  assert.equal((await answer).kind, 'cancelled');
+  assert.equal(await openBrowserAgain(), false);
+  assert.equal(opened.length, 2);
+});
+
+test('no browser, but the page can take the address there: the sign-in stays open', async () => {
+  let told = 0;
+  const answer = signInThroughBrowser('https://voidlog.gg', async () => { throw new Error('none'); }, undefined, () => void told++);
+  while (!told) await new Promise((r) => setTimeout(r, 5));
+  const at = new URL(browserSignInUrl()!);
+  assert.equal(await openBrowserAgain(), false);
+  assert.equal((await ask(`http://127.0.0.1:${at.searchParams.get('port')}/?${new URLSearchParams({ code: CODE, state: at.searchParams.get('state')! })}`)).status, 200);
+  assert.equal((await answer).kind, 'code');
+  assert.equal(browserSignInUrl(), null);
 });
