@@ -8,6 +8,8 @@
  *    alone opens nothing:
  *  - without a key a display gets a four-digit number and nothing else, only while Settings is adding displays, and the
  *    player allows it there. No window ever opens because something connected.
+ *  - a paired display only reads. Setting the route or a marker needs a switch of its own in Settings, off for every new
+ *    display, looked up again for every message.
  * Another program running as the same Windows user could read this app's files anyway; this does not protect against it.
  *
  * No Electron import: tested with real sockets in test/display.
@@ -15,14 +17,17 @@
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { ASKS, DISPLAY_PATH, DISPLAY_PORT, readMessage, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
+import { ACTS, ACT_TEXT_MAX, ASKS, DISPLAY_PATH, DISPLAY_PORT, isGated, readMessage, TEXT_MAX, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
 import type { Socket } from 'node:net';
-import type { DisplayAnswers } from './answers';
+import type { DisplayActs } from './acts';
+import type { Answer, DisplayAnswers } from './answers';
 import type { DisplayStore } from './store';
 
 export type LinkDeps = {
   store: DisplayStore;
   answers: Pick<DisplayAnswers, 'ask'>;
+  /** Without it no display can do anything. */
+  acts?: Pick<DisplayActs, 'read' | 'act'>;
   /** Whole state of the player's own telemetry. */
   whole: () => OwnFrame | null;
   /** Follow it: called with true while a display shows something. Frames come in through `push`. */
@@ -49,6 +54,7 @@ export const UNSENT_MAX = 16 * 1024 * 1024;
 export const MAX_ASKS = 32;
 const BEAT_MS = 20_000;
 const CLOSE_MS = 2000;
+const RETRY_MS = 5000;
 
 type Link = { ws: WebSocket; id: number; name: string; code: string; display: string | null; shown: boolean; owed: boolean; alive: boolean; count: number; since: number; asks: number; /** its Origin is "null", as a hidden frame of any website says too */ vague: boolean; hello: NodeJS.Timeout | null };
 
@@ -70,7 +76,11 @@ export class DisplayLink {
   #pairUntil: NodeJS.Timeout | null = null;
   #beat: NodeJS.Timeout | null = null;
   #problem = '';
-  #unsaved = '';
+  /** What could not be written, each until it is: by display, '' for a new one. */
+  #unsaved = new Map<string, string>();
+  /** Permissions taken away that the file does not know of yet. */
+  #unwritten = new Set<string>();
+  #again: NodeJS.Timeout | null = null;
   #opening: Promise<void> = Promise.resolve();
   #following = false;
 
@@ -87,7 +97,9 @@ export class DisplayLink {
 
   setOn(on: boolean): Promise<void> {
     this.#on = on;
+    this.#unsaved.delete('');
     if (!on) this.#endPairing();
+    if (!on && this.#unwritten.size) this.#writeRevoked(); // the app may be closing
     return this.#sync();
   }
   stop(): Promise<void> {
@@ -97,14 +109,15 @@ export class DisplayLink {
   state(): DisplayState {
     const links = [...this.#links];
     return {
-      on: this.#on, problem: this.#problem || this.#unsaved, pairing: !!this.#pairUntil,
+      on: this.#on, problem: this.#problem || ([...this.#unsaved.values()][0] ?? ''), pairing: !!this.#pairUntil,
       waiting: links.filter((l) => l.code).map(({ id, name, code }) => ({ id, name, code })),
-      displays: this.#d.store.list.map(({ id, name, addedAt }) => ({ id, name, addedAt, connected: links.some((l) => l.display === id) })),
+      displays: this.#d.store.list.map(({ id, name, addedAt, acts }) => ({ id, name, addedAt, acts: acts === true, connected: links.some((l) => l.display === id) })),
     };
   }
 
   /** The player opens or ends "Add a display". It ends by itself after a while. */
   async pair(on: boolean): Promise<void> {
+    this.#unsaved.delete('');
     if (!on || !this.#on) {
       this.#endPairing();
     } else {
@@ -123,9 +136,9 @@ export class DisplayLink {
     let added: { id: string; key: string };
     try {
       added = this.#d.store.add(l.name);
-      this.#unsaved = '';
+      this.#written('');
     } catch (err) {
-      this.#unsaved = 'The display could not be saved. Try again.';
+      this.#unsaved.set('', 'The display could not be saved. Try again.');
       this.#d.warn?.(`Could not save the display: ${(err as Error).message}`);
       return false;
     }
@@ -139,13 +152,61 @@ export class DisplayLink {
     for (const l of [...this.#links]) if (l.display === display) this.#refuse(l, 'removed');
     try {
       this.#d.store.remove(display);
-      this.#unsaved = '';
+      this.#written(display);
     } catch (err) {
-      this.#unsaved = 'The display could not be removed. Try again.';
+      this.#unsaved.set(display, 'The display could not be removed. Try again.');
       this.#d.warn?.(`Could not remove the display: ${(err as Error).message}`);
     }
     await this.#sync();
     this.#d.changed?.();
+  }
+
+  /** The player lets this display set the route and own markers, or no longer. */
+  setActs(display: string, on: boolean): void {
+    try {
+      this.#d.store.setActs(display, on);
+      this.#written(display);
+    } catch (err) {
+      this.#unsaved.set(display, 'The change could not be saved. Try again.');
+      // taken away at once all the same (store.ts), and written as soon as it can be
+      if (!on) this.#unwritten.add(display);
+      this.#retry();
+      this.#d.warn?.(`Could not save what a display may do: ${(err as Error).message}`);
+    }
+    for (const l of this.#links) if (l.display === display) this.#send(l, { t: 'may', acts: this.#acts(l) });
+    this.#d.changed?.();
+  }
+
+  /** A save went through: `key`'s own trouble is over, and the file has every permission as it is now. */
+  #written(key: string): void {
+    this.#unsaved.delete(key);
+    for (const id of this.#unwritten) this.#unsaved.delete(id);
+    this.#unwritten.clear();
+  }
+  #writeRevoked(): void {
+    const [id] = this.#unwritten;
+    try {
+      if (id) this.#d.store.setActs(id, false);
+      this.#written(id ?? '');
+      this.#d.changed?.();
+    } catch {
+      this.#retry();
+    }
+  }
+  #retry(): void {
+    if (!this.#unwritten.size || this.#again) return;
+    this.#again = setTimeout(() => {
+      this.#again = null;
+      if (this.#unwritten.size) this.#writeRevoked();
+    }, RETRY_MS);
+    this.#again.unref?.();
+  }
+
+  #may(l: Link): boolean {
+    return this.#on && l.ws.readyState === l.ws.OPEN && !!this.#d.acts && !!l.display && this.#d.store.list.some((d) => d.id === l.display && d.acts === true);
+  }
+  #acts(l: Link) {
+    return this.#may(l) ? ACTS : [];
   }
 
   /** A change of the player's own telemetry, for every display that is on screen. */
@@ -178,7 +239,7 @@ export class DisplayLink {
   }
 
   async #open(): Promise<void> {
-    const wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
+    const wss = new WebSocketServer({ noServer: true, maxPayload: ACT_TEXT_MAX, perMessageDeflate: false });
     const problems: string[] = [];
     // "localhost" is either of the two, and Chromium tries both
     for (const host of ['127.0.0.1', '::1']) {
@@ -262,12 +323,18 @@ export class DisplayLink {
         l.since = now;
         l.count = 0;
       }
-      const m = binary || ++l.count > MESSAGES_PER_10S ? null : readMessage(String(data));
+      const text = binary || ++l.count > MESSAGES_PER_10S ? '' : String(data);
+      const m = text.length > (l.display ? ACT_TEXT_MAX : TEXT_MAX) ? null : readMessage(text);
       if (!m) return ws.terminate();
       if (m.t === 'hello') this.#hello(l, m.key, m.name);
       else if (!l.display) ws.terminate(); // nothing before the key
       else if (m.t === 'show') this.#show(l, m.on);
-      else void this.#answer(l, m.id, m.what, m.tag, m.who, m.file);
+      else if (m.t === 'do') void this.#answer(l, m.id, async () => (this.#may(l) ? this.#d.acts!.act(m.what, m.value, () => this.#may(l)) : { status: 403 }));
+      else void this.#answer(l, m.id, async () => {
+        if (!isGated(m.what)) return this.#d.answers.ask(m.what, m.tag, m.who, m.file);
+        const a: Answer = this.#may(l) ? await this.#d.acts!.read(m.what) : { status: 403 };
+        return this.#may(l) ? a : { status: 403 };
+      });
     });
     ws.on('close', () => {
       if (l.hello) clearTimeout(l.hello);
@@ -304,7 +371,7 @@ export class DisplayLink {
   #welcome(l: Link, display: string): void {
     l.code = '';
     l.display = display;
-    this.#send(l, { t: 'ok', app: this.#d.appVersion, asks: ASKS });
+    this.#send(l, { t: 'ok', app: this.#d.appVersion, asks: ASKS, acts: this.#acts(l) });
     this.#d.changed?.();
   }
 
@@ -327,11 +394,11 @@ export class DisplayLink {
     }
   }
 
-  async #answer(l: Link, id: number, what: Parameters<DisplayAnswers['ask']>[0], tag: string, who: string, file: string): Promise<void> {
+  async #answer(l: Link, id: number, get: () => Promise<Answer>): Promise<void> {
     const full = () => l.ws.bufferedAmount > UNSENT_MAX;
     if (l.asks >= MAX_ASKS || full()) return this.#send(l, { t: 're', id, status: 503 });
     l.asks++;
-    const a = await this.#d.answers.ask(what, tag, who, file).finally(() => l.asks--);
+    const a = await get().catch((): Answer => ({ status: 502 })).finally(() => l.asks--);
     if (!l.display || l.ws.readyState !== l.ws.OPEN) return; // removed meanwhile
     if (full()) return this.#send(l, { t: 're', id, status: 503 });
     if (!a.bytes) return this.#send(l, { t: 're', id, status: a.status, ...(a.body === undefined ? {} : { body: a.body }) });
