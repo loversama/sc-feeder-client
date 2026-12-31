@@ -439,8 +439,8 @@ window.voidlogTelemetry = {
   setOnTop: async (on) => on,
   onPopoutChanged: () => () => {},
 };
-// user.cfg set by hand (&scene=cfgoff, then the button): write-protected, or &cfg=refused
-const CFG_FILES = ['LIVE', 'PTU'].map((channel) => ({ channel, active: channel === 'LIVE', path: `C:\\Program Files\\Roberts Space Industries\\StarCitizen\\${channel}\\user.cfg`, exists: channel === 'LIVE', readOnly: channel === 'LIVE', enabled: false, triggerEnabled: false }));
+// user.cfg set by hand (&scene=cfgoff, then the button): write-protected, &cfg=refused, or &cfg=found
+const CFG_FILES = ['LIVE', 'PTU'].map((channel) => ({ channel, active: channel === 'LIVE', path: `C:\\Program Files\\Roberts Space Industries\\StarCitizen\\${channel}\\user.cfg`, exists: channel === 'LIVE' || q.get('cfg') === 'found', readOnly: channel === 'LIVE', enabled: q.get('cfg') === 'found', triggerEnabled: false }));
 (window as any).logMonitorApi = {
   invoke: async (ch: string) => {
     if (ch === 'telemetry:cfg-manual') return CFG_FILES;

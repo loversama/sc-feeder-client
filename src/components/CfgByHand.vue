@@ -96,13 +96,13 @@ onUnmounted(() => {
         <span class="ch">{{ f.channel }}</span>
         <span class="where">
           <span class="path">{{ f.path }}</span>
-          <span v-if="!f.exists" class="new">Not there yet: create it, named user.cfg (not user.cfg.txt).</span>
+          <span v-if="!f.exists && !has(f)" class="new">Not there yet: create it, named user.cfg (not user.cfg.txt).</span>
         </span>
         <span v-if="has(f)" class="ok">The line is there</span>
         <button v-else type="button" @click="open(f.path)">Open folder</button>
       </li>
     </ul>
-    <p class="how">Open the file in a text editor, add the line (or change it, if it is there with another value), save, then restart the game.</p>
+    <p v-if="done.length < files.length" class="how">Open the file in a text editor, add the line (or change it, if it is there with another value), save, then restart the game.</p>
     <p v-if="reason === 'refused' && windows" class="how">If it can’t be saved there: start Notepad with “Run as administrator” and open the file from it, or copy the file to the desktop, change the copy and drag it back; Windows then asks.</p>
     <div v-if="forMe.length" class="for-me">
       <button type="button" class="main" :disabled="busy" @click="addForMe">Add it for me</button>
