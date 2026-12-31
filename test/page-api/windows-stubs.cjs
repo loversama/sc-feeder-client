@@ -47,7 +47,8 @@ class BrowserWindow {
   close() { this.emit('close'); this.gone = true; for (const f of this.heard.get('destroyed') ?? []) f(); this.emit('closed'); }
 }
 
-const main = { isDestroyed: () => false, webContents: { id: 1, sent: [], send(ch, x) { this.sent.push([ch, x]); }, isDestroyed: () => false } };
+/** The big window: nowhere on screen unless a test puts it somewhere (`main.box`). */
+const main = { box: null, isDestroyed: () => false, isVisible: () => !!main.box, isMinimized: () => false, getBounds: () => ({ ...main.box }), webContents: { id: 1, sent: [], send(ch, x) { this.sent.push([ch, x]); }, isDestroyed: () => false } };
 
 module.exports = {
   handlers, files, world, main,

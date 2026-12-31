@@ -26,3 +26,39 @@ export function besides(want: Rect, others: readonly Rect[], area: Rect): Rect {
     }
   return want;
 }
+
+/** Narrower than this, a window beside another one is no use. */
+export const MIN_BESIDE = 600;
+
+/**
+ * A place for a new window that covers none of `taken` (the app's other windows), or null when no screen has room.
+ * `areas`: the screens' work areas, the one to try first in front. On each, right of the first taken window before
+ * left of it.
+ */
+export function roomBeside(size: { width: number; height: number }, taken: readonly Rect[], areas: readonly Rect[]): Rect | null {
+  for (const area of areas) {
+    const end = area.x + area.width;
+    // the stretches of this screen, left to right, that no window reaches into
+    const used = taken
+      .filter((r) => r.x < end && r.x + r.width > area.x && r.y < area.y + area.height && r.y + r.height > area.y)
+      .sort((a, b) => a.x - b.x);
+    const gaps: Array<{ from: number; to: number }> = [];
+    let from = area.x;
+    for (const r of used) {
+      if (r.x - from >= MIN_BESIDE) gaps.push({ from, to: r.x });
+      from = Math.max(from, r.x + r.width);
+    }
+    if (end - from >= MIN_BESIDE) gaps.push({ from, to: end });
+    if (!gaps.length) continue;
+    const first = taken[0];
+    const right = first ? gaps.find((g) => g.from >= first.x + first.width) : undefined;
+    const gap = right ?? gaps[gaps.length - 1];
+    const width = Math.min(size.width, gap.to - gap.from);
+    const height = Math.min(size.height, area.height);
+    // against the window it stands beside: the left edge of its stretch, or the right edge when it is left of it
+    const leftOfFirst = !!first && gap.to <= first.x;
+    const y = Math.max(area.y, Math.min(first?.y ?? area.y + (area.height - height) / 2, area.y + area.height - height));
+    return { x: Math.round(leftOfFirst ? gap.to - width : gap.from), y: Math.round(y), width, height };
+  }
+  return null;
+}

@@ -36,6 +36,7 @@ after(() => getTelemetryPopouts().forEach(({ win }) => (win as any).close()));
 beforeEach(() => {
   for (const { win } of getTelemetryPopouts()) (win as any).close();
   files.get('window-places').windows = {};
+  main.box = null;
   main.webContents.sent.length = 0;
 });
 
@@ -58,6 +59,23 @@ test('a new window opens on the tab shown where the button was clicked, beside t
   assert.deepEqual([win(3).box.x - win(2).box.x, win(3).box.y - win(2).box.y], [32, 32]);
   assert.equal(call(win(1), 'take-pending'), null);
   assert.deepEqual(call(win(2), 'take-pending'), { ...person });
+});
+
+const over = (a: any, b: any) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+test('new windows leave the main window in sight where the screen has room, and stay there after a restart', () => {
+  // screen 2560 wide
+  main.box = { x: 0, y: 40, width: 1200, height: 900 };
+  button('pilot');
+  button('crew');
+  const boxes = [1, 2].map((n) => win(n).getBounds());
+  assert.deepEqual(boxes[0], { x: 1200, y: 40, width: 1280, height: 800 });
+  assert.ok(!over(boxes[0], main.box) && boxes.every((b) => !over(b, main.box)));
+  // no room left for a third: a little off the newest one
+  button('log');
+  assert.deepEqual([win(3).box.x - boxes[1].x, win(3).box.y - boxes[1].y], [32, 32]);
+  restart();
+  assert.deepEqual([1, 2].map((n) => win(n).getBounds()), boxes);
 });
 
 test('each window keeps its own person, place and "on top"', async () => {

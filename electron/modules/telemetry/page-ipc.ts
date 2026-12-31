@@ -24,7 +24,7 @@ import { openWikiWindow, registerWikiWindowIpc } from '../wiki-window';
 import { placeLink } from '../../../shared/places';
 import { hasSavedPlace, keepPlace, noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { monitorOf } from '../../../shared/window-places';
-import { besides, freeSlot, telemetryKey } from '../../../shared/telemetry/windows';
+import { besides, freeSlot, roomBeside, telemetryKey } from '../../../shared/telemetry/windows';
 import { getActiveChannelName } from '../channel-manager';
 import { diagnoseGame, getGameDetection, isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
 import { figureBody } from '../body-choice-app';
@@ -596,6 +596,38 @@ function toFront(win: BrowserWindow): void {
 }
 
 /**
+ * A window with a saved place goes there, moved a little only when another one stands exactly there. A new one goes
+ * beside the app's windows where a screen has room, so that they all stay in sight; else a little off the newest one.
+ * true = it was put somewhere, not left where trackWindow had it.
+ */
+function placeNew(win: BrowserWindow, others: BrowserWindow[]): boolean {
+  const open = others.map((w) => w.getNormalBounds());
+  if (hasSavedPlace(win)) {
+    const want = win.getNormalBounds();
+    const at = besides(want, open, monitorOf(want, screen.getAllDisplays()).workArea);
+    if (at === want) return false;
+    win.setBounds(at);
+    return true;
+  }
+  const inSight = (w: BrowserWindow | null): w is BrowserWindow => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
+  const big = getWebContentWindow();
+  const main = inSight(big) ? [big.getBounds()] : [];
+  const feed = getMainWindow();
+  const small = inSight(feed) ? [feed.getBounds()] : [];
+  const displays = screen.getAllDisplays();
+  const home = monitorOf(main[0] ?? small[0] ?? win.getNormalBounds(), displays);
+  const areas = [home, ...displays.filter((d) => d !== home)].map((d) => d.workArea);
+  // the feed is kept in sight too where that leaves room, the big window before it
+  const size = win.getNormalBounds();
+  const room = main.length || small.length ? (roomBeside(size, [...main, ...small, ...open], areas) ?? (main.length ? roomBeside(size, [...main, ...open], areas) : null)) : null;
+  const newest = others[others.length - 1];
+  if (!room && !newest) return false;
+  const want = newest?.getNormalBounds();
+  win.setBounds(room ?? besides(want!, open, monitorOf(want!, displays).workArea));
+  return true;
+}
+
+/**
  * The page in a window of its own, with its own size, position, tab and player, up to four of them. Without a
  * `slot` the next free number opens; with all open, the newest comes to the front.
  */
@@ -631,14 +663,7 @@ export function openTelemetryPopout(o: { slot?: number; tab?: string; person?: T
   popouts.set(slot, win);
   keepGround(win, '#0b0b0e');
   const show = trackWindow(win, key, { min: { width: 380, height: 600 } });
-  // never exactly on top of another one: beside its own saved place, or beside the newest one
-  if (newest) {
-    const open = others.map((p) => p.win.getNormalBounds());
-    const want = hasSavedPlace(win) ? win.getNormalBounds() : newest.getNormalBounds();
-    const area = monitorOf(want, screen.getAllDisplays()).workArea;
-    const at = besides(want, open, area);
-    if (!hasSavedPlace(win) || at !== want) win.setBounds(at);
-  }
+  const placed = placeNew(win, others.map((p) => p.win));
   attachTitlebarToWindow(win);
   const dev = process.env['VITE_DEV_SERVER_URL'];
   const query: Record<string, string> = { ...(slot > 1 ? { w: String(slot) } : {}), ...(o.tab ? { tab: o.tab } : {}) };
@@ -648,7 +673,7 @@ export function openTelemetryPopout(o: { slot?: number; tab?: string; person?: T
   win.once('ready-to-show', () => {
     show();
     // where it was put is kept at once, so that it comes back there also when it is never moved
-    if (slot > 1) keepPlace(win);
+    if (placed) keepPlace(win);
   });
   const tell = () => {
     const w = getWebContentWindow();

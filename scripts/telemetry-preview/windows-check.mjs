@@ -2,7 +2,7 @@
  * The separate Telemetry windows in the built app: opens one, two and four beside the main window, says what the
  * whole app holds and uses with each, closes one, restarts, and takes a picture. Made-up data, a fake game, a
  * throwaway profile; software drawing. Linux:
- *   xvfb-run -a -s "-screen 0 5760x1440x24" node scripts/telemetry-preview/windows-check.mjs <outDir>
+ *   xvfb-run -a -s "-screen 0 4800x1440x24" node scripts/telemetry-preview/windows-check.mjs <outDir>
  */
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
@@ -77,7 +77,7 @@ const connect = async (t) => {
 };
 const pagesOf = async (re) => (await targets()).filter((t) => re.test(t.url));
 const find = (re) => until(`window ${re}`, async () => (await targets()).find((t) => re.test(t.url)), 45_000).then(connect);
-const shot = (name) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-draw_mouse', '0', '-video_size', process.env.SCREEN ?? '5760x1440', '-i', process.env.DISPLAY, '-frames:v', '1', path.join(out, `${name}.png`)]);
+const shot = (name) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-draw_mouse', '0', '-video_size', process.env.SCREEN ?? '4800x1440', '-i', process.env.DISPLAY, '-frames:v', '1', path.join(out, `${name}.png`)]);
 
 
 /** The app's own processes: what they hold (PSS, shared memory counted once) and their CPU over `ms`. */
@@ -144,8 +144,10 @@ await another('Log', 2);
 await tab(main, 'Pilot');
 await measure('main window + 2');
 check('the main window still shows Telemetry', await main.eval(`!!document.querySelector('.tl-panel') && !/own window\./.test(document.body.innerText)`));
-// side by side at the right edge, clear of the main window on a wide enough screen
-for (const [n, x] of [[1, 1710], [2, 850]]) await (await nth(n)).eval(`window.moveTo(screen.width - ${x}, 80); window.resizeTo(840, 1200)`);
+const box = (w) => w.eval(`[screenX, screenY, outerWidth, outerHeight]`);
+const over = (a, b) => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
+const boxes = [await box(main), await box(await nth(1)), await box(await nth(2))];
+check('both opened clear of the main window and of each other', !over(boxes[1], boxes[0]) && !over(boxes[2], boxes[0]) && !over(boxes[1], boxes[2]), JSON.stringify(boxes));
 await sleep(2500);
 shot('main-and-two');
 await another('Minimal', 3);
