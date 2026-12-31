@@ -487,7 +487,7 @@ const closeMenu = () => {
                   @click="handleCommand('login')"
                   class="action-button login-button"
                 >
-                  Login
+                  Sign in
                 </button>
                 <button 
                   @click="handleRegister"
@@ -503,7 +503,7 @@ const closeMenu = () => {
                 @click="handleCommand('logout')"
                 class="action-button logout-button"
               >
-                Logout
+                Sign out
               </button>
               
               <!-- Close button -->

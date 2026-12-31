@@ -430,32 +430,30 @@ onUnmounted(() => {
 // Account Methods - redirect to main app for authentication
 const handleLoginRedirect = async () => {
   try {
-    setStatus('Opening login window...');
     await window.logMonitorApi.authShowLogin();
-    setStatus('Login window opened. Please complete authentication in the popup.');
   } catch (error) {
     console.error('Failed to open login window:', error);
-    setStatus('Error opening login window. Please try using the main application window.');
+    setStatus('The sign-in window did not open.');
   }
 };
 
 const handleLogout = async () => {
      if (!window.logMonitorApi?.authLogout) {
-        setStatus('Logout error: API bridge missing.');
+        setStatus('Signing out did not work.');
         return;
      }
      try {
-        setStatus('Logging out...');
+        setStatus('Signing out…');
         const success = await window.logMonitorApi.authLogout();
         if (success) {
            await updateAuthStatus();
-           setStatus('Logged out successfully.');
+           setStatus('Signed out.');
         } else {
-           setStatus('Logout failed.');
+           setStatus('Signing out did not work.');
         }
      } catch (err: any) {
          console.error('Logout IPC error:', err);
-         setStatus('Logout error.');
+         setStatus('Signing out did not work.');
      }
 };
 
@@ -824,7 +822,7 @@ const toggleLaunchOnStartup = async () => {
             <SettingsCard v-else-if="userState.isAuthenticated" title="Signed in" tone="success" anchor="account">
               <template #description>Signed in as <b class="s-strong">{{ userState.displayName || userState.username || 'Unknown' }}</b>. Every VOIDLOG window shares this sign-in.</template>
               <SettingRow label="Sign out" help="Signs out of VOIDLOG.GG in every window.">
-                <el-button type="danger" @click="handleLogout">Log out</el-button>
+                <el-button type="danger" @click="handleLogout">Sign out</el-button>
               </SettingRow>
             </SettingsCard>
 

@@ -103,9 +103,10 @@ declare global {
       rescanLog: () => Promise<boolean>;
 
       // Auth Actions (Add these)
-      authLogin: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
-      authLoginInBrowser: () => Promise<{ success: boolean; error?: string; cancelled?: boolean }>;
+      authLogin: (identifier: string, password: string) => Promise<import('../shared/sign-in-words').SignInResult>;
+      authLoginInBrowser: () => Promise<import('../shared/sign-in-words').SignInResult>;
       authCancelBrowserLogin: () => Promise<void>;
+      authOpenBrowserAgain: () => Promise<boolean>;
       authLogout: () => Promise<boolean>;
       authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; displayName?: string | null; userId: string | null }>;
 

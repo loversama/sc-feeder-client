@@ -1,9 +1,11 @@
 import { ipcRenderer, contextBridge, IpcRendererEvent } from 'electron' // Added IpcRendererEvent
 import { dressPage } from './theme-dress';
+import type { SignInResult } from '../shared/sign-in-words';
 import type { KillEvent } from '../shared/types'; // For onKillFeedEvent - Corrected path
 
 // the search dropdown and the 3D question lie see-through over the window
-dressPage({ seeThrough: /\/(search-drop|local3d-ask)\.html$/.test(location.pathname) });
+// the sign-in window always wears VOIDLOG's own colours
+if (!location.pathname.endsWith('/login.html')) dressPage({ seeThrough: /\/(search-drop|local3d-ask)\.html$/.test(location.pathname) });
 
 // --- The app's look (modules/theme.ts) ---
 contextBridge.exposeInMainWorld('voidlogTheme', {
@@ -254,9 +256,10 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   rescanLog: (): Promise<boolean> => ipcRenderer.invoke('rescan-log'),
 
   // Auth Actions
-  authLogin: (identifier: string, password: string): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('auth:login', identifier, password),
-  authLoginInBrowser: (): Promise<{ success: boolean; error?: string; cancelled?: boolean }> => ipcRenderer.invoke('auth:browser-login'),
+  authLogin: (identifier: string, password: string): Promise<SignInResult> => ipcRenderer.invoke('auth:login', identifier, password),
+  authLoginInBrowser: (): Promise<SignInResult> => ipcRenderer.invoke('auth:browser-login'),
   authCancelBrowserLogin: (): Promise<void> => ipcRenderer.invoke('auth:browser-login-cancel'),
+  authOpenBrowserAgain: (): Promise<boolean> => ipcRenderer.invoke('auth:browser-login-again'),
   authLogout: (): Promise<boolean> => ipcRenderer.invoke('auth:logout'),
   authGetStatus: (): Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }> => ipcRenderer.invoke('auth:getStatus'),
   authGetAccessToken: (): Promise<string | null> => ipcRenderer.invoke('auth:getAccessToken'),
@@ -280,7 +283,6 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   authLoginSuccess: (): Promise<void> => ipcRenderer.invoke('auth:loginSuccess'),
   authContinueAsGuest: (): Promise<void> => ipcRenderer.invoke('auth:continueAsGuest'),
   authCloseLoginWindow: (): Promise<void> => ipcRenderer.invoke('auth:closeLoginWindow'),
-  authResizeLoginWindow: (newHeight: number): Promise<boolean> => ipcRenderer.invoke('auth:resize-login-window', newHeight),
 
   // --- New WebContentsView Architecture API ---
   
