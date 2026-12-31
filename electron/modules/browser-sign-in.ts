@@ -15,20 +15,23 @@ export type BrowserAnswer =
 
 let turn = 0;
 let endWaiting: (() => void) | null = null;
-let openPage: (() => Promise<unknown>) | null = null;
+let waiting: { url: string; open: () => Promise<unknown> } | null = null;
 
 export function cancelBrowserSignIn(): void {
   turn++;
   endWaiting?.();
   endWaiting = null;
-  openPage = null;
+  waiting = null;
 }
 
 /** The same page once more, for a player who closed it. False when no sign-in is waiting or the browser doesn't open. */
 export async function openBrowserAgain(): Promise<boolean> {
-  if (!openPage) return false;
-  return openPage().then(() => true, () => false);
+  if (!waiting) return false;
+  return waiting.open().then(() => true, () => false);
 }
+
+/** The address of that page, for a player whose browser we can't open. */
+export const browserSignInUrl = (): string | null => waiting?.url ?? null;
 
 /** What the browser shows once we have the code. It tells the website's tab, and takes the code out of its history. */
 function page(site: string, nonce: string): string {
@@ -44,7 +47,7 @@ p{margin:0}
 <script nonce="${nonce}">history.replaceState(null,'','/');if(window.opener){window.opener.postMessage('voidlog-app-signed-in',${JSON.stringify(site)});setTimeout(()=>window.close(),1500)}</script>`;
 }
 
-export async function signInThroughBrowser(siteUrl: string, open: (url: string) => Promise<unknown>, waitMs = BROWSER_WAIT_MS): Promise<BrowserAnswer> {
+export async function signInThroughBrowser(siteUrl: string, open: (url: string) => Promise<unknown>, waitMs = BROWSER_WAIT_MS, /** Given: we go on waiting when the browser doesn't open, the player can take the address there. */ notOpened?: () => void): Promise<BrowserAnswer> {
   cancelBrowserSignIn();
   const mine = turn;
   const wanted = () => mine === turn;
@@ -100,11 +103,11 @@ export async function signInThroughBrowser(siteUrl: string, open: (url: string) 
   };
   endWaiting = () => end('cancelled');
   const timer = setTimeout(() => end('timeout'), waitMs);
-  const show = () => open(`${siteUrl}/login/app?${new URLSearchParams({ port: String(port), challenge, state })}`);
-  openPage = show;
-  show().catch(() => end('no-browser'));
+  const url = `${siteUrl}/login/app?${new URLSearchParams({ port: String(port), challenge, state })}`;
+  waiting = { url, open: () => open(url) };
+  waiting.open().catch(() => (notOpened ? wanted() && notOpened() : end('no-browser')));
   const answer = await answered;
   clearTimeout(timer);
-  if (wanted()) endWaiting = openPage = null;
+  if (wanted()) endWaiting = waiting = null;
   return answer;
 }

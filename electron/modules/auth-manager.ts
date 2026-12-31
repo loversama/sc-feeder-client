@@ -1,10 +1,10 @@
 import { isOwnPage, pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
-import { cancelBrowserSignIn, openBrowserAgain, signInThroughBrowser } from './browser-sign-in';
+import { browserSignInUrl, cancelBrowserSignIn, openBrowserAgain, signInThroughBrowser } from './browser-sign-in';
 import { ownName } from '../../shared/own-name';
 import { reasonOf, reasonOfError, type SignInResult } from '../../shared/sign-in-words';
 import Store from './settings-store';
 import * as logger from './logger';
-import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor, shell } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
+import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor, shell, clipboard } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
 import os from 'node:os'; // Import os module for hostname
 import { v4 as uuidv4 } from 'uuid';
 import { connectToServer, disconnectFromServer } from './server-connection'; // Import connection functions
@@ -599,10 +599,10 @@ async function completeLogin(data: any): Promise<SignInResult> {
 const SIGN_IN_MS = 20_000;
 
 /** Sign in on the website, in the player's own browser; we get a one-use code back and swap it for a login. */
-export async function loginInBrowser(open: (url: string) => Promise<unknown>): Promise<SignInResult> {
+export async function loginInBrowser(open: (url: string) => Promise<unknown>, notOpened?: () => void): Promise<SignInResult> {
     if (getOfflineMode()) return { success: false, reason: 'offline' };
     try {
-        const answer = await signInThroughBrowser(siteUrl(), open);
+        const answer = await signInThroughBrowser(siteUrl(), open, undefined, notOpened);
         if (answer.kind !== 'code') {
             if (answer.kind === 'cancelled') return { success: false, cancelled: true };
             return { success: false, reason: answer.kind === 'timeout' ? 'too-long' : 'no-browser' };
@@ -831,7 +831,7 @@ export function registerAuthIpcHandlers(): void {
         // the sign-in window floats on top: out of the browser's way while the player is there
         const win = BrowserWindow.fromWebContents(event.sender);
         win?.setAlwaysOnTop(false);
-        const result = await loginInBrowser((url) => shell.openExternal(url));
+        const result = await loginInBrowser((url) => shell.openExternal(url), () => event.sender.isDestroyed() || event.sender.send('auth:browser-not-opened'));
         if (win && !win.isDestroyed()) {
             if (result.success && win.isMinimized()) win.restore();
             win.setAlwaysOnTop(true);
@@ -846,6 +846,11 @@ export function registerAuthIpcHandlers(): void {
 
     ipcMain.handle('auth:browser-login-cancel', () => cancelBrowserSignIn());
     ipcMain.handle('auth:browser-login-again', () => openBrowserAgain());
+    ipcMain.handle('auth:browser-login-copy', () => {
+        const url = browserSignInUrl();
+        if (url) clipboard.writeText(url);
+        return !!url;
+    });
 
     ipcMain.handle('auth:login', async (_event, identifier, password) => {
         try {

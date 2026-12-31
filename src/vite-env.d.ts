@@ -107,6 +107,8 @@ declare global {
       authLoginInBrowser: () => Promise<import('../shared/sign-in-words').SignInResult>;
       authCancelBrowserLogin: () => Promise<void>;
       authOpenBrowserAgain: () => Promise<boolean>;
+      authCopyBrowserLink: () => Promise<boolean>;
+      onBrowserNotOpened: (callback: () => void) => () => void;
       authLogout: () => Promise<boolean>;
       authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; displayName?: string | null; userId: string | null }>;
 

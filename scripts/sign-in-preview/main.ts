@@ -12,6 +12,7 @@ const note = (name: string, ...args: unknown[]) => void s.calls.push([name, ...a
 w.logMonitorApi = new Proxy(
   {
     authLoginInBrowser: () => (note('browser'), reply(s.browser)),
+    onBrowserNotOpened: (cb: () => void) => ((w.standIn.notOpened = cb), () => {}),
     authCancelBrowserLogin: async () => (note('cancel'), s.answer({ success: false, cancelled: true })),
     authLogin: (id: string) => (note('login', id), reply(s.login)), // never the password
   } as Record<string, unknown>,

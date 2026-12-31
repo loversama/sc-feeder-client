@@ -49,6 +49,11 @@ async function main() {
   check((await p.focus()) === 'h-browser', 'Discord: the heading is read out', await p.focus());
   await p.click('Open the browser again');
   check((await p.calls('authOpenBrowserAgain')) === 1 && (await p.calls('browser')) === 1, 'the browser opens again, in the same sign-in');
+  check(await p.has('Opened again'), 'and the button says so');
+  await p.click('Copy the link');
+  check((await p.has('Link copied')) && (await p.calls('authCopyBrowserLink')) === 1, 'the link can be copied');
+  await p.js(`standIn.notOpened()`);
+  check((await p.has('The browser didn’t open')) && (await p.calls('browser')) === 1, 'no browser: says so and goes on waiting');
   await p.click('Cancel');
   check(await p.has('Continue with Discord'), 'Cancel leads back');
   check((await p.calls('cancel')) === 1 && !(await p.js(`!!document.querySelector('[role=alert]')`)), 'Cancel is no fault');

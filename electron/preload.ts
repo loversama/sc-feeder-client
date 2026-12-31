@@ -260,6 +260,12 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   authLoginInBrowser: (): Promise<SignInResult> => ipcRenderer.invoke('auth:browser-login'),
   authCancelBrowserLogin: (): Promise<void> => ipcRenderer.invoke('auth:browser-login-cancel'),
   authOpenBrowserAgain: (): Promise<boolean> => ipcRenderer.invoke('auth:browser-login-again'),
+  authCopyBrowserLink: (): Promise<boolean> => ipcRenderer.invoke('auth:browser-login-copy'),
+  onBrowserNotOpened: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('auth:browser-not-opened', listener);
+    return () => ipcRenderer.removeListener('auth:browser-not-opened', listener);
+  },
   authLogout: (): Promise<boolean> => ipcRenderer.invoke('auth:logout'),
   authGetStatus: (): Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }> => ipcRenderer.invoke('auth:getStatus'),
   authGetAccessToken: (): Promise<string | null> => ipcRenderer.invoke('auth:getAccessToken'),

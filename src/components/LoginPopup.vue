@@ -3,7 +3,7 @@
  * The sign-in window. Discord goes through the player's own browser, email and password stay in here, and the app works
  * without an account. Always in VOIDLOG's own colours, whatever look the other windows wear.
  */
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, nextTick, onUnmounted, reactive, ref } from 'vue';
 import { signInWords, type SignInReason, type SignInResult } from '../../shared/sign-in-words';
 
 type Step = 'start' | 'email' | 'browser' | 'done';
@@ -13,7 +13,9 @@ const step = ref<Step>('start');
 const reason = ref<SignInReason | null>(null);
 const busy = ref<'email' | 'guest' | null>(null);
 const name = ref('');
-const again = ref(false);
+const notOpened = ref(false);
+/** What the last button in the waiting step did, shown for a moment. */
+const did = ref<'opened' | 'copied' | null>(null);
 const form = reactive({ identifier: '', password: '' });
 const shown = ref(false);
 const missing = ref<'identifier' | 'password' | null>(null);
@@ -23,7 +25,7 @@ const mail = ref<HTMLButtonElement>();
 const identifier = ref<HTMLInputElement>();
 const password = ref<HTMLInputElement>();
 
-const heading = computed(() => ({ start: 'Sign in', email: 'Sign in with email', browser: 'Waiting for your browser', done: 'Signed in' })[step.value]);
+const heading = computed(() => ({ start: 'Sign in', email: 'Sign in with email', browser: notOpened.value ? 'The browser didn’t open' : 'Waiting for your browser', done: 'Signed in' })[step.value]);
 
 /** The keyboard goes where the player goes on; the heading when there is only something to read. */
 async function go(to: Step, focus: () => HTMLElement | undefined) {
@@ -45,7 +47,8 @@ let attempt = 0;
 async function withDiscord() {
   const mine = ++attempt;
   reason.value = null;
-  again.value = false;
+  did.value = null;
+  notOpened.value = false;
   void go('browser', () => title.value);
   const r: SignInResult = await api.authLoginInBrowser().catch(() => ({ success: false }));
   if (r.success) return finish(r); // also when Cancel came a moment too late: the player is signed in
@@ -61,11 +64,19 @@ function cancelBrowser() {
 }
 
 let quiet: ReturnType<typeof setTimeout> | undefined;
-async function openAgain() {
-  again.value = await api.authOpenBrowserAgain().catch(() => false);
+function say(what: 'opened' | 'copied') {
+  did.value = what;
   clearTimeout(quiet);
-  quiet = setTimeout(() => (again.value = false), 4000);
+  quiet = setTimeout(() => (did.value = null), 4000);
 }
+async function openAgain() {
+  notOpened.value = !(await api.authOpenBrowserAgain().catch(() => false));
+  if (!notOpened.value) say('opened');
+}
+async function copyLink() {
+  if (await api.authCopyBrowserLink().catch(() => false)) say('copied');
+}
+onUnmounted(api.onBrowserNotOpened(() => (notOpened.value = true)));
 
 function withEmail() {
   reason.value = null;
@@ -165,9 +176,10 @@ function escape() {
           </form>
 
           <template v-else-if="step === 'browser'">
-            <button type="button" class="btn line" @click="openAgain">Open the browser again</button>
+            <button type="button" class="btn line" @click="openAgain">{{ did === 'opened' ? 'Opened again' : 'Open the browser again' }}</button>
+            <button type="button" class="btn line" @click="copyLink">{{ did === 'copied' ? 'Link copied' : 'Copy the link' }}</button>
             <button type="button" class="btn bare" @click="cancelBrowser">Cancel</button>
-            <p class="sr" role="status">{{ again ? 'The browser was opened again' : '' }}</p>
+            <p class="sr" role="status">{{ notOpened ? 'The browser didn’t open' : did === 'opened' ? 'Opened again' : did === 'copied' ? 'Link copied' : '' }}</p>
           </template>
 
           <p v-else class="who" role="status">{{ name }}</p>
