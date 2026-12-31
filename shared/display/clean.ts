@@ -191,6 +191,8 @@ function cleanPosition(raw: unknown): Obj {
   };
 }
 
+/** What says that somebody is down, dead or up again: all a display needs of the party's timeline. */
+const CONDITION = /^(game_actor|player)_(downed|dead|respawn|spawn|revived)$/;
 /** The live board of an org or of the party. */
 export function cleanBoard(body: unknown, key: KeyOf, party = false): Obj {
   const b = obj(body);
@@ -200,7 +202,9 @@ export function cleanBoard(body: unknown, key: KeyOf, party = false): Obj {
       fps: number(p.fps) ?? 0, channel: words(p.channel, 12), snapshot: cleanSnapshot(p.snapshot, key),
       ...(party ? { you: p.you === true, position: cleanPosition(p.position) } : {}),
     })),
-    ...(party ? {} : { timeline: cleanEvents(b.timeline, key), alerts: cleanEvents(b.alerts, key) }),
+    ...(party
+      ? { timeline: cleanEvents(list(b.timeline, 200).filter((e) => CONDITION.test(String(e.type))), key).map((e) => ({ ...e, summary: '', data: {} })) }
+      : { timeline: cleanEvents(b.timeline, key), alerts: cleanEvents(b.alerts, key) }),
   };
 }
 

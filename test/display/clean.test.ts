@@ -98,6 +98,10 @@ test('boards, rosters and cams name nobody by an account id, and stay consistent
   assert.equal(board.players[0].position, undefined);
   assert.equal(party.players[0].position.place.id, cleanPlace({ id: 'microtech' })!.id);
   assert.equal(party.players[0].position.trip.remainingM, 1);
+  // of the party's timeline only who is down, dead or up again, without its words
+  const event = (type: string) => ({ id: type, userId: 'user-0001', type, at, severity: 'alert', summary: 'said in full', data: { to: 'somewhere' } });
+  const down = cleanBoard({ players: [], timeline: ['game_actor_downed', 'player_respawn', 'jump_started', 'balance_changed', 'log_line'].map(event) }, key, true) as { timeline: Array<Record<string, unknown>> };
+  assert.deepEqual(down.timeline.map((e) => [e.type, e.summary, e.data, e.userId]), [['game_actor_downed', '', {}, me], ['player_respawn', '', {}, me]]);
 });
 
 test('odd answers do not break it', () => {
