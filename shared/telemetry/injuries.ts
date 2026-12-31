@@ -2,10 +2,11 @@
  * Which body parts the game last reported as injured, from Game.log. Pure and without imports.
  * Feed every line of the current session, from its first; `reader.injuries` is the result.
  *
- * A part that is absent means nothing is known about it, never that it is fine. The game writes nothing for most
- * treatments (5.0 has no line), so an old report runs out by itself (`currentInjuries`), and a new body or a death
- * drops all. The medical bed's notice clears nothing: the bed refills health, the injuries stay. They may be treated
- * there though, so what was reported before a notice the telemetry says nothing about runs out by age again.
+ * A part that is absent means nothing is known about it, never that it is fine. A treatment in the med bed writes a
+ * line naming the parts (MED BED HEAL), but not every way of healing does, so an old report also runs out by itself
+ * (`currentInjuries`), and a new body or a death drops all. The medical bed's notice clears nothing: the bed refills
+ * health, the injuries stay until treated. They may be treated there though, so what was reported before a notice the
+ * telemetry says nothing about runs out by age again.
  *
  * The game's own telemetry is the better witness where it is on: it lowers the maximum health while somebody is
  * injured. While a fresh reading says so, nothing runs out and a new body line clears nothing; once the maximum is
@@ -28,7 +29,7 @@ export const TREATED_MS = 3000;
 export const REPORT_WAIT_MS = 10_000;
 
 const PARTS: Record<string, BodyPart> = { Head: 'head', Torso: 'torso', 'Left arm': 'armL', 'Right arm': 'armR', 'Left leg': 'legL', 'Right leg': 'legR' };
-/** The names in the med bed's own line (written up to 4.10). */
+/** The names in the med bed's own line. */
 const TREATED: Record<string, BodyPart> = { head: 'head', torso: 'torso', leftArm: 'armL', rightArm: 'armR', leftLeg: 'legL', rightLeg: 'legR' };
 
 const INJURY = '"(?:Minor|Moderate|Severe) Injury Detected - (Head|Torso|Left arm|Right arm|Left leg|Right leg) - Tier ([123]) ';
