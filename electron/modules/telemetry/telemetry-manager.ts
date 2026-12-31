@@ -36,7 +36,8 @@ import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes, isTestB
 import { loadTelemetryRoot } from './telemetry-client';
 import { gameFilesStamp, PassphraseChoice, readGamePassphrases, readGameSetup } from './passphrase';
 import { isGameRunning } from '../game-state';
-import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
+import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag } from './user-cfg';
+import { enableKeyInCfgFile, type CfgWrite } from './cfg-write';
 import { kitStore } from '../kit-live';
 import { liveGear } from '../../../shared/telemetry/live-gear';
 import { figureBody } from '../body-choice-app';
@@ -371,6 +372,7 @@ export async function getUserCfgStatus(): Promise<UserCfgStatus & { channels: Ch
 }
 
 export async function readUserCfgStatus(p: string): Promise<UserCfgStatus> {
+  cfgPaths.add(p);
   try {
     const text = await fsp.readFile(p, 'utf8');
     return { path: p, exists: true, enabled: cfgFlag(text, TELEMETRY_CFG_KEY), triggerEnabled: cfgFlag(text, TRIGGER_CFG_KEY) };
@@ -387,7 +389,7 @@ export async function readUserCfgStatus(p: string): Promise<UserCfgStatus> {
 export async function enableTelemetryInUserCfg(
   channel: string | 'all' = 'all',
   key: string = TELEMETRY_CFG_KEY,
-): Promise<{ path: string; changed: boolean; backup?: string; results: Array<{ channel: string; path: string; changed: boolean; backup?: string }> }> {
+): Promise<CfgWrite & { results: Array<CfgWrite & { channel: string }> }> {
   const t = getChannelTracker();
   const list = t?.channels ?? [];
   const targets = list.length
@@ -407,22 +409,19 @@ export async function enableKeyInCfgFiles(targets: Array<{ channel: string; path
   return { changed: results.some((r) => r.changed), results };
 }
 
-async function enableInCfgFile(p: string, channel: string, key: string): Promise<{ path: string; changed: boolean; backup?: string }> {
-  // Only ENOENT means "new file"; any other read error throws (never overwrite without a backup).
-  const { text } = await readCfgForEdit(p, (f) => fsp.readFile(f, 'utf8'));
-  const { text: next, changed } = enableCfgFlag(text, key);
-  if (!changed) return { path: p, changed: false };
-  let backup: string | undefined;
-  if (text) {
-    backup = `${p}.${new Date().toISOString().replace(/[:.]/g, '-')}.bak`;
-    await fsp.writeFile(backup, text);
-  }
-  await fsp.writeFile(p, next);
+async function enableInCfgFile(p: string, channel: string, key: string): Promise<CfgWrite> {
+  cfgPaths.add(p);
+  const r = await enableKeyInCfgFile(p, key, { warn: (m) => logger.warn(MODULE_NAME, m), error: (m) => logger.error(MODULE_NAME, m) });
+  if (!r.changed) return r;
   logger.info(MODULE_NAME, `Enabled ${key} in ${p}`);
   const what = key === TELEMETRY_CFG_KEY ? 'Telemetry' : 'Game control';
   pushDebugEvent({ source: 'system', type: 'user_cfg', summary: `${what} enabled in ${channel} user.cfg` });
-  return { path: p, changed: true, backup };
+  return r;
 }
+
+/** The user.cfg files the app has shown: the only ones a page may open the folder of or ask about. */
+const cfgPaths = new Set<string>();
+export const isShownCfgPath = (p: unknown): p is string => typeof p === 'string' && cfgPaths.has(p);
 
 // --- state for overlay + settings page ----------------------------------------
 

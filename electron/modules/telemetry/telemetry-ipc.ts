@@ -1,5 +1,5 @@
 /** IPC for telemetry / overlay / Game.log diff (used by the Settings page). */
-import { app, ipcMain, dialog, shell } from 'electron';
+import { app, clipboard, ipcMain, dialog, shell } from 'electron';
 import * as logger from '../logger';
 import { getCurrentLogPath } from '../config-manager';
 import type { TelemetrySettings } from '../config-manager';
@@ -10,6 +10,7 @@ import {
   applyTelemetrySettings,
   getTelemetryRecorder,
   enableTelemetryInUserCfg,
+  isShownCfgPath,
   getLogDiffTracker,
   getOverlayState,
   getUserCfgStatus,
@@ -24,6 +25,9 @@ import { applyPartyOverlaySettings, getPartyOverlayFeed, listPartyOverlayDisplay
 import { renderMarkdown } from '../log-diff/log-diff-tracker';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import fs from 'node:fs';
+import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY } from './user-cfg';
+import { cfgFilesWith } from './cfg-write';
 
 const MODULE_NAME = 'TelemetryIPC';
 
@@ -106,6 +110,17 @@ export function registerTelemetryIpc(): void {
       return { ok: false, error: (err as Error).message };
     }
   });
+
+  // For the player who adds the line by hand. Only files the app itself has shown, only our two lines.
+  const cfgKey = (k: unknown) => (k === TRIGGER_CFG_KEY ? TRIGGER_CFG_KEY : TELEMETRY_CFG_KEY);
+  ipcMain.handle('telemetry:cfg-copy-line', (_e, key?: unknown) => clipboard.writeText(`${cfgKey(key)}=1`));
+  ipcMain.handle('telemetry:cfg-open-folder', async (_e, p?: unknown) => {
+    if (!isShownCfgPath(p)) return false;
+    if (fs.existsSync(p)) shell.showItemInFolder(p);
+    else return !(await shell.openPath(path.dirname(p)));
+    return true;
+  });
+  ipcMain.handle('telemetry:cfg-check', (_e, paths?: unknown, key?: unknown) => cfgFilesWith(Array.isArray(paths) ? paths.filter(isShownCfgPath) : [], cfgKey(key)));
 
   ipcMain.handle('logdiff:get-report', () => getLogDiffTracker()?.report() ?? null);
   ipcMain.handle('logdiff:export', async () => {

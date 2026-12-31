@@ -7,6 +7,7 @@ import { PICK_KEYS, droppedKeyNote } from '../../shared/location/keys';
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
 import SettingRow from './settings/SettingRow.vue';
+import CfgByHand from './CfgByHand.vue';
 
 type Settings = {
   telemetryEnabled: boolean;
@@ -197,13 +198,22 @@ async function save(patch: Partial<Settings>) {
   syncDrafts();
 }
 
+/** The files shown with the line to add by hand, after a refusal or because the player asked. */
+const byHand = ref<{ files: Array<{ channel: string; path: string }>; refused: boolean } | null>(null);
+async function cfgFound() {
+  cfg.value = await api.invoke('telemetry:user-cfg-status');
+}
+
 async function enableCfg(channel: string = 'all') {
   busy.value = true;
   try {
     const r = await api.invoke('telemetry:enable-user-cfg', channel);
     if (r?.ok) {
       const done = (r.results ?? []).filter((x: any) => x.changed).map((x: any) => x.channel);
-      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. ${live.value?.gameRunning ? 'In the running game, switch on Options > Comms, FOIP, VR & Head Tracking > Game Telemetry.' : 'Now start the game.'}` : 'Already enabled in user.cfg');
+      const refused = (r.results ?? []).filter((x: any) => x.byHand).map((x: any) => ({ channel: x.channel, path: x.path }));
+      byHand.value = refused.length ? { files: refused, refused: true } : null;
+      if (done.length) ElMessage.success(`Enabled in ${done.join(', ')}. ${live.value?.gameRunning ? 'In the running game, switch on Options > Comms, FOIP, VR & Head Tracking > Game Telemetry.' : 'Now start the game.'}`);
+      else if (!refused.length) ElMessage.success('Already enabled in user.cfg');
     }
     else ElMessage.error(`Could not update user.cfg: ${r?.error ?? 'unknown error'}`);
     cfg.value = await api.invoke('telemetry:user-cfg-status');
@@ -273,14 +283,18 @@ onUnmounted(() => clearInterval(timer));
           <span v-if="c.enabled" class="cfg-state s-ok" data-test="cfg-enabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>Enabled</span>
           <template v-else>
             <span class="cfg-state s-warn">{{ c.exists ? 'Not enabled' : 'No user.cfg yet' }}</span>
-            <el-button size="small" type="primary" :disabled="busy" @click="enableCfg(c.channel)">Enable</el-button>
+            <span class="cfg-acts">
+              <el-button size="small" type="primary" :disabled="busy" @click="enableCfg(c.channel)">Add it for me</el-button>
+              <el-button size="small" @click="byHand = { files: [{ channel: c.channel, path: c.path }], refused: false }">Set it up by hand</el-button>
+            </span>
           </template>
         </div>
       </div>
       <div v-if="(cfg?.channels?.length ?? 0) > 1" class="s-actions">
         <el-button size="small" :disabled="cfg?.channels.every((c) => c.enabled) || busy" @click="enableCfg('all')">Enable in all channels</el-button>
       </div>
-      <p class="s-note">Adds <code>server.game.telemetry.enabled=1</code> to each channel's user.cfg, next to its Game.log (a timestamped .bak copy is kept). Channels are detected from your Star Citizen folder (General settings).</p>
+      <CfgByHand v-if="byHand" :files="byHand.files" :refused="byHand.refused" @found="cfgFound" @close="byHand = null" />
+      <p class="s-note">Adds <code>server.game.telemetry.enabled=1</code> to each channel's user.cfg, next to its Game.log (a timestamped .bak copy is kept; a write-protected file stays write-protected). Channels are detected from your Star Citizen folder (General settings).</p>
     </SettingsCard>
 
     <!-- Sharing -->
@@ -531,6 +545,8 @@ onUnmounted(() => clearInterval(timer));
 .cfg-name.s-ok { color: #4ade80; }
 .cfg-path, .rec-file { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--th-dim, #a1a1ae); cursor: default; }
 .rec-file { display: block; }
+.cfg-acts { display: inline-flex; gap: 8px; white-space: nowrap; }
+.cfg-acts :deep(.el-button + .el-button) { margin-left: 0; }
 .cfg-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .cfg-state svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .cfg-row > .cfg-state.s-ok { grid-column: 3 / 5; justify-self: end; }

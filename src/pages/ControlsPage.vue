@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CfgByHand from '../components/CfgByHand.vue';
 /**
  * Game Controls: trigger Star Citizen actions on the player's own game through the local
  * telemetry API (TriggerGameAction). Local only; nothing here is sent to VOIDLOG.GG.
@@ -178,12 +179,24 @@ async function pickGameFolder() {
   if (!r.ok && !r.canceled) pushToast({ ok: false, code: 'ERROR', action: 'user.cfg', label: 'Star Citizen folder', message: r.error ?? 'Not a Star Citizen folder', sent: false, at: Date.now() });
 }
 
+/** The files shown with the line to add by hand, after a refusal or because the player asked. */
+const cfgByHand = ref<{ files: Array<{ channel: string; path: string }>; refused: boolean } | null>(null);
+async function cfgFound() {
+  if (api) applyState(await api.getState());
+}
+function byHandFromPreview() {
+  const files = cfgPreview.value?.files.filter((f) => !f.alreadyEnabled) ?? [];
+  cfgPreview.value = null;
+  cfgByHand.value = files.length ? { files, refused: false } : null;
+}
+
 async function enableCfg() {
   if (!api || !cfgPreview.value) return;
   const token = cfgPreview.value.token;
   cfgPreview.value = null;
   const r = await api.enableTriggerInUserCfg(token);
-  pushToast({ ok: r.ok, code: r.ok ? 'OK' : 'ERROR', action: 'user.cfg', label: 'user.cfg', message: r.ok ? 'Game control enabled in user.cfg. Restart Star Citizen to apply.' : `Could not update user.cfg: ${r.error}`, sent: false, at: Date.now() });
+  cfgByHand.value = r.byHand?.length ? { files: r.byHand, refused: true } : null;
+  if (!cfgByHand.value) pushToast({ ok: r.ok, code: r.ok ? 'OK' : 'ERROR', action: 'user.cfg', label: 'user.cfg', message: r.ok ? 'Game control enabled in user.cfg. Restart Star Citizen to apply.' : `Could not update user.cfg: ${r.error}`, sent: false, at: Date.now() });
   applyState(await api.getState());
 }
 
@@ -414,11 +427,13 @@ const ago = (t: number) => {
       </div>
     </div>
 
+    <CfgByHand v-if="cfgByHand" :files="cfgByHand.files" :refused="cfgByHand.refused" cfg-key="server.game.telemetry.trigger.actions.enabled" @found="cfgFound" @close="cfgByHand = null" />
+
     <!-- user.cfg confirm -->
     <div v-if="cfgPreview" class="modal-back" @click.self="cfgPreview = null">
       <div class="modal modal-wide">
         <h3>Enable game control in user.cfg</h3>
-        <p class="muted">This line will be added (or an existing value changed to 1). A dated <code>.bak</code> copy of each existing file is saved first. Restart Star Citizen afterwards.</p>
+        <p class="muted">This line will be added (or an existing value changed to 1). A dated <code>.bak</code> copy of each existing file is saved first; a write-protected file stays write-protected. Restart Star Citizen afterwards.</p>
         <pre class="cfg-line">{{ cfgPreview.line }}</pre>
         <div class="cfg-root" :class="{ warn: cfgPreview.source === 'default' }">
           <span v-if="cfgPreview.source === 'default'">No Star Citizen folder is configured yet, so this is the default install path. Pick your folder if the game is elsewhere.</span>
@@ -434,6 +449,7 @@ const ago = (t: number) => {
         </ul>
         <div class="modal-actions">
           <button class="btn-ghost" @click="cfgPreview = null">Cancel</button>
+          <button class="btn-ghost" :disabled="cfgPreview.files.every((f) => f.alreadyEnabled)" @click="byHandFromPreview">Set it up by hand</button>
           <button class="btn-primary" :disabled="cfgPreview.files.every((f) => f.alreadyEnabled)" @click="enableCfg">Write to user.cfg</button>
         </div>
       </div>

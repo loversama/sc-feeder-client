@@ -60,7 +60,8 @@ export type VoidlogControlApi = {
   checkHotkey(action: string, accelerator: string): Promise<string | null>;
   userCfgPreview(): Promise<UserCfgPreview>;
   selectGameRoot(): Promise<{ ok: boolean; canceled?: boolean; error?: string; preview: UserCfgPreview }>;
-  enableTriggerInUserCfg(token: string): Promise<{ ok: boolean; error?: string; changed?: boolean }>;
+  /** `byHand`: files the system would not let us write. */
+  enableTriggerInUserCfg(token: string): Promise<{ ok: boolean; error?: string; changed?: boolean; byHand?: Array<{ channel: string; path: string }> }>;
   onEvent(cb: (e: ControlEvent) => void): () => void;
 };
 
