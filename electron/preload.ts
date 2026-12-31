@@ -888,7 +888,7 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     return () => ipcRenderer.removeListener('telemetry-page:live-changed', l);
   },
   people: () => ipcRenderer.invoke('telemetry-page:people'),
-  watch: (person: unknown) => ipcRenderer.invoke('telemetry-page:watch', person),
+  watch: (person: unknown, resting?: boolean) => ipcRenderer.invoke('telemetry-page:watch', person, resting === true),
   onPerson: (cb: (f: unknown) => void) => {
     const l = (_e: IpcRendererEvent, f: unknown) => cb(f);
     ipcRenderer.on('telemetry-page:person', l);
@@ -947,7 +947,7 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
       return () => ipcRenderer.removeListener('telemetry-page:wall-event', l);
     },
   },
-  popout: () => ipcRenderer.invoke('telemetry-page:popout'),
+  popout: (tab?: string, person?: unknown) => ipcRenderer.invoke('telemetry-page:popout', tab, person),
   popoutState: () => ipcRenderer.invoke('telemetry-page:popout-state'),
   setOnTop: (on: boolean) => ipcRenderer.invoke('telemetry-page:on-top', on === true),
   onPopoutChanged: (cb: (open: boolean) => void) => {
