@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { formatMoney } from '../../shared/feed-view';
+import WeightTag from '../components/WeightTag.vue';
 import { periodView, PERIOD_LABEL, type MoneyEntry, type Period, type SpendingSummary } from '../../shared/spending';
 import { followSpending, freshRows } from '../../shared/spending-live';
 
@@ -189,7 +190,7 @@ const when = (iso: string) => {
           <section class="panel" data-test="top-earnings">
             <h3>Biggest earnings</h3>
             <div v-for="r in view.topEarnings" :key="r.id" class="line">
-              <span class="name" :title="tagOf(r) ? `${r.label} (${tagOf(r)})` : r.label">{{ r.label }}</span><span class="num good">+{{ uec(r.amount) }}</span>
+              <span class="named"><span class="name" :title="tagOf(r) ? `${r.label} (${tagOf(r)})` : r.label">{{ r.label }}</span><WeightTag :cls="'cls' in r ? r.cls : undefined" /></span><span class="num good">+{{ uec(r.amount) }}</span>
             </div>
             <p v-if="!view.topEarnings.length" class="none">{{ tracking ? 'No income in this period.' : 'Unknown until telemetry is on.' }}</p>
           </section>
@@ -205,14 +206,14 @@ const when = (iso: string) => {
           <section class="panel" data-test="top-purchases">
             <h3>Biggest purchases</h3>
             <div v-for="r in view.topPurchases" :key="r.id" class="line">
-              <span class="name" :title="tagOf(r) ? `${r.label} (${tagOf(r)})` : r.label">{{ r.label }}</span><span class="num">−{{ uec(r.amount) }}</span>
+              <span class="named"><span class="name" :title="tagOf(r) ? `${r.label} (${tagOf(r)})` : r.label">{{ r.label }}</span><WeightTag :cls="'cls' in r ? r.cls : undefined" /></span><span class="num">−{{ uec(r.amount) }}</span>
             </div>
             <p v-if="!view.topPurchases.length" class="none">No purchases in this period.</p>
           </section>
           <section v-for="g in [{ title: 'Where it went', rows: view.shops }, { title: 'What cost the most', rows: view.items }]" :key="g.title" class="panel">
             <h3>{{ g.title }}</h3>
             <div v-for="r in g.rows" :key="r.name" class="line">
-              <span class="name" :title="r.name">{{ r.name }}</span><span class="num">{{ uec(r.total) }}</span>
+              <span class="named"><span class="name" :title="r.name">{{ r.name }}</span><WeightTag :cls="r.cls" /></span><span class="num">{{ uec(r.total) }}</span>
             </div>
             <p v-if="!g.rows.length" class="none">No shop purchases in this period.</p>
           </section>
@@ -232,7 +233,7 @@ const when = (iso: string) => {
         <p v-if="undo" class="note">{{ undo.text }} <button class="link" @click="undoAnswer">Undo</button></p>
         <div v-for="e in lines.slice(0, shown)" :key="e.id" class="row" :class="{ estimate: e.estimate, fresh: fresh.has(e.id) }">
           <span class="when">{{ when(e.timestamp) }}</span>
-          <span class="what"><span class="label-text" :title="e.label">{{ e.label }}</span><span v-if="e.service === 'possible'" class="sub ask" title="The game does not say what this was for (missiles and ammo are never in its data)">Ship services? <button class="link" @click="answer(e, 'yes')">Yes, it was</button><button class="link" @click="answer(e, 'no')">No</button></span><span v-else-if="e.detail || (e.shop && e.kind === 'shop')" class="sub" :title="e.detail">{{ e.detail || e.shop }}</span></span>
+          <span class="what"><span class="named"><span class="label-text" :title="e.label">{{ e.label }}</span><WeightTag :cls="e.cls" /></span><span v-if="e.service === 'possible'" class="sub ask" title="The game does not say what this was for (missiles and ammo are never in its data)">Ship services? <button class="link" @click="answer(e, 'yes')">Yes, it was</button><button class="link" @click="answer(e, 'no')">No</button></span><span v-else-if="e.detail || (e.shop && e.kind === 'shop')" class="sub" :title="e.detail">{{ e.detail || e.shop }}</span></span>
           <em v-if="tagOf(e)" class="tag" :title="tagTitle(e)">{{ tagOf(e) }}</em>
           <button v-if="e.service && e.service !== 'possible'" class="link not" title="Take this payment out of ship services" @click="answer(e, 'no')">Not this</button>
           <span class="num" :class="{ good: e.dir === 'in' && !e.estimate }">{{ e.dir === 'in' ? '+' : '−' }}{{ uec(e.amount) }}</span>
@@ -272,6 +273,7 @@ const when = (iso: string) => {
 .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
 .line { display: flex; gap: 12px; justify-content: space-between; font-size: 12.5px; padding-top: 6px; }
 .name { color: var(--th-text, #e5e7eb); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.named { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .num { color: var(--th-dim, #b8bdc4); font-variant-numeric: tabular-nums; flex: none; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { background: var(--th-raise, #222); border: 1px solid var(--th-line, #333); color: var(--th-dim, #b8bdc4); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
