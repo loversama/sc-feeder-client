@@ -23,7 +23,7 @@ export type AnswerDeps = {
 
 /** How long an answer is good for everybody who asks. */
 type Asked = Exclude<Ask, 'figure' | 'gear'>;
-const KEEP_MS: Record<Asked, number> = { orgs: 60_000, 'cams-on': 60_000, org: 5000, board: 4500, party: 4500, cams: 10_000, cam: 10_000 };
+const KEEP_MS: Record<Asked, number> = { orgs: 60_000, 'cams-on': 60_000, org: 5000, board: 4500, party: 4500, cams: 4500, cam: 4500 };
 const REFUSED_MS = 5000;
 const BACKOFF_MS = 60_000;
 export const STILL_MAX = 96 * 1024;

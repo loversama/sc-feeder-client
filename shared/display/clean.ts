@@ -219,10 +219,10 @@ function cleanLeftShip(raw: unknown, key: KeyOf): Obj {
   return { ...pick(s, { name: text, className: text, hull: number, shields: number, leftAt: time, lost: flag }), faces: Array.isArray(s.faces) ? s.faces.slice(0, 8).map((f) => number(f) ?? 0) : [], shipKey: shipKey(s.shipKey, key), place: cleanPlace(s.place) };
 }
 /** The live board of an org or of the party. */
-/** `nameOf`: a class in the game's words, for the guns people share. */
+/** `nameOf`: a class in the game's words, for the gear people share. */
 export function cleanBoard(body: unknown, key: KeyOf, party = false, nameOf?: (cls: string) => string): Obj {
   const b = obj(body);
-  const guns = new Set(list(b.players, 200).flatMap((p) => Object.entries(cleanGear(p.gear)?.slots ?? {}).flatMap(([slot, cls]) => (/^(primary|sidearm)/.test(slot) ? [cls] : []))));
+  const worn = new Set(list(b.players, 200).flatMap((p) => Object.values(cleanGear(p.gear)?.slots ?? {})));
   return {
     generatedAt: time(b.generatedAt) ?? '',
     players: list(b.players, 200).filter((p) => typeof p.userId === 'string').map((p) => ({
@@ -233,7 +233,7 @@ export function cleanBoard(body: unknown, key: KeyOf, party = false, nameOf?: (c
       ...(p.contract && text(obj(p.contract).name) ? { contract: pick(p.contract, { name: text, organization: text, objective: (v) => text(v, 300) }) } : {}),
       ...(party ? { you: p.you === true, position: cleanPosition(p.position) } : {}),
     })),
-    ...(nameOf && guns.size ? { names: Object.fromEntries([...guns].map((cls) => [cls, words(nameOf(cls))])) } : {}),
+    ...(nameOf && worn.size ? { names: Object.fromEntries([...worn].map((cls) => [cls, words(nameOf(cls))])) } : {}),
     timeline: cleanEvents(b.timeline, key),
     ...(party ? {} : { alerts: cleanEvents(b.alerts, key) }),
   };

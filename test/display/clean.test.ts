@@ -91,7 +91,7 @@ test('gear, the ship somebody left and their contract go along by class and name
   clear(out);
   const [a, b] = out.players;
   assert.deepEqual(a.gear, { slots: { core: 'test_core_01', primary1: 'test_rifle_01' }, helmetAt: 'belt', hand: 'primary1', injuries: { armL: 2 }, body: 'f' });
-  assert.deepEqual(out.names, { test_rifle_01: 'Name of test_rifle_01' });
+  assert.deepEqual(out.names, { test_core_01: 'Name of test_core_01', test_rifle_01: 'Name of test_rifle_01' });
   assert.equal(a.lastShip.shipKey, b.shipKey, 'the ship left is the one somebody else is in');
   assert.match(b.shipKey, /^p[a-z0-9]{16}$/);
   assert.deepEqual([a.lastShip.className, a.lastShip.hull, a.lastShip.faces, a.lastShip.place.name, a.contract], ['RSI_Galaxy', 80, [1, 0.5], 'microTech', { name: 'Haul', organization: 'Covalex', objective: 'Load it' }]);
