@@ -2,13 +2,13 @@
  * Which body parts the game last reported as injured, from Game.log. Pure and without imports.
  * Feed every line of the current session, from its first; `reader.injuries` is the result.
  *
- * A part that is absent means nothing is known about it, never that it is fine. The game does not always write a
- * line when an injury is treated (5.0 has none), so anything that may have healed it drops it, and an old report
- * runs out by itself (`currentInjuries`).
+ * A part that is absent means nothing is known about it, never that it is fine. The game writes nothing for most
+ * treatments (5.0 has no line), so an old report runs out by itself (`currentInjuries`), and a new body or a death
+ * drops all. The medical bed's notice clears nothing: the bed refills health, the injuries stay.
  *
  * The game's own telemetry is the better witness where it is on: it lowers the maximum health while somebody is
- * injured. While a fresh reading says so, nothing runs out and nothing that merely may have healed clears
- * (the bed's hint, a new body); once the maximum is back to full for a few seconds, everything was treated.
+ * injured. While a fresh reading says so, nothing runs out and a new body line clears nothing; once the maximum is
+ * back to full for a few seconds, everything was treated.
  */
 export type BodyPart = 'head' | 'torso' | 'armL' | 'armR' | 'legL' | 'legR';
 /** The game's treatment tier: 1 is the worst, 3 the mildest. */
@@ -32,9 +32,13 @@ const TREATED: Record<string, BodyPart> = { head: 'head', torso: 'torso', leftAr
 
 const INJURY = '"(?:Minor|Moderate|Severe) Injury Detected - (Head|Torso|Left arm|Right arm|Left leg|Right leg) - Tier ([123]) ';
 const NOTICE = new RegExp(`^<([^>]+)> \\[Notice\\] <SHUDEvent_OnNotification> Added notification ${INJURY}`);
-/** The same report once more, when the game comes to show it: a second chance where the first line is missing. */
-const SHOWN = new RegExp(`^<([^>]+)> \\[Notice\\] <UpdateNotificationItem> Notification ${INJURY}[^"]*" \\[\\d+\\], Action: Next\\b`);
-const BED_HINT = /^<[^>]+> \[Notice\] <SHUDEvent_OnNotification> Added notification "Medical Bed:/;
+/**
+ * The same notice once more (UpdateNotificationItem: Next, StartFade, Remove; or repeated without a tag): a second
+ * chance where the first line is missing. It never clears, and right after a clearing it brings nothing back.
+ */
+const AGAIN = /"(?:Minor|Moderate|Severe) Injury Detected - (Head|Torso|Left arm|Right arm|Left leg|Right leg) - Tier ([123])\b/;
+const AGAIN_AFTER_CLEAR_MS = 30_000;
+const STAMP = /^<(\d{4}-[^>]+)>/;
 const BED_TREATED = /^<[^>]+> \[Notice\] <MED BED HEAL> Actor: (\S+) .*Perform surgery event Success/;
 const DIED = /^<[^>]+> \[Notice\] <\[ActorState\] Dead>.*?Actor '([^']+)'/;
 const SPAWNED = /<AttachmentReceived> Player\[[^\]]+\] Attachment\[[^\]]*\] Status\[(?!local)\w+\] Port\[Body_ItemPort\]/;
@@ -53,7 +57,12 @@ export class InjuryReader {
   private fullSince: number | null = null;
   private wasLow = false;
   private reportedAt = -Infinity;
-  private fall: { from: number; to: number; at: number } | null = null;
+  private treatedAt = -Infinity;
+  /** A change of the maximum that no line of the log explains yet. */
+  private step: { from: number; to: number; at: number } | null = null;
+  /** The time of the last line that had one, and of the last clearing, both as the log writes it. */
+  private lineAt = 0;
+  private clearedAt = -Infinity;
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -64,12 +73,14 @@ export class InjuryReader {
     this.mode = null;
     this.max = null;
     this.reportedAt = -Infinity;
-    this.fall = null;
+    this.treatedAt = -Infinity;
+    this.step = null;
     this.clear();
   }
 
   /** The player died or respawned. */
   clear(): void {
+    this.clearedAt = this.lineAt;
     this.injuries = {};
     this.fullSince = null;
     this.wasLow = false;
@@ -84,14 +95,17 @@ export class InjuryReader {
     if (value < FULL_HEALTH) {
       this.fullSince = null;
       this.wasLow = true;
-      if (before && before.value - value > 0.5 && now - this.reportedAt > REPORT_WAIT_MS) this.fall = { from: before.value, to: value, at: now };
+      // lower: a report explains it; higher and still not full: the med bed's treatment line does
+      const change = before ? value - before.value : 0;
+      if (Math.abs(change) > 0.5 && now - (change < 0 ? this.reportedAt : this.treatedAt) > REPORT_WAIT_MS) this.step = { from: before!.value, to: value, at: now };
       return false;
     }
-    this.fall = null;
+    this.step = null;
     // a silence between two readings is not time the game said "full"
     if (this.fullSince === null || !before) this.fullSince = now;
     if (!this.wasLow || now - this.fullSince < TREATED_MS) return false;
     const had = Object.keys(this.injuries).length > 0;
+    this.lineAt = now;
     this.clear();
     return had;
   }
@@ -103,7 +117,7 @@ export class InjuryReader {
 
   /**
    * Does the reading speak for this log line? Only one written about now: the log is also read from its start, and
-   * what a bed or a new body did an hour ago is not undone by an injury somebody has now.
+   * what a new body did an hour ago is not undone by an injury somebody has now.
    */
   private witnessed(line: string): boolean {
     return this.hurt && this.now() - Date.parse(line.slice(1, line.indexOf('>'))) < HEALTH_FRESH_MS;
@@ -114,25 +128,23 @@ export class InjuryReader {
     return this.hurt ? { ...this.injuries } : currentInjuries(this.injuries, this.now());
   }
 
-  /** Once per fall of the maximum that no report came for: what to note in the app's log, so that the gap is found. */
+  /** Once per change of the maximum that the log did not explain: what to note in the app's log, so the gap is found. */
   unexplained(): string | null {
-    const fall = this.fall;
-    if (!fall || this.now() - fall.at < REPORT_WAIT_MS) return null;
-    this.fall = null;
-    return `Health maximum fell from ${fall.from.toFixed(1)} to ${fall.to.toFixed(1)} with no injury report read (${Object.keys(this.current()).length} known)`;
+    const step = this.step;
+    if (!step || this.now() - step.at < REPORT_WAIT_MS) return null;
+    this.step = null;
+    const what = step.to < step.from ? `fell from ${step.from.toFixed(1)} to ${step.to.toFixed(1)} with no injury report read` : `rose from ${step.from.toFixed(1)} to ${step.to.toFixed(1)} without reaching full: which part was treated is not known, all kept`;
+    return `Health maximum ${what} (${Object.keys(this.current()).length} known)`;
   }
 
   line(line: string): void {
     let m: RegExpExecArray | null;
-    if (line.includes('<SHUDEvent_OnNotification>')) {
-      m = NOTICE.exec(line);
-      if (m) this.report(PARTS[m[2]], Number(m[3]) as InjuryTier, m[1]);
-      // The bed's hint says to treat injuries there; whether that was done may never be written. It also comes on
-      // lying down without treatment: the maximum health tells.
-      else if (BED_HINT.test(line) && !this.witnessed(line)) this.clear();
-    } else if (line.includes('<UpdateNotificationItem>')) {
-      m = SHOWN.exec(line);
-      if (m) this.report(PARTS[m[2]], Number(m[3]) as InjuryTier, m[1], true);
+    const stamp = STAMP.exec(line);
+    if (stamp) this.lineAt = Date.parse(stamp[1]);
+    if (line.includes('Injury Detected - ')) {
+      if ((m = NOTICE.exec(line))) this.report(PARTS[m[2]], Number(m[3]) as InjuryTier, m[1]);
+      // a line without a time stands where the last one did
+      else if ((m = AGAIN.exec(line)) && this.lineAt - this.clearedAt >= AGAIN_AFTER_CLEAR_MS) this.report(PARTS[m[1]], Number(m[2]) as InjuryTier, stamp?.[1] ?? new Date(this.lineAt).toISOString(), true);
     } else if (line.includes('<AttachmentReceived>')) {
       if (SPAWNED.test(line) && !this.witnessed(line)) this.clear();
       if ((m = OWN_ITEM.exec(line))) this.handle = m[1];
@@ -140,6 +152,9 @@ export class InjuryReader {
       m = BED_TREATED.exec(line);
       if (!m || m[1] !== this.handle) return;
       for (const [name, part] of Object.entries(TREATED)) if (line.includes(` ${name}: true`)) delete this.injuries[part];
+      this.treatedAt = this.now();
+      this.clearedAt = this.lineAt;
+      if (this.step && this.step.to > this.step.from) this.step = null;
     } else if (line.includes('[ActorState] Dead')) {
       m = DIED.exec(line);
       if (m && m[1] === this.handle) this.clear();
@@ -162,7 +177,7 @@ export class InjuryReader {
     const stands = had && (witnessed || Date.parse(at) - Date.parse(had.at) < INJURY_KEPT_MS);
     if (stands && (had.tier < tier || (again && had.tier === tier))) return;
     this.reportedAt = this.now();
-    this.fall = null;
+    this.step = null;
     this.fullSince = null;
     this.injuries[part] = { tier, at };
   }

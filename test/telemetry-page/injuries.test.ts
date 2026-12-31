@@ -50,8 +50,8 @@ test('the med bed line clears the parts it treated, only for the player', () => 
   assert.deepEqual(tiers([...sore, bed(3, 'Other_Pilot', true, true)]), { legL: 3, armL: 3 });
 });
 
-test('the bed hint of 5.0 drops everything: the treatment itself writes nothing', () => {
-  assert.deepEqual(tiers([...start, hurt(2, 'Head', 3), hud(3, 'Medical Bed: The bed has restored your health and reset your BDL.')]), {});
+test('the bed hint clears nothing: the bed refills health, the injuries stay', () => {
+  assert.deepEqual(tiers([...start, hurt(2, 'Head', 3), hud(3, 'Medical Bed: The bed has restored your health and reset your BDL. Use the Treatment tab to heal injuries')]), { head: 3 });
 });
 
 test('death, respawn, menu, a new session and another character clear; a menu placeholder does not', () => {
@@ -98,28 +98,35 @@ test('while the maximum health stays low, an old report does not run out', () =>
   assert.deepEqual(m.shown(), ['armL 2', 'legR 2']);
 });
 
-test('without a fresh maximum, age and the bed hint count as before', () => {
+test('without a fresh maximum, age counts as before', () => {
   const m = live();
   m.say(0, hurt(0, 'Left arm', 2));
   m.to(70);
   m.say(70, hurt(70, 'Right leg', 2));
   assert.deepEqual(m.shown(), ['legR 2']);
-  m.max(70, 95.16);
-  m.say(75, bedHint(75));
-  assert.deepEqual(m.shown(), []);
 });
 
-test('the bed hint and a new body alone clear nothing while the maximum is low', () => {
+test('arm, then the bed, then a leg: both are shown', () => {
+  const m = live();
+  m.say(0, hurt(0, 'Left arm', 2));
+  m.max(0, 95.16, 1);
+  m.say(1, bedHint(1));
+  m.max(1, 95.16, 1);
+  m.say(2, hurt(2, 'Right leg', 2));
+  m.max(2, 90.625, 1);
+  assert.deepEqual(m.shown(), ['armL 2', 'legR 2']);
+});
+
+test('a new body line alone clears nothing while the maximum is low', () => {
   const m = live();
   m.say(0, hurt(0, 'Left arm', 2));
   m.say(1, hurt(1, 'Right leg', 2));
   m.max(2, 90.625);
-  m.say(2, bedHint(2));
   m.say(2, item(2, 'Body_ItemPort'));
   assert.deepEqual(m.shown(), ['armL 2', 'legR 2']);
   // lines from long before the reading, as when the log is read from its start, do what they always did
   m.max(30, 90.625);
-  m.reader.line(bedHint(2));
+  m.reader.line(item(2, 'Body_ItemPort'));
   assert.deepEqual(m.shown(), []);
 });
 
@@ -150,6 +157,17 @@ test('the notification shown later is a second source for the same report', () =
   m.say(3, next(3, 'Left leg', 2));
   assert.deepEqual(m.shown(), ['head 2', 'legL 2']);
   assert.equal(m.reader.injuries.legL?.at, at(1), 'the first time is kept');
+  // whatever else carries the notice counts too, with a tag, without one, and without a time
+  m.say(4, `<${at(4)}> [Notice] <UpdateNotificationItem> Notification "Minor Injury Detected - Torso - Tier 3 (Test hint): " [5], Action: StartFade`);
+  m.say(4, `<${at(4)}> "Severe Injury Detected - Right arm - Tier 1 (Test hint): " [6]`);
+  m.say(4, `"Moderate Injury Detected - Right leg - Tier 2 (Test hint): " [7]`);
+  assert.deepEqual(m.shown(), ['head 2', 'legL 2', 'torso 3', 'armR 1', 'legR 2']);
+});
+
+test('a repeat of the notice right after a death brings nothing back', () => {
+  const died = `<${at(1)}> [Notice] <[ActorState] Dead> [ACTOR STATE] Actor 'Test_Pilot' [1] ejected from zone`;
+  const again = (min: number) => `<${at(min)}> [Notice] <UpdateNotificationItem> Notification "Moderate Injury Detected - Head - Tier 2 (Test hint): " [4], Action: Remove`;
+  assert.deepEqual(tiers([...start, hurt(1, 'Head', 2), died, again(1)]), {});
 });
 
 test('a fall of the maximum with no report is noted once', () => {
@@ -162,6 +180,24 @@ test('a fall of the maximum with no report is noted once', () => {
   m.to(2);
   assert.equal(m.reader.unexplained(), 'Health maximum fell from 95.2 to 90.6 with no injury report read (1 known)');
   assert.equal(m.reader.unexplained(), null);
+});
+
+test('a step up short of full keeps everything and is noted, unless the bed line names the part', () => {
+  const m = live();
+  m.say(0, login(0, 1));
+  m.say(0, hurt(0, 'Left arm', 3));
+  m.say(0, hurt(0, 'Left leg', 3));
+  m.max(1, 90.625);
+  m.max(1, 95.16, 5);
+  m.to(2);
+  assert.equal(m.reader.unexplained(), 'Health maximum rose from 90.6 to 95.2 without reaching full: which part was treated is not known, all kept (2 known)');
+  assert.deepEqual(m.shown(), ['armL 3', 'legL 3']);
+  m.max(3, 90.625);
+  m.max(3, 95.16, 5);
+  m.say(3, bed(3, 'Test_Pilot', true));
+  m.to(4);
+  assert.equal(m.reader.unexplained(), null);
+  assert.deepEqual(m.shown(), ['armL 3'], 'the line names the left leg');
 });
 
 test('a fall with its report, before or after, is not noted', () => {
