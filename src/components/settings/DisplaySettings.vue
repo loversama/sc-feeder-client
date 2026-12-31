@@ -34,13 +34,14 @@ const day = (at: number) => new Date(at).toLocaleDateString();
 </script>
 
 <template>
-  <SettingsCard v-if="s" title="Displays on this PC" anchor="displays" description="Shows your telemetry, org, party and body cams in the VOIDLOG widgets for Corsair iCUE. A display can only read.">
+  <SettingsCard v-if="s" title="Displays on this PC" anchor="displays" description="Shows your telemetry, org, party and body cams in the VOIDLOG widgets for Corsair iCUE and on other displays you add. A display only reads, unless you let it see and set your route and markers. Its routes work like those from the Map page, automatic /showlocation included.">
     <template #action>
       <el-switch :model-value="s.on" data-test="displays-switch" aria-label="Displays on this PC" @change="(v: boolean) => call('displays:on', v)" />
     </template>
     <template v-if="s.on">
       <p v-if="s.problem" class="s-bad">{{ s.problem }}</p>
       <SettingRow v-for="d in s.displays" :key="d.id" :label="d.name" :help="`${d.connected ? 'Connected' : 'Not connected'} · added ${day(d.addedAt)}`">
+        <label class="acts"><span>Route and markers</span><el-switch size="small" :model-value="d.acts" :aria-label="`${d.name} may see and set your route and markers`" @change="(on: boolean) => press('displays:acts', { id: d.id, on })" /></label>
         <el-button size="small" @click="press('displays:remove', d.id)">Remove</el-button>
       </SettingRow>
       <SettingRow v-for="w in s.waiting" :key="w.id" :label="`${w.name} shows ${w.code}`">
@@ -54,3 +55,7 @@ const day = (at: number) => new Date(at).toLocaleDateString();
     </template>
   </SettingsCard>
 </template>
+
+<style scoped>
+.acts { display: inline-flex; align-items: center; gap: 8px; margin-right: 16px; font-size: 13px; cursor: pointer; }
+</style>
