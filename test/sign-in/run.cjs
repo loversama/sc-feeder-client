@@ -25,6 +25,7 @@ async function open(size = [420, 600]) {
   await until(`document.querySelector('h1')`);
   const p = {
     js, until, close: () => win.destroy(),
+    lessMotion: async () => { win.webContents.debugger.attach(); await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); },
     text: () => js(`document.querySelector('main').innerText`),
     calls: (name) => js(`standIn.calls.filter((c) => c[0] === ${JSON.stringify(name)}).length`),
     has: (t) => until(`document.querySelector('main').innerText.includes(${JSON.stringify(t)})`),
@@ -121,6 +122,17 @@ async function main() {
   check(await p.has('Continue with Discord'), 'Escape leads back');
   await p.email();
   check((await p.js(`document.getElementById('password').value`)) === '', 'the password is not kept');
+  p.close();
+
+  // the mark turns while we wait, and stands still for a player who asked for less motion
+  p = await open();
+  const turning = () => p.js(`(() => { const s = getComputedStyle(document.querySelector('.art img')); return s.animationName !== 'none' && s.animationPlayState === 'running'; })()`);
+  check(!(await turning()), 'the mark stands still at first');
+  await p.click('Continue with Discord');
+  await p.has('Waiting');
+  check(await turning(), 'the mark turns while waiting');
+  await p.lessMotion();
+  check(!(await turning()), 'less motion: it stands still');
   p.close();
 
   p = await open();

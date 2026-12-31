@@ -86,7 +86,7 @@
         <template #title>
           Not Authenticated
         </template>
-        WebContentsView will work in guest mode. Login for full functionality.
+        Your own pages need a sign-in.
       </el-alert>
     </div>
     

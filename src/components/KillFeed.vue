@@ -458,7 +458,7 @@ const loginBadge = computed(() => {
     };
   }
   return {
-    text: 'Guest',
+    text: 'Not signed in',
     class: 'feed-state warn'
   };
 });
