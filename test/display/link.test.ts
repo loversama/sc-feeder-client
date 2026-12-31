@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { changeOn, type Post } from '../../electron/modules/location/marker-change';
+import { readMarker } from '../../shared/display/marker';
+import { RouteHolder } from '../../shared/location/route';
 import { DisplayActs, type ActDeps } from '../../electron/modules/display/acts';
 import { DisplayAnswers, STILL_MAX } from '../../electron/modules/display/answers';
 import { sessionKeys } from '../../electron/modules/display/keys';
@@ -487,11 +489,12 @@ test('what a display may set: checked markers of the player, no automatic ones, 
   const yes = () => true;
   const status = async (what: any, value: unknown, may = yes) => (await acts.act(what, value, may)).status;
   assert.equal(await status('route', { v: 1, target: { kind: 'person' } }), 400);
-  for (const bad of [null, 'x', { ...MARKER, id: 'moment-ship' }, { ...MARKER, id: '../../x' }, { ...MARKER, spot: { ...MARKER.spot, lat: 'x' } }, { ...MARKER, spot: { ...MARKER.spot, name: '\u0000 ' } }, { ...MARKER, spot: { ...MARKER.spot, system: 'sol' } }]) assert.equal(await status('marker', bad), 400);
-  for (const bad of ['death-1800000000000', 'moment-ship', 7, null, { id: MARKER.id }]) assert.equal(await status('unmark', bad), 400);
+  for (const bad of [null, 'x', { ...MARKER, id: 'moment-ship' }, { ...MARKER, id: 'moments-off' }, { ...MARKER, id: '../../x' }, { ...MARKER, spot: { ...MARKER.spot, lat: 'x' } }, { ...MARKER, spot: { ...MARKER.spot, name: '\u0000 ' } }, { ...MARKER, spot: { ...MARKER.spot, system: 'sol' } }]) assert.equal(await status('marker', bad), 400);
+  for (const bad of ['death-1800000000000', 'moment-ship', 'moments-off', 7, null, { id: MARKER.id }]) assert.equal(await status('unmark', bad), 400);
   assert.deepEqual(did, []);
   assert.equal(await status('marker', { ...MARKER, shared: true, to: ['VOID'], spot: { ...MARKER.spot, extra: 1 } }), 200);
   assert.deepEqual(did, [['marker', MARKER.id, MARKER]], 'nothing but the known fields');
+  assert.deepEqual(readMarker({ ...MARKER, spot: { ...MARKER.spot, place: 'Newer_Place-1' } })?.spot.place, 'Newer_Place-1', 'a place this app does not know stays');
   assert.equal(await status('marker', MARKER, () => false), 403);
   for (let i = 0; i < 9; i++) await status('unmark', MARKER.id);
   assert.equal(await status('unmark', MARKER.id), 429);
@@ -500,23 +503,71 @@ test('what a display may set: checked markers of the player, no automatic ones, 
   assert.equal((await new DisplayActs({ ...actsWith().acts, isSignedIn: () => false, route: () => null, setRoute: () => 'soon', markers: async () => null, change: async () => 200 }).act('marker', MARKER, yes)).status, 401);
 });
 
-test('a marker others see is never changed, nor one of which that is not known', async () => {
+test('a marker is changed only by the request that refuses shared ones', async () => {
   const sent: any[] = [];
-  const server = (shared: any, sync: any = { status: 200, body: { markers: [], refused: [] } }): Post => async (path, body) => {
-    sent.push([path, body]);
-    const a = path === 'shared' ? shared : sync;
-    return { ok: a.status === 200, status: a.status, json: async () => a.body };
+  const run = async (status: number, body: any, marker: any = null) => {
+    sent.length = 0;
+    const post: Post = async (path, b) => (sent.push([path, b]), { ok: status === 200, status, json: async () => body });
+    return (await changeOn(post, 'user-0001', MARKER.id, marker)).status;
   };
-  const run = async (post: Post, marker: any = null, may = () => true) => { sent.length = 0; const { status } = await changeOn(post, 'user-0001', MARKER.id, marker, may); return [status, sent.filter(([p]) => p === 'sync').length]; };
-  const mine = (list: unknown) => ({ status: 200, body: { shared: [], mine: list } });
-  assert.deepEqual(await run(server(mine([{ id: MARKER.id, to: { org: 'VOID' } }]))), [409, 0]);
-  assert.deepEqual(await run(server(mine(undefined))), [502, 0]);
-  assert.deepEqual(await run(server({ status: 500 })), [502, 0]);
-  assert.deepEqual(await run(server(mine([])), MARKER, () => false), [403, 0], 'taken away meanwhile');
-  assert.deepEqual(await run(server(mine([{ id: 'marker-0002' }])), MARKER), [200, 1]);
-  assert.deepEqual(sent[1], ['sync', { owner: 'user-0001', changes: [{ id: MARKER.id, age: 1, marker: { spot: MARKER.spot, icon: 'flag' } }] }]);
-  assert.deepEqual(await run(server(mine([])), null), [200, 1]);
-  assert.deepEqual(sent[1][1].changes, [{ id: MARKER.id, age: 1, gone: true }]);
-  assert.deepEqual(await run(server(mine([]), { status: 200, body: { markers: [], refused: [{ id: MARKER.id, why: 'limit' }] } }), MARKER), [507, 1]);
-  assert.deepEqual(await run(server(mine([]), { status: 429 })), [429, 1]);
+  const no = (why: string) => ({ markers: [], refused: [{ id: MARKER.id, why }] });
+  assert.equal(await run(200, { markers: [], refused: [] }, MARKER), 200);
+  assert.deepEqual(sent, [['private', { owner: 'user-0001', change: { id: MARKER.id, age: 1, marker: { spot: MARKER.spot, icon: 'flag' } } }]]);
+  assert.equal(await run(200, { markers: [], refused: [] }), 200);
+  assert.deepEqual(sent[0][1].change, { id: MARKER.id, age: 1, gone: true });
+  assert.deepEqual([await run(200, no('shared')), await run(200, no('limit')), await run(200, no('bad'))], [409, 507, 400]);
+  assert.deepEqual([await run(404, null), await run(401, null), await run(429, null), await run(500, null), await run(200, null)], [501, 401, 429, 502, 502]);
+});
+
+test('a permission taken away that could not be written goes into the file with the next thing saved', async (t) => {
+  const { link, paired, file } = await setup(t, { acts: actsWith().acts });
+  await paired();
+  await paired();
+  const [one, two] = link.state().displays;
+  link.setActs(one.id, true);
+  const rename = fs.renameSync;
+  t.after(() => { fs.renameSync = rename; });
+  fs.renameSync = () => { throw new Error('in use'); };
+  link.setActs(one.id, false);
+  assert.match(link.state().problem, /could not be saved/);
+  fs.renameSync = rename;
+  link.setActs(two.id, true);
+  assert.equal(link.state().problem, '');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).map((x: any) => x.acts), [undefined, true]);
+});
+
+test('off or gone: what a display asked for before is not done any more', async (t) => {
+  let go = () => {};
+  const held = new Promise<void>((r) => (go = r));
+  const done: string[] = [];
+  const { acts } = actsWith({ change: async (id, _m, may) => { await held; if (!may()) return 403; done.push(id); return 200; } });
+  const { link, paired } = await setup(t, { acts });
+  const { d } = await paired();
+  link.setActs(link.state().displays[0].id, true);
+  d.say({ t: 'do', id: 1, what: 'unmark', value: MARKER.id });
+  await new Promise((r) => setTimeout(r, 50));
+  await link.setOn(false);
+  go();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(done, []);
+});
+
+test('a route from a display: a person\'s is not ended, the held one not changed behind the page, ten a minute', async () => {
+  const to = { name: 'Camp', system: 'stanton', body: 'hurston', lat: 1, lon: 2 };
+  const route = (id: string, rev = 1, kind = 'ground') => ({ v: 1, id, rev, target: { ...to, kind }, steps: [{ kind: 'ground', say: 'Fly to Camp', to }] });
+  const h = new RouteHolder();
+  assert.equal(h.set(route('person-0001', 1, 'person'), 1000), true);
+  assert.equal(h.setFromDisplay(null, 2000), 'person');
+  assert.equal(h.setFromDisplay(route('display-01'), 3000), 'ok');
+  assert.equal(h.setFromDisplay(route('display-01', 2), 4000), 'bad');
+  assert.equal(h.setFromDisplay(route('display-01'), 5000), 'ok');
+  assert.equal(h.setFromDisplay(route('display-02', 1, 'person'), 6000), 'bad');
+  assert.equal(h.setFromDisplay(route('display-03'), 5100), 'soon');
+  assert.equal(h.setFromDisplay(null, 7000), 'ok');
+  assert.equal(h.run, null);
+  const { acts } = actsWith({ now: () => 0 });
+  const got = [];
+  for (let i = 0; i < 11; i++) got.push((await acts.act('route', route(`display-1${i}`), () => true)).status);
+  assert.deepEqual(got, [...Array(10).fill(200), 429]);
+  assert.equal((await acts.act('route', null, () => true)).status, 200, 'ending one always goes');
 });

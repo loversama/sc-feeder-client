@@ -54,6 +54,7 @@ export const UNSENT_MAX = 16 * 1024 * 1024;
 export const MAX_ASKS = 32;
 const BEAT_MS = 20_000;
 const CLOSE_MS = 2000;
+const RETRY_MS = 5000;
 
 type Link = { ws: WebSocket; id: number; name: string; code: string; display: string | null; shown: boolean; owed: boolean; alive: boolean; count: number; since: number; asks: number; /** its Origin is "null", as a hidden frame of any website says too */ vague: boolean; hello: NodeJS.Timeout | null };
 
@@ -75,9 +76,11 @@ export class DisplayLink {
   #pairUntil: NodeJS.Timeout | null = null;
   #beat: NodeJS.Timeout | null = null;
   #problem = '';
-  #unsaved = '';
-  /** Not allowed to act any more though the file still says so. */
-  #revoked = new Set<string>();
+  /** What could not be written, each until it is: by display, '' for a new one. */
+  #unsaved = new Map<string, string>();
+  /** Permissions taken away that the file does not know of yet. */
+  #unwritten = new Set<string>();
+  #again: NodeJS.Timeout | null = null;
   #opening: Promise<void> = Promise.resolve();
   #following = false;
 
@@ -94,7 +97,9 @@ export class DisplayLink {
 
   setOn(on: boolean): Promise<void> {
     this.#on = on;
+    this.#unsaved.delete('');
     if (!on) this.#endPairing();
+    if (!on && this.#unwritten.size) this.#writeRevoked(); // the app may be closing
     return this.#sync();
   }
   stop(): Promise<void> {
@@ -104,14 +109,15 @@ export class DisplayLink {
   state(): DisplayState {
     const links = [...this.#links];
     return {
-      on: this.#on, problem: this.#problem || this.#unsaved, pairing: !!this.#pairUntil,
+      on: this.#on, problem: this.#problem || ([...this.#unsaved.values()][0] ?? ''), pairing: !!this.#pairUntil,
       waiting: links.filter((l) => l.code).map(({ id, name, code }) => ({ id, name, code })),
-      displays: this.#d.store.list.map(({ id, name, addedAt, acts }) => ({ id, name, addedAt, acts: acts === true && !this.#revoked.has(id), connected: links.some((l) => l.display === id) })),
+      displays: this.#d.store.list.map(({ id, name, addedAt, acts }) => ({ id, name, addedAt, acts: acts === true, connected: links.some((l) => l.display === id) })),
     };
   }
 
   /** The player opens or ends "Add a display". It ends by itself after a while. */
   async pair(on: boolean): Promise<void> {
+    this.#unsaved.delete('');
     if (!on || !this.#on) {
       this.#endPairing();
     } else {
@@ -130,9 +136,9 @@ export class DisplayLink {
     let added: { id: string; key: string };
     try {
       added = this.#d.store.add(l.name);
-      this.#unsaved = '';
+      this.#written('');
     } catch (err) {
-      this.#unsaved = 'The display could not be saved. Try again.';
+      this.#unsaved.set('', 'The display could not be saved. Try again.');
       this.#d.warn?.(`Could not save the display: ${(err as Error).message}`);
       return false;
     }
@@ -146,9 +152,9 @@ export class DisplayLink {
     for (const l of [...this.#links]) if (l.display === display) this.#refuse(l, 'removed');
     try {
       this.#d.store.remove(display);
-      this.#unsaved = '';
+      this.#written(display);
     } catch (err) {
-      this.#unsaved = 'The display could not be removed. Try again.';
+      this.#unsaved.set(display, 'The display could not be removed. Try again.');
       this.#d.warn?.(`Could not remove the display: ${(err as Error).message}`);
     }
     await this.#sync();
@@ -157,22 +163,47 @@ export class DisplayLink {
 
   /** The player lets this display set the route and own markers, or no longer. */
   setActs(display: string, on: boolean): void {
-    // taken away at once, whatever becomes of the file
-    if (!on) this.#revoked.add(display);
     try {
       this.#d.store.setActs(display, on);
-      this.#revoked.delete(display);
-      this.#unsaved = '';
+      this.#written(display);
     } catch (err) {
-      this.#unsaved = 'The change could not be saved. Try again.';
+      this.#unsaved.set(display, 'The change could not be saved. Try again.');
+      // taken away at once all the same (store.ts), and written as soon as it can be
+      if (!on) this.#unwritten.add(display);
+      this.#retry();
       this.#d.warn?.(`Could not save what a display may do: ${(err as Error).message}`);
     }
     for (const l of this.#links) if (l.display === display) this.#send(l, { t: 'may', acts: this.#acts(l) });
     this.#d.changed?.();
   }
 
+  /** A save went through: `key`'s own trouble is over, and the file has every permission as it is now. */
+  #written(key: string): void {
+    this.#unsaved.delete(key);
+    for (const id of this.#unwritten) this.#unsaved.delete(id);
+    this.#unwritten.clear();
+  }
+  #writeRevoked(): void {
+    const [id] = this.#unwritten;
+    try {
+      if (id) this.#d.store.setActs(id, false);
+      this.#written(id ?? '');
+      this.#d.changed?.();
+    } catch {
+      this.#retry();
+    }
+  }
+  #retry(): void {
+    if (!this.#unwritten.size || this.#again) return;
+    this.#again = setTimeout(() => {
+      this.#again = null;
+      if (this.#unwritten.size) this.#writeRevoked();
+    }, RETRY_MS);
+    this.#again.unref?.();
+  }
+
   #may(l: Link): boolean {
-    return !!this.#d.acts && !!l.display && !this.#revoked.has(l.display) && this.#d.store.list.some((d) => d.id === l.display && d.acts === true);
+    return this.#on && l.ws.readyState === l.ws.OPEN && !!this.#d.acts && !!l.display && this.#d.store.list.some((d) => d.id === l.display && d.acts === true);
   }
   #acts(l: Link) {
     return this.#may(l) ? ACTS : [];

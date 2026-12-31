@@ -30,7 +30,9 @@ let askedAt = -Infinity;
 /** How long after the last read the next one may go; EVERY_MS unless something changed. */
 let wait = EVERY_MS;
 let heldUntil = 0;
-let asking = false;
+let asking: Promise<void> | null = null;
+/** While the first read for a display has not come through. */
+const AGAIN_MS = 10_000;
 
 function account(): string {
   const who = getLoggedInUser()?.userId ?? '';
@@ -85,23 +87,21 @@ async function readShared(who: string, token: string): Promise<void> {
 }
 
 async function read(who: string): Promise<void> {
-  asking = true;
   try {
     const token = await getFreshAccessToken();
     // out of reach: the last lists stay
     if (token) await Promise.allSettled([readOwn(who, token), readShared(who, token)]);
   } catch {
     // not signed in just now: the same
-  } finally {
-    asking = false;
   }
 }
 
 /** For a display that may act: the own list as last read, and a fresh one behind it. Null: the server did not answer. */
 export async function listMarkers(): Promise<DisplayMarker[] | null> {
   const who = account();
-  if (who && !list) await read(who);
-  else myMarkers(Date.now());
+  if (who && !list) changed(AGAIN_MS);
+  myMarkers(Date.now());
+  if (!list) await asking; // one read for everybody who asks
   return who === owner && list ? list.map((m) => (seen.has(m.id) ? { ...m, shared: true as const } : m)) : null;
 }
 
@@ -110,7 +110,8 @@ export async function changeMarker(id: string, marker: DisplayMarker | null, may
   const who = account();
   const token = who && (await getFreshAccessToken().catch(() => null));
   if (!token || who !== account()) return 401;
-  const { status, answer } = await changeOn((path, body) => post(path, token, body), who, id, marker, () => may() && who === account());
+  if (!may()) return 403;
+  const { status, answer } = await changeOn((path, body) => post(path, token, body), who, id, marker);
   if (answer && who === owner) {
     const got = ownMarkers(answer, Date.now());
     moments = got.filter((m) => m.until);
@@ -126,7 +127,7 @@ export function myMarkers(now: number): OwnMarker[] {
   if (who && !asking && now >= heldUntil && now - askedAt >= wait) {
     askedAt = now;
     wait = EVERY_MS;
-    void read(who);
+    asking = read(who).finally(() => (asking = null));
   }
   return [...moments, ...own, ...shared].filter((m) => !m.until || m.until > now);
 }
@@ -138,7 +139,7 @@ export function initOwnMarkers(fromMap: (frame: Electron.WebFrameMain | null) =>
     const got = handedMarkers(raw, account());
     if (!got) return;
     own = got.own;
-    list = readMarkers((raw as { markers?: unknown }).markers);
+    changed(SOON_MS); // `list` waits for the server's: the page leaves the icons out
     shared = got.shared ?? shared;
     heldUntil = Date.now() + HELD_MS;
   });

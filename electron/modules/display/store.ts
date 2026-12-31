@@ -40,9 +40,11 @@ export class DisplayStore {
   remove(id: string): void {
     this.#save(this.#list.filter((d) => d.id !== id));
   }
+  /** Taken away holds at once, written or not: it goes into the file with whatever is saved next. */
   setActs(id: string, on: boolean): void {
-    const set = ({ acts: _, ...d }: Paired): Paired => (on ? { ...d, acts: true } : d);
-    this.#save(this.#list.map((d) => (d.id === id ? set(d) : d)));
+    const next = this.#list.map(({ acts, ...d }): Paired => ((d.id === id ? on : acts) ? { ...d, acts: true } : d));
+    if (!on) this.#list = next;
+    this.#save(next);
   }
   #save(next: Paired[]): void {
     fs.writeFileSync(`${this.#file}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 });

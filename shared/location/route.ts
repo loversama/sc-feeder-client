@@ -599,6 +599,19 @@ export class RouteHolder {
     return true;
   }
 
+  /** From a display on this PC (electron/modules/display/acts.ts), which cannot see a route to a person. */
+  setFromDisplay(raw: unknown, now: number): 'ok' | 'bad' | 'soon' | 'person' {
+    const held = this.run?.route;
+    if (raw === null) {
+      if (held?.target.kind === 'person') return 'person';
+    } else {
+      const route = sanitizeRoute(raw);
+      // the held one in another version: an open Map page would put its own back
+      if (!route || route.target.kind === 'person' || (held?.id === route.id && held.rev !== route.rev)) return 'bad';
+    }
+    return this.set(raw, now) ? 'ok' : 'soon';
+  }
+
   #end(now: number): void {
     if (this.run!.status === 'running') this.run!.status = 'ended';
     this.#overSince ??= now;

@@ -4,7 +4,7 @@
  * has allowed to (display/acts.ts). It stays on this PC.
  */
 import { ipcMain } from 'electron';
-import { RouteHolder, sanitizeRoute, tickDue, type Route, type RouteInput, type RouteView } from '../../../shared/location/route';
+import { RouteHolder, tickDue, type Route, type RouteInput, type RouteView } from '../../../shared/location/route';
 import { bodyById, placeHeight, pointOf } from '../../../shared/location/geo';
 import { getSavedRoute, getTelemetrySettings, setSavedRoute } from '../config-manager';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
@@ -169,10 +169,10 @@ export function routeForDisplay(): { route: Route; step: number; status: string 
   return run && run.route.target.kind !== 'person' ? { route: run.route, step: run.index, status: run.status } : null;
 }
 
-export function setRouteFromDisplay(raw: unknown): 'ok' | 'bad' | 'soon' {
-  if (raw !== null && !sanitizeRoute(raw)) return 'bad';
+export function setRouteFromDisplay(raw: unknown): ReturnType<RouteHolder['setFromDisplay']> {
   const before = holder.run?.route.id;
-  if (!holder.set(raw, Date.now())) return 'soon';
+  const did = holder.setFromDisplay(raw, Date.now());
+  if (did !== 'ok') return did;
   // an open map page says its own route again every 20 seconds: it has to hear that this one is over
   if (holder.run && before && before !== holder.run.route.id) for (const f of mapFrames()) f.send('voidlog-map:route-state', { v: 1, id: before, status: 'ended' });
   if (holder.run) startTicking();

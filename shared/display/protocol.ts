@@ -1,7 +1,8 @@
 /**
  * The link between this app and a VOIDLOG display on the same PC (the iCUE widgets). A display can ask for the things
  * listed in `ASKS`. Only one the player has allowed to in Settings (off for every new display) can also do what `ACTS`
- * lists: the player's own route and own private markers. Nothing presses a key or reaches other people.
+ * lists: the player's own route and own private markers. Nothing reaches other people. No message presses a key, but
+ * a route here is like one from the Map page: with automatic position on, the app asks the game where the player is.
  *
  *   ws://localhost:28460/v1, JSON texts; a file is one binary message: the question's id (uint32) + its bytes
  * (`cam`: a JPEG; `gear`: one model of a figure, built on this PC, only while 3D is on).
@@ -15,7 +16,9 @@
  *                    do { id, what, value }    `route`: the Map page's route or null to end it; `marker`: one own marker,
  *                                              new or changed; `unmark`: the id of one. Answered with `re`:
  *                                              400 refused by the app's rules, 403 not allowed to, 409 others see this
- *                                              marker, 429 too many, 507 no room for another marker
+ *                                              marker, or the route leads to a person and is not a display's to end,
+ *                                              429 too many, 501 the server cannot do it yet, 507 no room for another
+ *                                              marker. Another `rev` of the held route is refused: new route, new id
  *   app -> display   code { code }            shown on both screens while the player decides
  *                    key { key }              let in; the display keeps it, the app keeps only its hash
  *                    ok { app, asks, acts }   `asks`: what this app answers; from here on data may flow; `acts`: what this
