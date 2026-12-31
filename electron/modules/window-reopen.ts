@@ -2,6 +2,7 @@
 import * as logger from './logger';
 import { getInitializedEventStore } from './event-store-manager';
 import { openTelemetryPopout } from './telemetry/page-ipc';
+import { TELEMETRY_SLOTS, telemetryKey } from '../../shared/telemetry/windows';
 import { createEventDetailsWindow, createSettingsWindow } from './window-manager';
 import { getCurrentUsername } from './log-parser';
 import { forgetOpen, shownIn, wasOpen } from './window-places';
@@ -11,7 +12,7 @@ const MODULE_NAME = 'WindowReopen';
 
 export function reopenWindows(): void {
   const open: Array<[Parameters<typeof wasOpen>[0], () => unknown]> = [
-    ['telemetry', () => openTelemetryPopout()],
+    ...TELEMETRY_SLOTS.map((slot): [Parameters<typeof wasOpen>[0], () => unknown] => [telemetryKey(slot), () => openTelemetryPopout({ slot })]),
     // The Map pop-out, at the map address it showed (only /map addresses are kept).
     ['map', () => openMapWindow(shownIn('map').path ?? '/map')],
     ['settings', () => createSettingsWindow()],

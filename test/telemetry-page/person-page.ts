@@ -315,22 +315,19 @@ test("in somebody's own row on the Crew view their camera's picture stands, not 
   }
 });
 
-test('the docked page rests while its content is in a window of its own, and shows somebody opened from the feed', async () => {
+test('the page in the main window stays, also with separate windows open', async () => {
   const api = g.window.voidlogTelemetry;
   const was = api.popoutState;
-  let subscribed: boolean[] = [];
+  const subscribed: boolean[] = [];
   api.popoutState = async () => ({ open: true, onTop: false });
   api.subscribe = (v: boolean) => void subscribed.push(v);
   api.unsubscribe = () => void subscribed.push(false);
   try {
-    const resting = await mount('pilot', false);
-    assert.match(textOf(resting.root), /open in its own window/);
-    assert.doesNotMatch(textOf(resting.root), /MINE-PLACE|Flight/);
-    assert.equal(subscribed.at(-1), false, 'no more updates are asked for');
-    resting.done();
-    const theirs = await page('pilot', true, frame(ship));
-    assert.match(theirs, /Test_Ava/);
-    assert.doesNotMatch(theirs, /open in its own window/);
+    const docked = await mount('pilot', false);
+    assert.match(textOf(docked.root), /Flight/);
+    assert.doesNotMatch(textOf(docked.root), /open in its own window/);
+    assert.equal(subscribed.at(-1), true, 'updates keep coming');
+    docked.done();
   } finally {
     api.popoutState = was;
     delete api.subscribe;

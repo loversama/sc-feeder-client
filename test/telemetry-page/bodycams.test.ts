@@ -168,6 +168,20 @@ test('hidden: no requests at all, and a running live view is stopped on the serv
   assert.ok(t.calls.length > n, 'shown again: polling resumes');
 });
 
+test('two windows on one person: the server is told to stop when the last one stops', async () => {
+  const t = setup({ orgs: ['WING'] });
+  t.listings.WING = [sharer('u-ava', 'Test_Ava')];
+  await t.show();
+  t.wall.show(2, () => {}, () => {});
+  t.wall.watch(1, 'u-ava');
+  t.wall.watch(2, 'u-ava');
+  const stops = () => t.emitted.filter((e) => e.event === 'bodycam_live_unwatch').length;
+  t.wall.hide(1);
+  assert.equal(stops(), 0, 'the other window still looks');
+  t.wall.hide(2);
+  assert.equal(stops(), 1);
+});
+
 test('signed out: nothing is asked and the widget says so', async () => {
   const t = setup({ signedIn: false });
   await t.show();

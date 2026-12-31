@@ -8,12 +8,12 @@ function setup() {
   const w = { now: 0, lines: [] as string[], reloads: 0, shared: [] as boolean[], busy: false, mainPid: 9, popout: 0.2 * GB, gpu: 0.3 * GB };
   const guard = createMemoryGuard({
     processes: (): ProcessUse[] => [{ pid: 1, type: 'Browser', kb: 0.2 * GB, cpu: 0 }, { pid: 2, type: 'GPU', kb: w.gpu, cpu: 3 }, { pid: 3, type: 'Tab', kb: w.popout, cpu: 37.4 }],
-    pages: () => [{ pid: 3, page: 'telemetry.html', popout: true }, { pid: w.mainPid, page: 'web-content.html', popout: false }],
+    pages: () => [{ pid: 3, page: 'telemetry.html', window: 1 }, { pid: w.mainPid, page: 'web-content.html', window: 0 }],
     about: async () => 'tab Org, 5 canvases',
     drawing: () => 'compositing disabled_software',
     log: (l) => w.lines.push(l),
     busy: () => w.busy,
-    restart: async (shared) => void (w.reloads++, w.shared.push(shared)),
+    restart: async (_window, shared) => void (w.reloads++, w.shared.push(shared)),
     now: () => w.now,
   });
   /** One check, 30 s after the one before. */
@@ -91,6 +91,35 @@ test('two pages in one process: said so to the restart, and not under the player
   w.mainPid = 3;
   await after(1);
   assert.deepEqual(w.shared, [true]);
+});
+
+test('each separate window counts for itself: its own time, its own ten minutes, its own hand', async () => {
+  const w = { now: 0, two: 0.2 * GB, three: 0.2 * GB, held: 0, did: [] as Array<[number, boolean]>, lines: [] as string[] };
+  const guard = createMemoryGuard({
+    processes: () => [{ pid: 12, type: 'Tab', kb: w.two, cpu: 1 }, { pid: 13, type: 'Tab', kb: w.three, cpu: 1 }],
+    pages: () => [{ pid: 12, page: 'telemetry.html', window: 2 }, { pid: 13, page: 'telemetry.html', window: 3 }],
+    about: async () => '',
+    drawing: () => 'x',
+    log: (l) => w.lines.push(l),
+    busy: (n) => w.held === n,
+    restart: async (n, shared) => void w.did.push([n, shared]),
+    now: () => w.now,
+  });
+  const after = async (n: number) => {
+    while (n--) await guard.check(), (w.now += 30_000);
+  };
+  w.two = 2.5 * GB;
+  await after(2);
+  assert.deepEqual(w.did, [[2, false]]);
+  assert.match(w.lines.join('\n'), /telemetry\.html \(popped out 2\)[^]*Telemetry window 2 held 2560 MB/);
+  // another one is not held back by the first one's ten minutes, but by the hand on it
+  w.three = 2.5 * GB;
+  w.held = 3;
+  await after(3);
+  assert.equal(w.did.length, 1);
+  w.held = 2;
+  await after(1);
+  assert.deepEqual(w.did.at(-1), [3, false]);
 });
 
 test('a shared process is never ended; a page that does not load again is closed and opened', async () => {

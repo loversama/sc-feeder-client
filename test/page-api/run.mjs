@@ -37,4 +37,23 @@ await build({
     },
   }],
 });
-process.exit(first || (spawnSync(process.execPath, ['--test', link], { stdio: 'inherit' }).status ?? 1));
+const second = spawnSync(process.execPath, ['--test', link], { stdio: 'inherit' }).status ?? 1;
+
+// The separate windows: the real page-ipc, window-places and window-reopen over a made-up screen.
+const winStubs = path.join(here, 'windows-stubs.cjs');
+const NOT_REAL = new Set([...STUBBED, 'window-manager', 'event-store-manager', 'map-window']);
+NOT_REAL.delete('window-places');
+const windows = path.join(here, '.out', 'windows.test.mjs');
+await build({
+  entryPoints: [path.join(here, 'windows.test.ts')],
+  bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile: windows, logLevel: 'warning',
+  plugins: [{
+    name: 'window-stubs',
+    setup(b) {
+      b.onResolve({ filter: /^(electron|custom-electron-titlebar\/main)$|windows-stubs\.cjs$/ }, () => ({ path: winStubs }));
+      b.onResolve({ filter: /\/settings-store$/ }, () => ({ path: path.join(here, 'windows-store.mjs') }));
+      b.onResolve({ filter: /^\./ }, (a) => (a.importer.includes(`${path.sep}electron${path.sep}`) && !a.path.includes('shared/') && NOT_REAL.has(path.basename(a.path).replace(/\.ts$/, '')) ? { path: winStubs } : undefined));
+    },
+  }],
+});
+process.exit(first || second || (spawnSync(process.execPath, ['--test', windows], { stdio: 'inherit' }).status ?? 1));
