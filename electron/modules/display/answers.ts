@@ -4,6 +4,7 @@
  */
 import { cleanBoard, cleanCams, cleanOrg, cleanOrgs, type KeyOf } from '../../../shared/display/clean';
 import type { Ask } from '../../../shared/display/protocol';
+import type { DisplayFigure } from './figure';
 import { PARTY_BOARD } from '../telemetry/page-party-board';
 
 export type Answer = { status: number; body?: unknown; bytes?: Uint8Array };
@@ -13,11 +14,14 @@ export type AnswerDeps = {
   get: (path: string) => Promise<{ status: number; body: any } | null>;
   getBytes: (path: string) => Promise<{ status: number; bytes: Uint8Array | null } | null>;
   key: KeyOf;
+  /** The player's own figure; from this PC, so it needs no sign-in. */
+  figure?: Pick<DisplayFigure, 'state' | 'file'>;
   now?: () => number;
 };
 
 /** How long an answer is good for everybody who asks. */
-const KEEP_MS: Record<Ask, number> = { orgs: 60_000, 'cams-on': 60_000, org: 5000, board: 4500, party: 4500, cams: 10_000, cam: 10_000 };
+type Asked = Exclude<Ask, 'figure' | 'gear'>;
+const KEEP_MS: Record<Asked, number> = { orgs: 60_000, 'cams-on': 60_000, org: 5000, board: 4500, party: 4500, cams: 10_000, cam: 10_000 };
 const REFUSED_MS = 5000;
 const BACKOFF_MS = 60_000;
 export const STILL_MAX = 96 * 1024;
@@ -43,7 +47,8 @@ export class DisplayAnswers {
     this.#cams.clear();
   }
 
-  async ask(what: Ask, tag: string, who: string): Promise<Answer> {
+  async ask(what: Ask, tag: string, who: string, file = ''): Promise<Answer> {
+    if (what === 'figure' || what === 'gear') return this.#figure(what, file);
     if (!this.#d.isSignedIn()) return { status: 401 };
     const at = this.#now();
     const id = `${what} ${tag.toUpperCase()} ${who}`;
@@ -60,7 +65,17 @@ export class DisplayAnswers {
     return answer;
   }
 
-  async #read(what: Ask, tag: string, who: string): Promise<Answer> {
+  async #figure(what: 'figure' | 'gear', file: string): Promise<Answer> {
+    try {
+      if (what === 'figure') return this.#d.figure ? { status: 200, body: await this.#d.figure.state() } : { status: 404 };
+      const bytes = await this.#d.figure?.file(file);
+      return bytes ? { status: 200, bytes } : { status: 404 };
+    } catch {
+      return { status: 502 };
+    }
+  }
+
+  async #read(what: Asked, tag: string, who: string): Promise<Answer> {
     const { key } = this.#d;
     const org = encodeURIComponent(tag);
     try {

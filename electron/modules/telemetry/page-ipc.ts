@@ -69,6 +69,7 @@ let cams: BodycamWall | null = null;
 let lastShipLive: LastShipLive | null = null;
 let accountChanged = () => {};
 const accountListeners = new Set<() => void>();
+const colourListeners = new Set<() => void>();
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 let hasPassphrase: boolean | null = null;
@@ -182,6 +183,7 @@ export const searchWith = (): string => getWiki().searchWith();
 export function tellFigureColours(): void {
   const colours = getTelemetrySettings().figureColours;
   for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
+  for (const heard of colourListeners) heard();
 }
 
 let boards: ReturnType<typeof shareParty> | null = null;
@@ -272,6 +274,7 @@ export const pageForDisplays = {
   get: (path: string) => getBoards()(path),
   getBytes: pageApi.getBytes,
   onAccount: (heard: () => void): void => void accountListeners.add(heard),
+  onFigureColours: (heard: () => void): void => void colourListeners.add(heard),
 };
 
 function asPerson(x: unknown): TelemetryPerson | null {

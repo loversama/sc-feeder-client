@@ -8,13 +8,14 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { DisplayAnswers, STILL_MAX } from '../../electron/modules/display/answers';
 import { sessionKeys } from '../../electron/modules/display/keys';
+import { DisplayFigure, GEAR_FILE_MAX } from '../../electron/modules/display/figure';
 import { DisplayLink, MAX_WAITING } from '../../electron/modules/display/link';
 import { DisplayStore } from '../../electron/modules/display/store';
-import type { OwnFrame } from '../../shared/display/protocol';
+import { ASKS, type OwnFrame } from '../../shared/display/protocol';
 
 const freePort = () => new Promise<number>((done) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => done(port)); }); });
 const until = async (ok: () => unknown, what = 'it') => { for (let i = 0; i < 200; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`waited for ${what}`); };
-const me = (more: Partial<OwnFrame> = {}): OwnFrame => ({ t: 'me', at: 1, status: 'streaming', cfg: true, channel: 'LIVE', fps: 10, lastFrameAt: 1, name: 'Test_Ava', account: '', look: 'default', snapshot: {}, local: null, ...more });
+const me = (more: Partial<OwnFrame> = {}): OwnFrame => ({ t: 'me', at: 1, status: 'streaming', cfg: true, channel: 'LIVE', fps: 10, lastFrameAt: 1, name: 'Test_Ava', account: '', look: 'default', figure: '', snapshot: {}, local: null, ...more });
 
 async function setup(t: TestContext, o: { pairMs?: number; answers?: DisplayAnswers } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'displays-'));
@@ -137,7 +138,7 @@ test('the key lets it in again after a restart; only its hash is on disk; Remove
   await d.ready;
   d.say({ t: 'hello', key });
   await until(() => d.heard.length);
-  assert.deepEqual(d.heard, [{ t: 'ok', app: '9.9.9' }]);
+  assert.deepEqual(d.heard, [{ t: 'ok', app: '9.9.9', asks: [...ASKS] }]);
   assert.deepEqual(second.state().displays.map((x) => [x.name, x.connected]), [['iCUE', true]]);
   await second.remove(second.state().displays[0].id);
   await until(() => d.closed);
@@ -186,7 +187,7 @@ test('noise, big messages and floods end the connection; waiting displays are fe
   await until(() => many.every((d) => d.closed), 'the end of adding');
   assert.deepEqual([link.state().pairing, link.listening], [false, false]);
   const { d } = await paired();
-  for (let i = 0; i < 100; i++) d.say({ t: 'show', on: true });
+  for (let i = 0; i < 200; i++) d.say({ t: 'show', on: true });
   await until(() => d.closed, 'the flood');
 });
 
@@ -248,4 +249,49 @@ test('questions: one request for several displays, stills by key only, nothing k
   assert.deepEqual(await answers.ask('cam', '', who), { status: 404 });
   signedIn = false;
   assert.deepEqual(await answers.ask('orgs', '', ''), { status: 401 });
+});
+
+test('the figure: only files of the figure answered last, this body only, and nothing with 3D off', async (t) => {
+  const file = (n: string) => ({ file: `${n}.0123456789ab.bin`, bytes: 3, sha256: 'x' });
+  let on = true;
+  let worn = 'test_armor_core_01';
+  let size = 3;
+  let asked = 0;
+  const figure = new DisplayFigure({
+    kit: () => ({ slots: { core: { cls: worn, name: 'Test Core', lost: false, id: '877609015558' } as any, helmet: null }, helmetAt: 'head', handFrom: null, lost: false, fullAt: '2026-01-01T00:00:00Z', injuries: { armL: { tier: 2, at: '2026-01-01T00:00:00Z' } } }),
+    body: () => 'f', real: () => false, on: () => on, pending: () => [`${worn}.f`, 'somebody_elses_01.m'],
+    models: () => ({
+      set: async (classes) => (asked++, { items: { [String(classes[0])]: { slot: 'core', name: 'Test Core', paint: ['ffffff'], files: { m: file('m_core'), f: file(`f_${classes[0]}`) } } }, bodies: { m: file('body_m'), f: file('body_f') } }),
+      file: async () => new Uint8Array(size).fill(7),
+    }),
+  });
+  const answers = new DisplayAnswers({ key: sessionKeys(), isSignedIn: () => false, get: async () => null, getBytes: async () => null, figure });
+  const { paired } = await setup(t, { answers });
+  const { d } = await paired();
+  const ask = async (id: number, more: object) => { d.say({ t: 'ask', id, ...more }); await until(() => d.heard.some((m) => m.t === 're' && m.id === id) || d.bytes.some((b) => b.readUInt32BE(0) === id)); return d.heard.find((m) => m.t === 're' && m.id === id); };
+  const core = `f_${worn}.0123456789ab.bin`;
+  assert.equal((await ask(1, { what: 'gear', file: core })).status, 404, 'no figure asked for yet');
+  const { body } = await ask(2, { what: 'figure' });
+  assert.deepEqual([body.on, body.body, body.waits, body.set.items[worn].files, Object.keys(body.set.bodies)], [true, 'f', [`${worn}.f`], { f: { file: core } }, ['f']]);
+  assert.ok(!JSON.stringify(body).includes('877609015558'));
+  assert.equal(await ask(3, { what: 'gear', file: core }), undefined);
+  assert.deepEqual([...d.bytes[0]], [0, 0, 0, 3, 7, 7, 7]);
+  assert.equal((await ask(4, { what: 'gear', file: 'm_core.0123456789ab.bin' })).status, 404, 'the other body');
+  size = GEAR_FILE_MAX + 1;
+  assert.equal((await ask(5, { what: 'gear', file: core })).status, 404, 'too large');
+  size = 3;
+  worn = 'test_other_core_01';
+  const rev = figure.rev;
+  figure.changed();
+  assert.notEqual(figure.rev, rev);
+  await ask(6, { what: 'figure' });
+  assert.equal((await ask(7, { what: 'gear', file: core })).status, 404, 'taken off');
+  on = false;
+  asked = 0;
+  const flat = (await ask(8, { what: 'figure' })).body;
+  assert.deepEqual([flat.on, flat.set, flat.waits, asked, flat.kit.slots.core.cls], [false, { items: {}, bodies: {} }, [], 0, worn]);
+  assert.equal((await ask(9, { what: 'gear', file: `f_${worn}.0123456789ab.bin` })).status, 404);
+  // a way out of the folder is no name at all
+  d.say({ t: 'ask', id: 10, what: 'gear', file: '../displays.json' });
+  await until(() => d.closed);
 });

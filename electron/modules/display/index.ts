@@ -5,12 +5,16 @@ import { cleanEvents, cleanLocal, cleanSnapshot } from '../../../shared/display/
 import type { OwnFrame } from '../../../shared/display/protocol';
 import type { TelemetryPageFrame } from '../../../shared/telemetry/page-types';
 import { getAccountHandle, getAuthStatus } from '../auth-manager';
-import { getDisplaysOn, setDisplaysOn } from '../config-manager';
+import { figureBody, onFigureBody } from '../body-choice-app';
+import { getDisplaysOn, getTelemetrySettings, setDisplaysOn } from '../config-manager';
+import { kitStore } from '../kit-live';
+import { local3dForDisplays, local3dGear } from '../local3d';
 import * as logger from '../logger';
 import { senderIsOwnPage } from '../site-guard';
 import { pageForDisplays } from '../telemetry/page-ipc';
 import { wornTheme } from '../theme';
 import { DisplayAnswers } from './answers';
+import { DisplayFigure } from './figure';
 import { sessionKeys } from './keys';
 import { DisplayLink } from './link';
 import { DisplayStore } from './store';
@@ -19,14 +23,18 @@ const MODULE_NAME = 'Displays';
 
 export function registerDisplays(): void {
   const key = sessionKeys();
-  const answers = new DisplayAnswers({ isSignedIn: () => getAuthStatus().isAuthenticated, get: pageForDisplays.get, getBytes: pageForDisplays.getBytes, key });
+  const figure = new DisplayFigure({
+    kit: () => kitStore.kit, body: () => figureBody().current(), real: () => getTelemetrySettings().figureColours === 'real',
+    on: local3dForDisplays.on, pending: local3dForDisplays.pending, models: local3dGear,
+  });
+  const answers = new DisplayAnswers({ figure, isSignedIn: () => getAuthStatus().isAuthenticated, get: pageForDisplays.get, getBytes: pageForDisplays.getBytes, key });
 
   const frame = (f: TelemetryPageFrame): OwnFrame => {
     const who = getAuthStatus();
     return {
       t: 'me', at: f.at, status: f.status, cfg: f.setup.cfgEnabled, channel: f.channel, fps: f.fps, lastFrameAt: f.lastFrameAt,
       name: who.username ?? getAccountHandle() ?? '', account: who.isAuthenticated && who.userId ? key.person(who.userId) : '', look: wornTheme(),
-      snapshot: cleanSnapshot(f.snapshot, key), local: cleanLocal(f.local, key),
+      snapshot: cleanSnapshot(f.snapshot, key), local: cleanLocal(f.local, key), figure: figure.rev,
       ...(f.events ? { events: cleanEvents(f.events, key, true) } : {}),
     };
   };
@@ -42,6 +50,21 @@ export function registerDisplays(): void {
     warn: (m) => logger.warn(MODULE_NAME, m),
   });
   pageForDisplays.onAccount(() => answers.forget());
+
+  // told also while no telemetry comes in; changes close together are told as one
+  let telling: ReturnType<typeof setTimeout> | null = null;
+  const figureChanged = () => {
+    figure.changed();
+    telling ??= setTimeout(() => {
+      telling = null;
+      const f = pageForDisplays.whole();
+      if (f) link.push(frame(f));
+    }, 250);
+  };
+  kitStore.onChange(figureChanged);
+  onFigureBody(figureChanged);
+  pageForDisplays.onFigureColours(figureChanged);
+  local3dForDisplays.onChange(figureChanged);
 
   // our own Settings only, never a website shown in the app
   const handle = (channel: string, fn: (...args: unknown[]) => unknown) =>

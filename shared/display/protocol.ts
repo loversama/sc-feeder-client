@@ -2,14 +2,15 @@
  * The link between this app and a VOIDLOG display on the same PC (the iCUE widgets). Read-only: a display can ask
  * for the things listed in `ASKS` and nothing else; there is no message that changes, sends or presses anything.
  *
- *   ws://localhost:28460/v1, JSON texts; a body cam still is one binary message: the question's id (uint32) + JPEG.
+ *   ws://localhost:28460/v1, JSON texts; a file is one binary message: the question's id (uint32) + its bytes
+ * (`cam`: a JPEG; `gear`: one model of the player's own figure, built on this PC, only while 3D is on).
  *
  *   display -> app   hello { key? }           its key, or none: it wants to be let in
  *                    show { on }              on screen or hidden; hidden gets nothing
- *                    ask { id, what, tag?, who? }
+ *                    ask { id, what, tag?, who?, file? }
  *   app -> display   code { code }            shown on both screens while the player decides
  *                    key { key }              let in; the display keeps it, the app keeps only its hash
- *                    ok { app }               from here on data may flow
+ *                    ok { app, asks }         `asks`: what this app answers; from here on data may flow
  *                    no { why }               and the link is closed
  *                    me { ... }               your own telemetry (OwnFrame), at most five a second
  *                    re { id, status, body? } the answer to `ask`; status as in HTTP, 0 = the server did not answer
@@ -23,7 +24,7 @@ import type { Obj } from '../telemetry/live-model';
 export const DISPLAY_PORT = 28460;
 export const DISPLAY_PATH = '/v1';
 
-export const ASKS = ['orgs', 'org', 'board', 'party', 'cams-on', 'cams', 'cam'] as const;
+export const ASKS = ['orgs', 'org', 'board', 'party', 'cams-on', 'cams', 'cam', 'figure', 'gear'] as const;
 export type Ask = (typeof ASKS)[number];
 
 /** Why a display is not let in. `off` is never said: the port is closed then. */
@@ -44,6 +45,8 @@ export type OwnFrame = {
   account: string;
   /** The theme the app wears now. */
   look: string;
+  /** Your figure (`ask figure`): another value = ask again. */
+  figure: string;
   snapshot: Obj;
   local: LocalPageData | null;
   events?: PageEvent[];
@@ -52,12 +55,12 @@ export type OwnFrame = {
 export type ToDisplay =
   | { t: 'code'; code: string }
   | { t: 'key'; key: string }
-  | { t: 'ok'; app: string }
+  | { t: 'ok'; app: string; asks: readonly Ask[] }
   | { t: 'no'; why: NoWhy }
   | OwnFrame
   | { t: 're'; id: number; status: number; body?: unknown };
 
-export type FromDisplay = { t: 'hello'; key: string; name: string } | { t: 'show'; on: boolean } | { t: 'ask'; id: number; what: Ask; tag: string; who: string };
+export type FromDisplay = { t: 'hello'; key: string; name: string } | { t: 'show'; on: boolean } | { t: 'ask'; id: number; what: Ask; tag: string; who: string; file: string };
 
 /** A message from a display, or null for anything that is not exactly one of the three. */
 export function readMessage(text: string): FromDisplay | null {
@@ -78,8 +81,9 @@ export function readMessage(text: string): FromDisplay | null {
   if (m.t === 'ask') {
     const tag = word(m.tag, /^[A-Za-z0-9_-]{1,32}$/);
     const who = word(m.who, /^p[a-z0-9]{16}$/);
-    if (tag === null || who === null || !Number.isInteger(m.id) || (m.id as number) < 0 || (m.id as number) > 0xffffffff || !ASKS.includes(m.what as Ask)) return null;
-    return { t: 'ask', id: m.id as number, what: m.what as Ask, tag, who };
+    const file = word(m.file, /^[a-z0-9_-]{1,100}(\.[a-z0-9_-]{1,32}){1,3}$/);
+    if (tag === null || who === null || file === null || !Number.isInteger(m.id) || (m.id as number) < 0 || (m.id as number) > 0xffffffff || !ASKS.includes(m.what as Ask)) return null;
+    return { t: 'ask', id: m.id as number, what: m.what as Ask, tag, who, file };
   }
   return null;
 }

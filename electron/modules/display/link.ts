@@ -15,7 +15,7 @@
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { DISPLAY_PATH, DISPLAY_PORT, readMessage, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
+import { ASKS, DISPLAY_PATH, DISPLAY_PORT, readMessage, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
 import type { DisplayAnswers } from './answers';
 import type { DisplayStore } from './store';
 
@@ -37,7 +37,8 @@ export const MAX_WAITING = 6;
 export const MAX_LINKS = 24;
 const HELLO_MS = 5000;
 export const PAIR_MS = 5 * 60_000;
-const MESSAGES_PER_10S = 60;
+/** A figure is about twenty files. */
+const MESSAGES_PER_10S = 120;
 /** More than this unsent: the display is behind and gets the newest state later instead of a queue. */
 const BEHIND_BYTES = 256 * 1024;
 const BEAT_MS = 20_000;
@@ -223,7 +224,7 @@ export class DisplayLink {
       if (m.t === 'hello') this.#hello(l, m.key, m.name);
       else if (!l.display) ws.terminate(); // nothing before the key
       else if (m.t === 'show') this.#show(l, m.on);
-      else void this.#answer(l, m.id, m.what, m.tag, m.who);
+      else void this.#answer(l, m.id, m.what, m.tag, m.who, m.file);
     });
     ws.on('close', () => {
       if (l.hello) clearTimeout(l.hello);
@@ -254,7 +255,7 @@ export class DisplayLink {
   #welcome(l: Link, display: string): void {
     l.code = '';
     l.display = display;
-    this.#send(l, { t: 'ok', app: this.#d.appVersion });
+    this.#send(l, { t: 'ok', app: this.#d.appVersion, asks: ASKS });
     this.#d.changed?.();
   }
 
@@ -277,8 +278,8 @@ export class DisplayLink {
     }
   }
 
-  async #answer(l: Link, id: number, what: Parameters<DisplayAnswers['ask']>[0], tag: string, who: string): Promise<void> {
-    const a = await this.#d.answers.ask(what, tag, who);
+  async #answer(l: Link, id: number, what: Parameters<DisplayAnswers['ask']>[0], tag: string, who: string, file: string): Promise<void> {
+    const a = await this.#d.answers.ask(what, tag, who, file);
     if (!l.display || l.ws.readyState !== l.ws.OPEN) return; // removed meanwhile
     if (!a.bytes) return this.#send(l, { t: 're', id, status: a.status, ...(a.body === undefined ? {} : { body: a.body }) });
     const head = Buffer.alloc(4);

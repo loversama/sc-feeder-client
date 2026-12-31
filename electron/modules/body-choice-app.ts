@@ -6,6 +6,9 @@ import { bodyChoiceStore, type Choice } from './body-choice';
 import { SERVER_API_URL } from './server-config';
 
 const EVERY_MS = 5 * 60_000;
+const listeners = new Set<() => void>();
+/** For the paired displays, which are no window of ours. */
+export const onFigureBody = (heard: () => void): void => void listeners.add(heard);
 let store: ReturnType<typeof bodyChoiceStore> | null = null;
 
 async function account(choice?: Choice) {
@@ -27,6 +30,7 @@ export function figureBody(): ReturnType<typeof bodyChoiceStore> {
     userId: () => getAuthStatus().userId,
     account,
     changed: (body) => {
+      for (const heard of listeners) heard();
       for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('telemetry-page:body-changed', body);
     },
   });

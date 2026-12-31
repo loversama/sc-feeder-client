@@ -110,7 +110,7 @@ test('odd answers do not break it', () => {
 });
 
 test('a display can say three things and nothing else', () => {
-  assert.deepEqual(readMessage('{"t":"ask","id":1,"what":"board","tag":"VOID"}'), { t: 'ask', id: 1, what: 'board', tag: 'VOID', who: '' });
-  for (const bad of ['', '[]', 'null', '{"t":"post"}', '{"t":"ask","id":1,"what":"/auth/me"}', '{"t":"ask","id":1,"what":"board","tag":"../../auth"}', '{"t":"ask","id":-1,"what":"orgs"}', '{"t":"ask","id":1,"what":"cam","who":"user-0001"}', '{"t":"hello","key":"short"}', '{"t":"hello","name":"<b>"}', '{"t":"show","on":1}'])
+  assert.deepEqual(readMessage('{"t":"ask","id":1,"what":"board","tag":"VOID"}'), { t: 'ask', id: 1, what: 'board', tag: 'VOID', who: '', file: '' });
+  for (const bad of ['', '[]', 'null', '{"t":"post"}', '{"t":"ask","id":1,"what":"/auth/me"}', '{"t":"ask","id":1,"what":"board","tag":"../../auth"}', '{"t":"ask","id":1,"what":"gear","file":"../a.bin"}', '{"t":"ask","id":1,"what":"gear","file":"C:\\\\a.bin"}', '{"t":"ask","id":-1,"what":"orgs"}', '{"t":"ask","id":1,"what":"cam","who":"user-0001"}', '{"t":"hello","key":"short"}', '{"t":"hello","name":"<b>"}', '{"t":"show","on":1}'])
     assert.equal(readMessage(bad), null, bad);
 });

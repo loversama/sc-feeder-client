@@ -8,6 +8,9 @@
 import { resolvePlace } from '../places';
 import type { LocalPageData, PageEvent } from '../telemetry/page-types';
 import type { Trip, TripPlace } from '../telemetry/trip';
+import type { GearBody, GearSet } from '../telemetry/gear-set';
+import type { Injuries } from '../telemetry/injuries';
+import { KIT_SLOTS, type KitSlot, type KitView } from '../telemetry/kit';
 import { ANNUNCIATORS, type Obj } from '../telemetry/live-model';
 
 /** The same id gives the same key as long as the app runs; nobody can go back from the key. */
@@ -211,3 +214,43 @@ export function cleanBoard(body: unknown, key: KeyOf, party = false): Obj {
 export const cleanCams = (body: unknown, key: KeyOf): Obj => ({
   frames: list(obj(body).frames, 100).filter((f) => typeof f.userId === 'string' && time(f.at)).map((f) => ({ userId: key.person(f.userId), username: name(f.username, 'Member'), at: f.at, ageMs: number(f.ageMs) ?? 0 })),
 });
+
+// --- the player's own figure ---------------------------------------------------------------------------------------
+
+export type CleanKit = KitView & { injuries: Injuries };
+/** The answer to `ask figure`. `set` names the models (`ask gear`, one file each) and is empty while 3D is off. */
+export type CleanFigure = {
+  rev: string;
+  /** 3D is on in the app. */
+  on: boolean;
+  body: GearBody;
+  /** The armour's own colours instead of the theme's. */
+  real: boolean;
+  kit: CleanKit;
+  set: GearSet;
+  /** `class.body` of what is worn and still to be built. */
+  waits: string[];
+};
+
+const CLS = /^[a-z0-9_-]{2,100}$/i;
+const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'] as const;
+/** What is worn by class and name, and the hurt limbs; never the entity ids, nor when the log said it. */
+export function cleanKit(raw: KitView & { injuries?: Injuries }): CleanKit {
+  const slots: KitView['slots'] = {};
+  for (const slot of KIT_SLOTS) {
+    const item = raw.slots[slot];
+    if (item === null) slots[slot] = null;
+    else if (item && CLS.test(item.cls) && !/\d{5,}/.test(item.cls)) slots[slot] = { cls: item.cls, name: text(item.name) ?? '', lost: item.lost === true };
+  }
+  const injuries: Injuries = {};
+  for (const p of PARTS) {
+    const hurt = raw.injuries?.[p];
+    const at = time(hurt?.at);
+    if (hurt && at && [1, 2, 3].includes(hurt.tier)) injuries[p] = { tier: hurt.tier, at };
+  }
+  return {
+    slots, injuries, lost: raw.lost === true, fullAt: null,
+    helmetAt: raw.helmetAt === 'belt' || raw.helmetAt === 'hand' ? raw.helmetAt : 'head',
+    handFrom: KIT_SLOTS.includes(raw.handFrom as KitSlot) ? raw.handFrom : null,
+  };
+}
