@@ -16,6 +16,7 @@ import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { ASKS, DISPLAY_PATH, DISPLAY_PORT, readMessage, type DisplayState, type OwnFrame, type ToDisplay } from '../../../shared/display/protocol';
+import type { Socket } from 'node:net';
 import type { DisplayAnswers } from './answers';
 import type { DisplayStore } from './store';
 
@@ -35,15 +36,21 @@ export type LinkDeps = {
 
 export const MAX_WAITING = 6;
 export const MAX_LINKS = 24;
+/** Without a key, counted apart: they never take a paired display's place. */
+export const MAX_STRANGERS = 24;
 const HELLO_MS = 5000;
 export const PAIR_MS = 5 * 60_000;
 /** A figure is about twenty files. */
 const MESSAGES_PER_10S = 120;
 /** More than this unsent: the display is behind and gets the newest state later instead of a queue. */
 const BEHIND_BYTES = 256 * 1024;
+/** Files that a display does not take in are not piled up here: 503, and it asks again. */
+export const UNSENT_MAX = 16 * 1024 * 1024;
+export const MAX_ASKS = 32;
 const BEAT_MS = 20_000;
+const CLOSE_MS = 2000;
 
-type Link = { ws: WebSocket; id: number; name: string; code: string; display: string | null; shown: boolean; owed: boolean; alive: boolean; count: number; since: number; hello: NodeJS.Timeout | null };
+type Link = { ws: WebSocket; id: number; name: string; code: string; display: string | null; shown: boolean; owed: boolean; alive: boolean; count: number; since: number; asks: number; /** its Origin is "null", as a hidden frame of any website says too */ vague: boolean; hello: NodeJS.Timeout | null };
 
 const ORIGINS = new Set([undefined, 'null', 'file://']);
 /** Only a page of this PC's own, asking for this PC by its own name. */
@@ -56,12 +63,14 @@ export class DisplayLink {
   #d: LinkDeps;
   #on = false;
   #servers: Server[] = [];
+  #sockets = new Set<Socket>();
   #wss: WebSocketServer | null = null;
   #links = new Set<Link>();
   #next = 1;
   #pairUntil: NodeJS.Timeout | null = null;
   #beat: NodeJS.Timeout | null = null;
   #problem = '';
+  #unsaved = '';
   #opening: Promise<void> = Promise.resolve();
   #following = false;
 
@@ -88,7 +97,7 @@ export class DisplayLink {
   state(): DisplayState {
     const links = [...this.#links];
     return {
-      on: this.#on, problem: this.#problem, pairing: !!this.#pairUntil,
+      on: this.#on, problem: this.#problem || this.#unsaved, pairing: !!this.#pairUntil,
       waiting: links.filter((l) => l.code).map(({ id, name, code }) => ({ id, name, code })),
       displays: this.#d.store.list.map(({ id, name, addedAt }) => ({ id, name, addedAt, connected: links.some((l) => l.display === id) })),
     };
@@ -114,7 +123,9 @@ export class DisplayLink {
     let added: { id: string; key: string };
     try {
       added = this.#d.store.add(l.name);
+      this.#unsaved = '';
     } catch (err) {
+      this.#unsaved = 'The display could not be saved. Try again.';
       this.#d.warn?.(`Could not save the display: ${(err as Error).message}`);
       return false;
     }
@@ -124,8 +135,15 @@ export class DisplayLink {
   }
 
   async remove(display: string): Promise<void> {
-    this.#d.store.remove(display);
+    // out first, whatever becomes of the file
     for (const l of [...this.#links]) if (l.display === display) this.#refuse(l, 'removed');
+    try {
+      this.#d.store.remove(display);
+      this.#unsaved = '';
+    } catch (err) {
+      this.#unsaved = 'The display could not be removed. Try again.';
+      this.#d.warn?.(`Could not remove the display: ${(err as Error).message}`);
+    }
     await this.#sync();
     this.#d.changed?.();
   }
@@ -167,10 +185,17 @@ export class DisplayLink {
       const s = createServer((_q, r) => r.writeHead(404, { connection: 'close' }).end());
       s.headersTimeout = 5000;
       s.maxConnections = 64;
+      s.on('connection', (socket) => {
+        this.#sockets.add(socket);
+        socket.once('close', () => this.#sockets.delete(socket));
+      });
       s.on('upgrade', (req, socket, head) => {
         socket.on('error', () => undefined);
-        if (!mayConnect(req, this.port) || this.#links.size >= MAX_LINKS) return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
-        wss.handleUpgrade(req, socket, head, (ws) => this.#accept(ws));
+        if (!mayConnect(req, this.port)) {
+          socket.once('finish', () => socket.destroy()); // also when the other end never closes its half
+          return void socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        }
+        wss.handleUpgrade(req, socket, head, (ws) => this.#accept(ws, req.headers.origin === 'null'));
       });
       const code = await new Promise<string>((done) => {
         s.once('error', (e: NodeJS.ErrnoException) => done(e.code ?? 'error'));
@@ -202,13 +227,31 @@ export class DisplayLink {
     this.#servers = [];
     this.#wss?.close();
     this.#wss = null;
-    await Promise.all(servers.map((s) => new Promise<void>((done) => (s.close(() => done()), s.closeAllConnections()))));
+    const closed = Promise.all(servers.map((s) => new Promise<void>((done) => s.close(() => done()))));
+    for (const s of this.#sockets) s.destroy();
+    let late: NodeJS.Timeout | undefined;
+    await Promise.race([closed, new Promise<void>((done) => (late = setTimeout(done, CLOSE_MS)))]);
+    clearTimeout(late);
   }
 
   // --- a display -------------------------------------------------------------------------------------------------
 
-  #accept(ws: WebSocket): void {
-    const l: Link = { ws, id: this.#next++, name: '', code: '', display: null, shown: false, owed: false, alive: true, count: 0, since: Date.now(), hello: null };
+  /** Room for a new one without a key: the longest silent one goes, those that only say "null" first. */
+  #makeRoom(): void {
+    const strangers = [...this.#links].filter((l) => !l.display);
+    if (strangers.length < MAX_STRANGERS) return;
+    const silent = strangers.filter((l) => !l.code);
+    this.#drop(silent.find((l) => l.vague) ?? silent[0] ?? strangers[0]);
+  }
+  #drop(l: Link): void {
+    if (l.hello) clearTimeout(l.hello);
+    this.#links.delete(l);
+    l.ws.terminate();
+  }
+
+  #accept(ws: WebSocket, vague: boolean): void {
+    this.#makeRoom();
+    const l: Link = { ws, id: this.#next++, name: '', code: '', display: null, shown: false, owed: false, alive: true, count: 0, since: Date.now(), asks: 0, vague, hello: null };
     this.#links.add(l);
     l.hello = setTimeout(() => ws.terminate(), HELLO_MS);
     ws.on('error', () => undefined);
@@ -240,12 +283,18 @@ export class DisplayLink {
     l.hello = null;
     l.name = name || 'Display';
     const known = this.#d.store.find(key);
-    if (known) return this.#welcome(l, known.id);
+    if (known) return [...this.#links].filter((x) => x.display).length >= MAX_LINKS ? this.#refuse(l, 'busy') : this.#welcome(l, known.id);
     // a key that is not in the list any more: the display forgets it
     if (key) return this.#refuse(l, 'removed');
     if (!this.#pairUntil) return this.#refuse(l, 'pair');
-    const waiting = [...this.#links].filter((x) => x.code);
-    if (waiting.length >= MAX_WAITING) return this.#refuse(l, 'busy');
+    let waiting = [...this.#links].filter((x) => x.code);
+    if (waiting.length >= MAX_WAITING) {
+      // a hidden frame of a website cannot keep a real display out
+      const out = l.vague ? undefined : waiting.find((x) => x.vague);
+      if (!out) return this.#refuse(l, 'busy');
+      this.#drop(out);
+      waiting = waiting.filter((x) => x !== out);
+    }
     do l.code = String(randomInt(1000, 10_000));
     while (waiting.some((x) => x.code === l.code));
     this.#send(l, { t: 'code', code: l.code });
@@ -279,8 +328,12 @@ export class DisplayLink {
   }
 
   async #answer(l: Link, id: number, what: Parameters<DisplayAnswers['ask']>[0], tag: string, who: string, file: string): Promise<void> {
-    const a = await this.#d.answers.ask(what, tag, who, file);
+    const full = () => l.ws.bufferedAmount > UNSENT_MAX;
+    if (l.asks >= MAX_ASKS || full()) return this.#send(l, { t: 're', id, status: 503 });
+    l.asks++;
+    const a = await this.#d.answers.ask(what, tag, who, file).finally(() => l.asks--);
     if (!l.display || l.ws.readyState !== l.ws.OPEN) return; // removed meanwhile
+    if (full()) return this.#send(l, { t: 're', id, status: 503 });
     if (!a.bytes) return this.#send(l, { t: 're', id, status: a.status, ...(a.body === undefined ? {} : { body: a.body }) });
     const head = Buffer.alloc(4);
     head.writeUInt32BE(id);

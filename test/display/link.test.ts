@@ -2,14 +2,14 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { DisplayAnswers, STILL_MAX } from '../../electron/modules/display/answers';
 import { sessionKeys } from '../../electron/modules/display/keys';
 import { DisplayFigure, GEAR_FILE_MAX } from '../../electron/modules/display/figure';
-import { DisplayLink, MAX_WAITING } from '../../electron/modules/display/link';
+import { DisplayLink, MAX_ASKS, MAX_STRANGERS, MAX_WAITING } from '../../electron/modules/display/link';
 import { DisplayStore } from '../../electron/modules/display/store';
 import { ASKS, type OwnFrame } from '../../shared/display/protocol';
 
@@ -145,6 +145,79 @@ test('the key lets it in again after a restart; only its hash is on disk; Remove
   assert.deepEqual(d.heard.at(-1), { t: 'no', why: 'removed' });
   assert.equal(second.listening, false);
   assert.equal(fs.readFileSync(file, 'utf8').trim(), '[]');
+});
+
+test('Remove ends the connection even when the file cannot be written, says so, and works the next time', async (t) => {
+  const { link, paired, file } = await setup(t);
+  const { d } = await paired();
+  const rename = fs.renameSync;
+  t.after(() => { fs.renameSync = rename; });
+  fs.renameSync = () => { throw Object.assign(new Error('in use'), { code: 'EBUSY' }); };
+  const { id } = link.state().displays[0];
+  await link.remove(id);
+  await until(() => d.closed);
+  assert.match(link.state().problem, /could not be removed/);
+  assert.deepEqual(link.state().displays.map((x) => [x.id, x.connected]), [[id, false]], 'still listed: it is still in the file');
+  fs.renameSync = rename;
+  await link.remove(id);
+  assert.deepEqual([link.state().problem, link.state().displays, fs.readFileSync(file, 'utf8').trim()], ['', [], '[]']);
+});
+
+test('off closes the port for good, whatever a refused program leaves open', async (t) => {
+  const { link, port } = await setup(t);
+  await link.setOn(true);
+  await link.pair(true);
+  const s = connect({ port, host: '127.0.0.1', allowHalfOpen: true });
+  t.after(() => s.destroy());
+  s.on('error', () => undefined);
+  let said = '';
+  s.on('data', (x) => (said += x));
+  s.write(`GET /v1 HTTP/1.1\r\nHost: evil.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}\r\n\r\n`);
+  await until(() => said.includes('403'));
+  const at = Date.now();
+  await link.setOn(false);
+  assert.ok(Date.now() - at < 1000);
+  await link.setOn(true);
+  await link.pair(true);
+  assert.equal(link.listening, true);
+});
+
+test('silent frames and frames that wait keep neither a paired display nor a new one out', async (t) => {
+  const { link, display, paired } = await setup(t);
+  const { key } = await paired();
+  const silent = Array.from({ length: MAX_STRANGERS + 6 }, () => display());
+  await Promise.all(silent.map((d) => d.ready));
+  await until(() => silent.filter((d) => d.closed).length >= 6);
+  const back = display();
+  await back.ready;
+  back.say({ t: 'hello', key });
+  await until(() => back.heard.some((m) => m.t === 'ok'));
+  for (const d of silent) d.ws.terminate();
+  const frames = Array.from({ length: MAX_WAITING }, () => display());
+  for (const d of frames) { await d.ready; d.say({ t: 'hello' }); }
+  await until(() => link.state().waiting.length === MAX_WAITING);
+  const widget = display({ origin: 'file://' });
+  await widget.ready;
+  widget.say({ t: 'hello', name: 'iCUE' });
+  await until(() => widget.heard.length);
+  assert.equal(widget.heard[0].t, 'code');
+  assert.equal(link.state().waiting.length, MAX_WAITING);
+});
+
+test('files a display does not take in are not piled up', async (t) => {
+  let given = 0;
+  const answers = { ask: async () => (given++, await new Promise((r) => setTimeout(r, 5)), { status: 200, bytes: new Uint8Array(4 * 1024 * 1024) }) } as unknown as DisplayAnswers;
+  const { paired } = await setup(t, { answers });
+  const { d } = await paired();
+  d.ws.pause();
+  for (let i = 0; i < 100; i++) d.say({ t: 'ask', id: i, what: 'gear', file: 'a.b' });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.ok(given <= MAX_ASKS, `${given} read`);
+  d.ws.resume();
+  await until(() => d.bytes.length + d.heard.filter((m) => m.t === 're').length === 100);
+  assert.ok(d.heard.some((m) => m.status === 503) && d.bytes.length < 12, `${d.bytes.length} sent`);
+  d.say({ t: 'ask', id: 200, what: 'gear', file: 'a.b' });
+  await until(() => d.bytes.some((b) => b.readUInt32BE(0) === 200), 'files again once it reads');
 });
 
 test('data goes to displays on screen only, and is collected for nobody else', async (t) => {

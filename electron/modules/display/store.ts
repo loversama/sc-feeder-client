@@ -41,8 +41,8 @@ export class DisplayStore {
     this.#save(this.#list.filter((d) => d.id !== id));
   }
   #save(next: Paired[]): void {
-    this.#list = next;
     fs.writeFileSync(`${this.#file}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 });
     fs.renameSync(`${this.#file}.tmp`, this.#file);
+    this.#list = next; // only what is really written: a removed display must not come back after a restart
   }
 }
