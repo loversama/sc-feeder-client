@@ -81,11 +81,14 @@ const SCROLLS = `(() => {
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] dd span, .tl-panel[aria-label$=haracter] header h3')) { const box = e.closest('dd, h3'); if (box.scrollWidth > box.clientWidth + 1) out.push('cut ' + e.textContent.trim()); }
   // the weight tags: in every armour row of the list, inside their word's column, never over a name, one size
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] .worn > div')) {
-    const tag = e.querySelector('.wt'), name = e.querySelector('dd').getBoundingClientRect(), word = e.querySelector('dt');
+    const tag = e.querySelector('dd .wt'), name = e.querySelector('dd .nm'), word = e.querySelector('dt');
     if (!tag) continue;
-    const t = tag.getBoundingClientRect(), k = word.getBoundingClientRect();
-    if (t.width !== 14 || t.right > k.right + 0.5 || word.scrollWidth > word.clientWidth + 1) out.push('weight tag out of its column: ' + word.textContent);
-    if (t.right > name.left + 0.5 && t.left < name.right - 0.5 && t.bottom > name.top + 0.5 && t.top < name.bottom - 0.5) out.push('weight tag over a name: ' + word.textContent);
+    const text = document.createRange();
+    text.selectNodeContents(word);
+    const t = tag.getBoundingClientRect(), n = name.getBoundingClientRect(), k = text.getBoundingClientRect();
+    // beside the name, clear of it, and 6 px after the slot's word where that stands on the same line
+    if (t.width !== 14 || t.right > n.left - 3 || Math.abs((t.top + t.bottom) - (n.top + n.bottom)) > 10) out.push('weight tag not before its name: ' + word.textContent);
+    if (k.bottom > t.top + 2 && k.top < t.bottom - 2 && t.left - k.right < 5.9) out.push('weight tag too close to its word: ' + word.textContent + ' ' + (t.left - k.right).toFixed(1));
   }
   const rows = document.querySelectorAll('.tl-panel[aria-label=Gear] .worn > div.worn').length;
   if (rows && document.querySelector('.tl-panel[aria-label=Gear] .worn .wt') === null) out.push('armour without weight tags');
