@@ -272,7 +272,7 @@ function buildTrayMenuTemplate() {
     // Add Login option if not authenticated
     if (!isAuthenticated) {
         menuItems.push({
-            label: 'Login',
+            label: 'Sign in',
             icon: createSVGIcon('login'),
             click: () => {
                 logger.info(MODULE_NAME, 'Tray: Login clicked.');

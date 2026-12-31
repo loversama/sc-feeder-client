@@ -7,6 +7,7 @@ import {
   closeAllWindows,
   createLoginWindow,
   closeLoginWindow,
+  closeLoginWindowSoftly,
   getLoginWindow,
   createMainWindowAfterAuth // Import the new function
 } from './window-manager.ts'; // Added .ts
@@ -122,7 +123,7 @@ async function showLoginPopup(): Promise<{ authAlreadyInitialized: boolean }> {
     const handleLoginComplete = () => {
       logger.info(MODULE_NAME, 'Login popup completed with authentication');
       authCompleted = true;
-      closeLoginWindow();
+      closeLoginWindowSoftly();
       resolve({ authAlreadyInitialized: true }); // Auth was initialized by login popup
     };
 

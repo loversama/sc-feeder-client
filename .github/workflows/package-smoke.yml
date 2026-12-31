@@ -162,6 +162,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: xvfb-run -a npm run test:settings-inputs
 
+      - name: Sign-in window (every state, in a real window)
+        if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a npm run test:sign-in
+
       - name: Telemetry panels (no word cut off at small sizes, in a real window)
         if: matrix.os == 'ubuntu-latest'
         run: xvfb-run -a npm run test:panels

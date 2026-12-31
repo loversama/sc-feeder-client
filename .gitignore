@@ -183,3 +183,5 @@ test/panels/.out-themes/
 public/themes/
 test/updates/.out/
 test/display/.out/
+scripts/sign-in-preview/.out/
+test/sign-in/.out/
