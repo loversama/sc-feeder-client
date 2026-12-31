@@ -443,11 +443,9 @@ const handleLogout = async () => {
         return;
      }
      try {
-        setStatus('Signing out…');
         const success = await window.logMonitorApi.authLogout();
         if (success) {
            await updateAuthStatus();
-           setStatus('Signed out.');
         } else {
            setStatus('Signing out did not work.');
         }
@@ -826,12 +824,12 @@ const toggleLaunchOnStartup = async () => {
               </SettingRow>
             </SettingsCard>
 
-            <SettingsCard v-else title="Guest mode" tone="warning" description="You are using VOIDLOG without an account. Sign in to share with your org and see your stats on voidlog.gg." anchor="account">
+            <SettingsCard v-else title="Not signed in" tone="warning" description="You are using VOIDLOG without an account. Sign in to share with your org and see your stats on voidlog.gg." anchor="account">
               <template #action>
                 <el-button type="primary" @click="handleLoginRedirect">Sign in</el-button>
               </template>
-              <SettingRow label="Last known user">
-                <span class="s-mono">{{ userState.lastLoggedInUser || 'None' }}</span>
+              <SettingRow v-if="userState.lastLoggedInUser" label="Last known user">
+                <span class="s-mono">{{ userState.lastLoggedInUser }}</span>
               </SettingRow>
             </SettingsCard>
           </template>
