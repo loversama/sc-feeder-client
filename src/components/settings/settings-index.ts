@@ -44,6 +44,7 @@ export const SEARCH_INDEX: SearchItem[] = [
   { category: 'telemetry', title: 'In-game party and org overlay', anchor: 'party-overlay', words: 'party org hotkey display size compact' },
   { category: 'telemetry', title: 'Game.log change tracking', anchor: 'log-diff', words: 'patch compare report diff' },
   { category: 'telemetry', title: 'Share game screenshots with my org', anchor: 'bodycam', words: 'body-cam bodycam live view pictures' },
+  { category: 'telemetry', title: 'Displays on this PC', anchor: 'displays', words: 'icue corsair xeneon edge widget second screen pair' },
   { category: 'sharing', title: 'Sharing', anchor: 'sharing', words: 'org party who sees stop sharing everything location contracts spending' },
   { category: 'account', title: 'Account', anchor: 'account', words: 'sign in log in log out logout guest' },
   { category: 'debug', title: 'User state', anchor: 'debug-user', words: 'username roles avatar' },

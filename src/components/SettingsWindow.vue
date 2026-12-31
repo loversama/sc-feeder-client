@@ -9,6 +9,7 @@ import { ElNotification } from 'element-plus';
 import DebugActions from './DebugActions.vue';
 import SoundPreferences from './SoundPreferences.vue';
 import TelemetrySettings from './TelemetrySettings.vue';
+import DisplaySettings from './settings/DisplaySettings.vue';
 import BodycamSettings from './BodycamSettings.vue';
 import SharingSettings from './SharingSettings.vue';
 import GameChannels from './GameChannels.vue';
@@ -805,6 +806,7 @@ const toggleLaunchOnStartup = async () => {
           <template v-if="activeCategory === 'telemetry'">
             <TelemetrySettings />
             <BodycamSettings />
+            <DisplaySettings />
             <p class="s-page-note">Who gets your live telemetry and body-cam is set under <button type="button" class="s-link" @click="activeCategory = 'sharing'">Sharing</button>.</p>
           </template>
 

@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanBoard, cleanCams, cleanEvents, cleanLocal, cleanOrg, cleanPlace, cleanSnapshot } from '../../shared/display/clean';
+import { readMessage } from '../../shared/display/protocol';
+import { sessionKeys } from '../../electron/modules/display/keys';
+import { buildRow, eventText, type Live } from '../../shared/telemetry/live-model';
+
+const key = sessionKeys(new Uint8Array(32));
+/** Words that stand for what must never leave the app; each is put into every place a new field could come from. */
+const SECRET = 'SECRET-do-not-send';
+const ID = '877609015558';
+/** The same object with an unknown field at every level. */
+const salted = (v: any): any => (Array.isArray(v) ? v.map(salted) : v && typeof v === 'object' ? { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, salted(x)])), newField: SECRET, position: { x: SECRET, y: 22462085.5 } } : v);
+
+const snapshot = {
+  actor: {
+    state: { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', seat_name: `RSI_Galaxy_SCItem_Seat_Pilot_${ID}`, crew_role: 'ACTOR_CREW_ROLE_PILOT', uec_balance: 7654321 },
+    vitals: { health: { current: 80, max: 100 }, oxygen: { current: 50, max: 100 }, hunger: { current: 1, max: 2 }, heart_rate: '96.5', gravity: 1, body_temperature: { current: 37 } },
+    environment: { external_temperature: 20, breathable_atmosphere: true },
+  },
+  vehicle: { state: {
+    name: `RSI_Galaxy_${ID}`, class_name: 'RSI_Galaxy', health: 0.7, shields: { level: 0.5, faces: [1, 0.5, 0, 1] }, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM', spooled: true },
+    flight: { state: { gear: 'GEAR_STATE_DEPLOYED' }, instruments: { speed: 120, altitude: 900, heading: 90, quantum_fuel: 0.5, g_meter: { current: 1, max: 4 }, boost: { reserves: 0.9, engaged: true } }, settings: { ifcs_g_safe: { active: true } } },
+    annunciators: { pwr: 'ANNUNCIATOR_STATE_NOMINAL', shld: 'ANNUNCIATOR_STATE_MAJOR' }, power: { engines: true, weapons: false }, doors: { open_state: 'DOOR_OPEN_STATE_CLOSED' }, lights_enabled: true,
+  } },
+  weapons: { preset_name: 'All', settings: { gimbals_locked: true }, weapons: [{ name: `KLWE_LaserRepeater_S5_${ID}`, ready_to_fire: true }], countermeasures: [{ type: 'COUNTERMEASURE_TYPE_DECOY', amount: 40 }] },
+};
+const at = new Date().toISOString();
+const live = (snap: unknown): Live => ({ userId: 'me', clientId: 'c', username: 'Test_Ava', snapshot: snap as any, capturedAt: at, receivedAt: at });
+const clear = (out: unknown) => {
+  const s = JSON.stringify(out);
+  for (const bad of [SECRET, ID, '22462085', '7654321', 'user-0001', 'user-0002', 'client-9', 'room-77']) assert.ok(!s.includes(bad), `${bad} in ${s.slice(0, 300)}`);
+};
+
+test('the page model reads the same from a cleaned snapshot, and nothing unknown gets through', () => {
+  const now = Date.now();
+  const full = buildRow(live(snapshot), { now, events: [] });
+  const out = cleanSnapshot(salted(snapshot), key);
+  const row = buildRow(live(out), { now, events: [], showBalance: true });
+  assert.equal(row.balance, '');
+  const less = (r: any) => ({ ...r, live: null, ship: { ...r.ship, vehicleKey: '' } });
+  assert.deepEqual(less(row), less(full));
+  assert.match(row.ship!.vehicleKey, /^RSI_Galaxy_\d{12}$/);
+  clear(out);
+});
+
+test('two people in one ship still share it; another ship of the class is another', () => {
+  const ship = (id: string, k = key) => cleanSnapshot({ vehicle: { state: { name: `RSI_Galaxy_${id}` } } }, k).vehicle.state.name;
+  assert.equal(ship(ID), ship(ID));
+  assert.notEqual(ship(ID), ship('877609015559'));
+  assert.notEqual(ship(ID), ship(ID, sessionKeys()));
+});
+
+test('a place is the map\'s own id: no room codes, no coordinates', () => {
+  assert.equal(cleanPlace({ id: 'microtech_22462085_37185745', name: 'microTech' })!.id, cleanPlace({ id: 'microtech', name: '' })!.id);
+  const near = cleanPlace({ id: 'ab_mine_stanton4_med_006', name: '' })!;
+  assert.equal(near.near, true);
+  clear(near);
+  assert.deepEqual(cleanPlace({ id: 'nowhere_22462085_1', name: `Hall_${ID}` }), { id: '', name: 'Hall_00000' });
+});
+
+test('own events: readable, without money, other players or ids', () => {
+  const e = (type: string, summary: string, data = {}) => salted({ id: `${type}-${ID}`, type, at, summary, severity: 'info', data });
+  const out = cleanEvents([e('vehicle_entered', `Entered RSI_Galaxy_${ID}`), e('balance_changed', '+7654321 aUEC'), e('log_kill', 'Test_Bo killed Test_Cy'), e('crew_role_changed', 'x', { to: 'PILOT', balance: 7654321 }), { type: 'BAD type', at }], key, true);
+  assert.deepEqual(out.map((x) => x.type), ['vehicle_entered', 'crew_role_changed']);
+  assert.equal(eventText(out[0]), 'Entered Galaxy');
+  assert.deepEqual(out[1].data, { to: 'PILOT' });
+  clear(out);
+});
+
+test('own place, jump, contract and last ship are kept, field by field', () => {
+  const place = { id: 'microtech_22462085_37185745', name: 'microTech' };
+  const local: any = {
+    quantum: { phase: 'travelling', spool: 100, calibration: 100 }, trip: { stage: 'travelling', origin: place, target: place, charge: 1, progress: 0.5, eta: 10, distance: 5, speed: 2, joined: false, since: 3 },
+    where: { path: [place], law: 'UEE', armistice: true }, operator: 'Flight', crime: 2, contract: { title: 'Haul', from: 'Covalex', step: 'Go', done: 1, total: 3, endsAt: null },
+    game: { stage: 'In game', menu: false, mode: 'pu' }, lastShip: { vehicle: snapshot.vehicle.state, place: 'microTech', leftAt: 5, destroyedAt: null },
+  };
+  const out = cleanLocal(salted(local), key)!;
+  assert.deepEqual({ ...out, trip: 0, where: 0, lastShip: 0 }, { ...local, trip: 0, where: 0, lastShip: 0 });
+  assert.equal(out.trip!.progress, 0.5);
+  assert.equal(out.where!.armistice, true);
+  assert.equal((out.lastShip!.vehicle as any).class_name, 'RSI_Galaxy');
+  clear(out);
+});
+
+test('boards, rosters and cams name nobody by an account id, and stay consistent with each other', () => {
+  const p = salted({ userId: 'user-0001', username: 'Test_Ava', clientId: 'client-9', gear: { a: SECRET }, snapshot, capturedAt: at, receivedAt: at, fps: 10, channel: 'LIVE', you: true });
+  p.position = { source: 'telemetry', x: 22462085.5, room: 'room-77', place: { id: 'microtech_22462085_37185745', name: 'microTech' }, seenAt: at, trip: { phase: 'travelling', from: { id: 'room-77' }, to: { id: 'microtech' }, totalM: 5, remainingM: 1, pos: [SECRET] } };
+  const board = cleanBoard({ players: [p, { username: 'no id' }], timeline: [{ id: 1, type: 'landed', at, summary: 'Landed', userId: 'user-0001', username: 'x', clientId: 'client-9' }], room: 'room-77' }, key);
+  const party = cleanBoard({ players: [p] }, key, true);
+  const org = cleanOrg({ selfId: 'user-0001', roster: { id: 'room-77', members: [salted({ userId: 'user-0001', name: 'Test_Ava', status: 'ship', health: 5, o2: 6, shipKey: ID })], ships: [salted({ key: ID, className: 'RSI_Galaxy', name: `RSI_Galaxy_${ID}`, hull: 5, shields: 6, faces: [1] })] }, layout: { updatedBy: 'user-0002', editors: ['user-0002'], entries: [{ kind: 'member', userId: 'user-0001' }] } }, key);
+  const cams = cleanCams({ frames: [salted({ userId: 'user-0001', username: 'Test_Ava', at, ageMs: 5 })] }, key);
+  for (const x of [board, party, org, cams]) clear(x);
+  const me = board.players[0].userId;
+  assert.match(me, /^p[a-z0-9]{16}$/);
+  assert.deepEqual([board.timeline[0].userId, party.players[0].userId, org.selfId, org.roster.members[0].userId, org.layout.entries[0].userId, cams.frames[0].userId], [me, me, me, me, me, me]);
+  assert.equal(org.roster.members[0].shipKey, org.roster.ships[0].key);
+  assert.equal(board.players[0].position, undefined);
+  assert.equal(party.players[0].position.place.id, cleanPlace({ id: 'microtech' })!.id);
+  assert.equal(party.players[0].position.trip.remainingM, 1);
+});
+
+test('odd answers do not break it', () => {
+  for (const bad of [null, 5, 'x', [], { players: 5, frames: {}, roster: [], timeline: [null, 3] }]) for (const f of [cleanBoard, cleanCams, cleanOrg]) f(bad, key);
+  assert.deepEqual(cleanSnapshot({ vehicle: { state: null }, actor: 'x' }, key), { actor: {}, vehicle: { state: {} } });
+});
+
+test('a display can say three things and nothing else', () => {
+  assert.deepEqual(readMessage('{"t":"ask","id":1,"what":"board","tag":"VOID"}'), { t: 'ask', id: 1, what: 'board', tag: 'VOID', who: '' });
+  for (const bad of ['', '[]', 'null', '{"t":"post"}', '{"t":"ask","id":1,"what":"/auth/me"}', '{"t":"ask","id":1,"what":"board","tag":"../../auth"}', '{"t":"ask","id":-1,"what":"orgs"}', '{"t":"ask","id":1,"what":"cam","who":"user-0001"}', '{"t":"hello","key":"short"}', '{"t":"hello","name":"<b>"}', '{"t":"show","on":1}'])
+    assert.equal(readMessage(bad), null, bad);
+});
