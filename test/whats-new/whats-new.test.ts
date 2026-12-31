@@ -28,7 +28,7 @@ test('a topic that is off stands nowhere', () => {
   if (r.themes) r.themes.on = false;
   assert.deepEqual([topicsOf(r), alsoOf(r), linesOf(r)], [[], [], []]);
   r.topics[0].on = true;
-  assert.deepEqual(linesOf(r).map((l) => l.text), [r.topics[0].title, r.topics[0].text]);
+  assert.deepEqual(linesOf(r).map((l) => l.text), [r.topics[0].title, r.topics[0].text, ...(r.topics[0].more ? [r.topics[0].more] : [])]);
 });
 test('the GitHub text reads back as the list in the settings', () => {
   for (const r of RELEASES) assert.deepEqual(noteLines(releaseMarkdown(r)), linesOf(r));
