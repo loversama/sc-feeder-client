@@ -239,6 +239,20 @@ export function cleanBoard(body: unknown, key: KeyOf, party = false, nameOf?: (c
   };
 }
 
+/**
+ * Everybody who shares their place with this player: each person once, and why (`via`: 'party' or the tag of an org).
+ * The map's list has ids of its own, so these keys are not those of a board.
+ */
+export const cleanPeople = (body: unknown, key: KeyOf): Obj => ({
+  generatedAt: time(obj(body).generatedAt) ?? '',
+  people: list(obj(body).people, 500).filter((p) => typeof p.id === 'string' && p.guest !== true).map((p) => ({
+    id: key.person(`map ${p.id}`), name: name(p.name, 'Member'), you: p.you === true,
+    via: Array.isArray(p.via) ? p.via.filter((v) => typeof v === 'string' && TAG.test(v) && !['you', 'admin', 'guest'].includes(v)).slice(0, 50) : [],
+    position: cleanPosition(p.position),
+    ...(p.live ? { live: pick(p.live, { status: text, ship: text }) } : {}),
+  })),
+});
+
 export const cleanCams = (body: unknown, key: KeyOf): Obj => ({
   frames: list(obj(body).frames, 100).filter((f) => typeof f.userId === 'string' && time(f.at)).map((f) => ({ userId: key.person(f.userId), username: name(f.username, 'Member'), at: f.at, ageMs: number(f.ageMs) ?? 0 })),
 });

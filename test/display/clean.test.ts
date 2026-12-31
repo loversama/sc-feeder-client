@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanBoard, cleanCams, cleanEvents, cleanLocal, cleanOrg, cleanPlace, cleanSnapshot } from '../../shared/display/clean';
+import { cleanBoard, cleanCams, cleanEvents, cleanLocal, cleanOrg, cleanPeople, cleanPlace, cleanSnapshot } from '../../shared/display/clean';
 import { readMessage } from '../../shared/display/protocol';
 import { sessionKeys } from '../../electron/modules/display/keys';
 import { buildRow, eventText, type Live } from '../../shared/telemetry/live-model';
@@ -129,4 +129,22 @@ test('a display can say three things and nothing else', () => {
   assert.deepEqual(readMessage('{"t":"ask","id":1,"what":"board","tag":"VOID"}'), { t: 'ask', id: 1, what: 'board', tag: 'VOID', who: '', file: '' });
   for (const bad of ['', '[]', 'null', '{"t":"post"}', '{"t":"ask","id":1,"what":"/auth/me"}', '{"t":"ask","id":1,"what":"board","tag":"../../auth"}', '{"t":"ask","id":1,"what":"gear","file":"../a.bin"}', '{"t":"ask","id":1,"what":"gear","file":"C:\\\\a.bin"}', '{"t":"ask","id":-1,"what":"orgs"}', '{"t":"ask","id":1,"what":"cam","who":"user-0001"}', '{"t":"hello","key":"short"}', '{"t":"hello","name":"<b>"}', '{"t":"show","on":1}'])
     assert.equal(readMessage(bad), null, bad);
+});
+
+test('people on the map: who, why and which place; no ids of the server, no exact spot, nobody without a sign-in', () => {
+  const position = {
+    source: 'telemetry', place: { id: 'microtech_22462085_37185745', name: 'microTech' }, placeAt: at, seenAt: at, placeWithin: [`zone_${ID}`],
+    exact: { at, fixAt: at, system: 'stanton', body: 'microtech', lat: 22462085.5, lon: 1, space: { x: 22462085 } },
+    trip: { id: `trip-${ID}`, phase: 'travelling', from: { id: 'room-77', name: '' }, to: { id: 'hurston', name: 'Hurston' }, startedAt: at, updatedAt: at, totalM: 100, remainingM: 40, etaSeconds: 9, secret: SECRET },
+  };
+  const person = { id: 'user-0001', name: 'Test_Ava', crew: 'client-9', via: ['party', 'VOID', 'admin', `a b ${SECRET}`], position, live: { status: 'ship', ship: 'Galaxy', heading: 22462085, vessel: { className: SECRET } }, recent: [{ other: SECRET }], newField: SECRET };
+  const out = cleanPeople({ generatedAt: at, newField: SECRET, myLast: { place: { id: SECRET } }, people: [person, { ...person, id: 'user-0002', guest: true, name: 'Unknown' }, { name: SECRET }] }, key);
+  clear(out);
+  assert.equal(out.people.length, 1);
+  const [p] = out.people;
+  assert.deepEqual([p.name, p.you, p.via, p.live], ['Test_Ava', false, ['party', 'VOID'], { status: 'ship', ship: 'Galaxy' }]);
+  assert.match(p.id, /^p[a-z0-9]{16}$/);
+  assert.equal(p.position.place.id, cleanPlace({ id: 'microtech', name: '' })!.id);
+  assert.deepEqual([p.position.trip.to.id, p.position.trip.remainingM, p.position.trip.etaSeconds, 'exact' in p.position], [cleanPlace({ id: 'hurston' })!.id, 40, 9, false]);
+  assert.deepEqual(cleanPeople(null, key).people, []);
 });

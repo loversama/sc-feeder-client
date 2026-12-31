@@ -5,7 +5,8 @@
  *   ws://localhost:28460/v1, JSON texts; a file is one binary message: the question's id (uint32) + its bytes
  * (`cam`: a JPEG; `gear`: one model of a figure, built on this PC, only while 3D is on).
  * `figure` without `who`: your own; with it: somebody on the party's or an org's board, in the gear they share there.
- * `cams` without `tag`: the party's.
+ * `cams` without `tag`: the party's. `people`: everybody who shares their place with this player (party and orgs), by place
+ * of the map; never where exactly.
  *
  *   display -> app   hello { key? }           its key, or none: it wants to be let in
  *                    show { on }              on screen or hidden; hidden gets nothing
@@ -26,7 +27,7 @@ import type { Obj } from '../telemetry/live-model';
 export const DISPLAY_PORT = 28460;
 export const DISPLAY_PATH = '/v1';
 
-export const ASKS = ['orgs', 'org', 'board', 'party', 'cams-on', 'cams', 'cam', 'figure', 'gear'] as const;
+export const ASKS = ['orgs', 'org', 'board', 'party', 'cams-on', 'cams', 'cam', 'figure', 'gear', 'people'] as const;
 export type Ask = (typeof ASKS)[number];
 
 /** Why a display is not let in. `off` is never said: the port is closed then. */

@@ -2,7 +2,7 @@
  * What a display may ask for, answered with what the server lets this player see (the same routes the Telemetry page
  * reads). The sign-in stays here. Several widgets on one screen ask the same things: the server is asked once.
  */
-import { cleanBoard, cleanGear, cleanCams, cleanOrg, cleanOrgs, type KeyOf } from '../../../shared/display/clean';
+import { cleanBoard, cleanGear, cleanCams, cleanOrg, cleanOrgs, cleanPeople, type KeyOf } from '../../../shared/display/clean';
 import type { Ask } from '../../../shared/display/protocol';
 import type { DisplayFigure } from './figure';
 import { PARTY_BOARD } from '../telemetry/page-party-board';
@@ -23,7 +23,7 @@ export type AnswerDeps = {
 
 /** How long an answer is good for everybody who asks. */
 type Asked = Exclude<Ask, 'figure' | 'gear'>;
-const KEEP_MS: Record<Asked, number> = { orgs: 60_000, 'cams-on': 60_000, org: 5000, board: 4500, party: 4500, cams: 4500, cam: 4500 };
+const KEEP_MS: Record<Asked, number> = { orgs: 60_000, 'cams-on': 60_000, org: 5000, board: 4500, party: 4500, cams: 4500, cam: 4500, people: 4500 };
 const REFUSED_MS = 5000;
 const BACKOFF_MS = 60_000;
 export const STILL_MAX = 96 * 1024;
@@ -102,7 +102,7 @@ export class DisplayAnswers {
         return b && b.length <= STILL_MAX && b[0] === 0xff && b[1] === 0xd8 ? { status: 200, bytes: b } : { status: 415 };
       }
       if ((what === 'org' || what === 'board') && !tag) return { status: 400 };
-      const path = { orgs: '/overlay/my-orgs', 'cams-on': '/telemetry/bodycam/status', org: `/overlay/org/${org}`, board: `/telemetry/board/org/${org}`, party: PARTY_BOARD, cams: camsOf(tag) }[what];
+      const path = { orgs: '/overlay/my-orgs', 'cams-on': '/telemetry/bodycam/status', org: `/overlay/org/${org}`, board: `/telemetry/board/org/${org}`, party: PARTY_BOARD, cams: camsOf(tag), people: '/starmap/people?scope=shared' }[what];
       const round = this.#round;
       const r = await this.#d.get(path);
       if (r?.status !== 200) return { status: r?.status ?? 0 };
@@ -110,7 +110,7 @@ export class DisplayAnswers {
       if ((what === 'board' || what === 'party') && round === this.#round) this.#wear(what === 'party' ? '' : tag.toUpperCase(), r.body);
       const body = {
         orgs: () => cleanOrgs(r.body), 'cams-on': () => ({ enabled: r.body?.enabled === true }), org: () => cleanOrg(r.body, key), board: () => cleanBoard(r.body, key, false, this.#d.name),
-        party: () => cleanBoard(r.body, key, true, this.#d.name), cams: () => cleanCams(r.body, key),
+        party: () => cleanBoard(r.body, key, true, this.#d.name), cams: () => cleanCams(r.body, key), people: () => cleanPeople(r.body, key),
       }[what]();
       return { status: 200, body };
     } catch {

@@ -223,6 +223,8 @@ test('questions: one request for several displays, stills by key only, nothing k
   now += 5000;
   await answers.ask('board', 'VOID', '');
   assert.equal(gets.splice(0).length, 1);
+  await Promise.all([answers.ask('people', '', ''), answers.ask('people', '', '')]);
+  assert.deepEqual(gets.splice(0), ['/starmap/people?scope=shared']);
 
   const who = key.person('user-0002');
   assert.deepEqual(await answers.ask('cam', '', who), { status: 404 }, 'not listed yet');
