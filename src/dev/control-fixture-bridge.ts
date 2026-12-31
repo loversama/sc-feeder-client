@@ -82,4 +82,11 @@ export function installFixtureControlBridge(params: URLSearchParams): void {
     onEvent: (cb) => (listeners.add(cb), () => listeners.delete(cb)),
   };
   (window as any).voidlogControl = api;
+  // the steps for doing user.cfg by hand
+  (window as any).logMonitorApi = {
+    invoke: async (ch: string) =>
+      ch === 'telemetry:cfg-manual'
+        ? ['LIVE', 'PTU'].map((channel) => ({ channel, path: `E:\\StarCitizen\\${channel}\\user.cfg`, exists: channel === 'LIVE', readOnly: channel === 'LIVE', enabled: true, triggerEnabled: false }))
+        : null,
+  };
 }
