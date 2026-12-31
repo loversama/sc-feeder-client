@@ -28,16 +28,18 @@ const password = ref<HTMLInputElement>();
 const heading = computed(() => ({ start: 'Sign in', email: 'Sign in with email', browser: notOpened.value ? 'The browser didn’t open' : 'Waiting for your browser', done: 'Signed in' })[step.value]);
 
 /** The keyboard goes where the player goes on; the heading when there is only something to read. */
-async function go(to: Step, focus: () => HTMLElement | undefined) {
+let target: () => HTMLElement | undefined = () => undefined;
+function go(to: Step, focus: () => HTMLElement | undefined) {
+  target = focus;
   step.value = to;
-  await nextTick();
-  focus()?.focus();
 }
+/** The old step fades out first, only then is the new one there. */
+const entered = () => void nextTick(() => target()?.focus());
 
 async function finish(r: SignInResult) {
   name.value = r.name ?? '';
   form.password = '';
-  await go('done', () => title.value);
+  go('done', () => title.value);
   // The app starts behind this window, which stays a moment and then goes by itself.
   await api.authLoginSuccess();
   await api.authCloseLoginWindow();
@@ -49,18 +51,18 @@ async function withDiscord() {
   reason.value = null;
   did.value = null;
   notOpened.value = false;
-  void go('browser', () => title.value);
+  go('browser', () => title.value);
   const r: SignInResult = await api.authLoginInBrowser().catch(() => ({ success: false }));
   if (r.success) return finish(r); // also when Cancel came a moment too late: the player is signed in
   if (mine !== attempt) return;
   reason.value = r.cancelled ? null : (r.reason ?? 'failed');
-  await go('start', () => discord.value);
+  go('start', () => discord.value);
 }
 
 function cancelBrowser() {
   attempt++;
   void api.authCancelBrowserLogin();
-  void go('start', () => discord.value);
+  go('start', () => discord.value);
 }
 
 let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -80,7 +82,7 @@ onUnmounted(api.onBrowserNotOpened(() => (notOpened.value = true)));
 
 function withEmail() {
   reason.value = null;
-  void go('email', () => identifier.value);
+  go('email', () => identifier.value);
 }
 
 function back() {
@@ -89,7 +91,7 @@ function back() {
   missing.value = null;
   form.password = '';
   shown.value = false;
-  void go('start', () => mail.value);
+  go('start', () => mail.value);
 }
 
 async function submit() {
@@ -136,7 +138,7 @@ function escape() {
     <div class="art" aria-hidden="true"><img src="/voidlog-icon-colour.png" alt="" /></div>
 
     <main>
-      <Transition name="step" mode="out-in">
+      <Transition name="step" mode="out-in" @enter="entered">
         <section :key="step" class="step" :aria-labelledby="`h-${step}`">
           <h1 :id="`h-${step}`" ref="title" tabindex="-1">{{ heading }}</h1>
 
@@ -209,7 +211,7 @@ function escape() {
 main { position: relative; z-index: 1; flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 28px 24px; }
 .step, form { display: flex; flex-direction: column; }
 /* as high as the first step, so the heading stays where it is */
-.step { width: 100%; max-width: 400px; min-height: 206px; margin: 0 auto; }
+.step { width: 100%; max-width: 400px; min-height: 210px; margin: 0 auto; }
 h1 { margin: 0 0 20px; font-size: 28px; line-height: 1.2; font-weight: 750; letter-spacing: -0.02em; color: #fff; outline: none; text-wrap: balance; }
 
 .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 16px; border: 1px solid transparent; border-radius: 2px; font: 600 14px/1.3 Inter, system-ui, sans-serif; cursor: pointer; transition: background-color 0.12s, border-color 0.12s, color 0.12s; }

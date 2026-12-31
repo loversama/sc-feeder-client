@@ -17,7 +17,7 @@ const check = (ok, what, extra) => {
 async function open(size = [420, 600]) {
   const win = new BrowserWindow({ show: false, width: size[0], height: size[1], useContentSize: true, webPreferences: { backgroundThrottling: false } });
   await win.loadFile(PAGE);
-  const js = (code) => win.webContents.executeJavaScript(code);
+  const js = (code) => win.webContents.executeJavaScript(code).catch((e) => { throw new Error(`${e.message}: ${code}`); });
   const until = async (code) => {
     for (let i = 0; i < 80; i++, await sleep(50)) if (await js(`!!(${code})`)) return true;
     return false;
@@ -29,10 +29,10 @@ async function open(size = [420, 600]) {
     calls: (name) => js(`standIn.calls.filter((c) => c[0] === ${JSON.stringify(name)}).length`),
     has: (t) => until(`document.querySelector('main').innerText.includes(${JSON.stringify(t)})`),
     click: (t) => js(`[...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === ${JSON.stringify(t)}).click()`),
-    focus: () => js(`document.activeElement.id || document.activeElement.innerText.trim()`),
+    focus: () => js(`document.activeElement.id || document.activeElement.innerText?.trim()`),
     set: (what, a) => js(`void (standIn[${JSON.stringify(what)}] = ${JSON.stringify(a)})`),
     fill: (id, v) => js(`(() => { const i = document.getElementById('${id}'); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input')); })()`),
-    key: async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(100); },
+    key: async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); if (keyCode === 'Enter') win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(100); },
     fits: () => js(`(() => { const s = document.querySelector('.sign-in'); return s.scrollHeight <= s.clientHeight && s.scrollWidth <= s.clientWidth; })()`),
     email: async () => { await p.click('Use email and password'); await until(`document.getElementById('password')`); },
   };
