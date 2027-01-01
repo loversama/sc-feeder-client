@@ -242,8 +242,8 @@ export class HudWatch {
     if (!taken) {
       const why = this.#check.why;
       this.#count(now, why === 'one row' || why === 'no row' ? 'row missing' : why === 'first' ? 'waiting for a second' : why === 'too far' ? 'too far from the last' : why);
-      // the row is there and could not be read: the same as a miss, looked at again soon
-      if (why === 'one row' && ++this.#misses <= SOON_LOOKS) this.#nextAt = now + HUD_SOON_MS;
+      // the row is there and could not be read or used: the same as a miss, looked at again soon
+      if (why !== 'first' && ++this.#misses <= SOON_LOOKS) this.#nextAt = now + HUD_SOON_MS;
       return;
     }
     this.#count(now, null);

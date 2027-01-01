@@ -3,7 +3,7 @@
  * fits the game's own other row for the same place and the reading a moment before. Pure.
  */
 import { ALL_BODIES, bodyAt, deg, pointOf, spotOn, rad, type Body, type Vec } from './geo';
-import { fill } from './hud-fill';
+import { confirmed, fill } from './hud-fill';
 import type { Hud } from './hud-read';
 
 /** A large row this far from the system's place is no second printing of it. */
@@ -30,6 +30,8 @@ const FILL_MS = 10_000;
 const DRIFT = 0.3;
 /** A completed digit may be this far off, metres: the two rows then agree less closely. */
 const FILLED_M = 12;
+/** What only one printing gave counts this close to where the speed says the ship is; further, both must have it. */
+const FORESEEN_M = 10;
 
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -109,7 +111,9 @@ export class HudCheck {
     let within = SAME_PLACE_M;
     // what did not come out whole, completed from the reading a moment ago
     const text = hud.loose?.root, anchor = this.#good;
-    if (anchor && (!root || !sure)) {
+    /** Where the reading was expected, as a place in the system's frame. */
+    let foreseen: Vec | null = null;
+    if (anchor && (!root || !exact)) {
       const body = anchor.body ? ALL_BODIES.find((b) => b.id === anchor.body) : null;
       if (text) {
         // in the system's frame a place on a turning body moves: expected on the ground, then turned to now
@@ -120,6 +124,7 @@ export class HudCheck {
             const r = Math.hypot(was.x, was.y, was.z);
             was = pointOf(body, { lat: deg(Math.asin(was.z / r)), lon: deg(Math.atan2(was.y, was.x)), height: r - body.radius }, at);
           }
+          foreseen = was;
           // the two laid over each other, and each by itself (junk of one does not spoil the other): all must agree
           const found = [text.text, ...text.rows].map((t) => fill(t, was, on.reach)).filter((f) => !!f);
           const got = found[0];
@@ -133,6 +138,8 @@ export class HudCheck {
       }
     }
     if (!root) return this.#no('no row');
+    // a large digit that stands in one printing only may be wrong by hundreds of metres and still be within reach
+    if (sure && !exact && !confirmed(text?.rows ?? [], root) && !(foreseen && distance(root, foreseen) <= FORESEEN_M)) sure = false;
     const body = bodyAt(root, system);
     // a large row that is neither the system's place nor the body's: one of the two is misread. With the system's
     // place read the same in both its rows, it is the other one.

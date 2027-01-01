@@ -84,3 +84,23 @@ export function fill(text: string, was: Vec, reach: number): { p: Vec; filled: b
   }
   return { p, filled };
 }
+
+/** A digit worth this many metres or more moves the position further than its ± would say. */
+const LARGE_STEP_M = 10;
+
+/** Whether both printings themselves gave every digit of `p` that is worth `LARGE_STEP_M` or more. Pure. */
+export function confirmed(rows: string[], p: Vec): boolean {
+  return rows.length === 2 && rows.every((text) => {
+    let end = text.trimEnd().length;
+    for (const axis of ['z', 'y', 'x'] as const) {
+      const like = printed(p[axis]), km = like.endsWith('km'), point = like.indexOf('.');
+      const from = end - like.length;
+      for (let i = 0; i < like.length - (km ? 2 : 1); i++) {
+        const worth = 10 ** (i < point ? point - i - 1 : point - i) * (km ? 1000 : 1);
+        if (isDigit(like[i]!) && worth >= LARGE_STEP_M && text[from + i] !== like[i] && !(like[i] === '0' && text[from + i] === 'O')) return false;
+      }
+      end = from - 1;
+    }
+    return true;
+  });
+}
