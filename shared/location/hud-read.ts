@@ -482,13 +482,10 @@ function tailOf(line: string): string {
 /** `holds`: what each row is known to hold from the reading before, whether or not its label comes out this time. */
 export function parseHud(lines: string[], holds: (Holds | undefined)[] = []): Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir' | 'loose'> {
   const out: Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir'> = { root: null, sure: false, zones: [], camDir: null };
-  /** Other places whose numbers did not come out. */
-  const unread: string[] = [];
   const rows: string[] = [];
   const place = (tail: string) => {
     const p = triple(tail);
     if (p) out.zones.push(p);
-    else unread.push(tail);
   };
   for (const [i, line] of lines.entries()) {
     const z = ZONE.exec(line), d = CAM_DIR.exec(line);
@@ -501,7 +498,7 @@ export function parseHud(lines: string[], holds: (Holds | undefined)[] = []): Pi
     if (d) out.camDir = [number(d[1]), number(d[2]), number(d[3])];
   }
   const { root, sure, tail } = system(rows);
-  return { ...out, root, sure, ...(tail || unread.length ? { loose: { root: tail, zones: unread } } : {}) };
+  return { ...out, root, sure, ...(tail ? { loose: { root: tail } } : {}) };
 }
 
 /** A row with a position: read a second way when its numbers did not come out. */

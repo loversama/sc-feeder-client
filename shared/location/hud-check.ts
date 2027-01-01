@@ -59,11 +59,13 @@ export type Why = 'no row' | 'one row' | 'contradiction' | 'too far' | 'first';
 /** One reading, as the next is compared with it. `local`: the planet's own row; `own`: our sums from the system's. */
 type Seen = { root: Vec; local: Vec | null; own: Vec | null; body: string; at: number; speed: number };
 
+/** Whether `b` can be reached from `a`, judged by what would be taken from `b`. */
 const near = (a: Seen, b: Seen) => {
   if (a.body !== b.body) return false;
   const reach = (Math.max(a.speed, b.speed) * SPEED_ROOM * (b.at - a.at)) / 1000 + SLACK_M;
-  // on the ground: in the system's frame a standing ship moves by hundreds of metres a second, a station does not
-  if (a.local && b.local) return distance(a.local, b.local) <= reach;
+  // on the ground: in the system's frame a standing ship moves by hundreds of metres a second, a station does not.
+  // A planet's row is taken only beside another planet's row: nothing of the system's rows says where on the circle it is
+  if (b.local) return !!a.local && distance(a.local, b.local) <= reach;
   return (!!a.own && !!b.own && distance(a.own, b.own) <= reach) || distance(a.root, b.root) <= reach;
 };
 
@@ -102,12 +104,14 @@ export class HudCheck {
   /** What to take, or null (`why` says why). `speed`: from telemetry, metres a second; null on foot. */
   accept(hud: Pick<Hud, 'root' | 'zones' | 'loose'> & { sure?: boolean }, at: number, speed: number | null, system: string | null): Taken | null {
     let { root, sure = false, zones } = hud;
+    /** Both printings of the system's row came out whole and the same. */
+    const exact = sure && !hud.loose?.root;
     let within = SAME_PLACE_M;
     // what did not come out whole, completed from the reading a moment ago
     const text = hud.loose?.root, anchor = this.#good;
-    if (anchor && (!root || !sure || hud.loose?.zones.length)) {
+    if (anchor && (!root || !sure)) {
       const body = anchor.body ? ALL_BODIES.find((b) => b.id === anchor.body) : null;
-      if ((!root || !sure) && text) {
+      if (text) {
         // in the system's frame a place on a turning body moves: expected on the ground, then turned to now
         const on = body ? this.#expect(at, speed ?? 0, 'own') : this.#expect(at, speed ?? 0, 'root');
         if (on) {
@@ -124,12 +128,6 @@ export class HudCheck {
             sure = !text.differ && text.alone <= 2;
           }
         }
-      }
-      const on = body && this.#expect(at, speed ?? 0, 'local');
-      if (on) {
-        const more = (hud.loose?.zones ?? []).map((z) => fill(z, on.was, on.reach)).filter((got) => !!got);
-        if (more.some((got) => got.filled)) within = FILLED_M;
-        if (more.length) zones = [...zones, ...more.map((got) => got.p)];
       }
     }
     if (!root) return this.#no('no row');
@@ -166,13 +164,24 @@ export class HudCheck {
     // nothing but the system's row to go by: only when both its printings were read and agree
     if (taken.bare && !sure) return this.#no('one row');
     const now: Seen = { root, local, own, body: body?.id ?? '', at, speed: speed ?? 0 };
-    const before = this.#last, good = this.#good;
+    const good = this.#good && at - this.#good.at <= HOLD_MS ? this.#good : null;
+    // with nothing carried (the first reading, after a jump) only rows that agree digit for digit count, none completed
+    if (!good && !exact) return this.#no('one row');
+    const before = this.#last && at - this.#last.at <= PAIR_MS ? this.#last : null;
     this.#last = now;
-    if ((before && at - before.at <= PAIR_MS && near(before, now)) || (good && at - good.at <= HOLD_MS && near(good, now))) {
+    // from the last one taken; away from it only on two whole readings in a row that agree
+    const reached = (n: Seen) => (good && near(good, n)) || (exact && before && near(before, n));
+    let as = now;
+    // a planet's row with no second one to stand beside: the system's rows alone, where they vouch for themselves
+    if (!reached(as) && !taken.bare && sure) {
+      as = { ...now, local: null };
+      taken = { p: root, bare: true, at: { body: taken.at!.body, local: own!, fromCentre: taken.at!.fromCentre }, root };
+    }
+    if (reached(as)) {
       this.#older = this.#good;
       this.#good = now;
       return taken;
     }
-    return this.#no((before && at - before.at <= PAIR_MS) || (good && at - good.at <= HOLD_MS) ? 'too far' : 'first');
+    return this.#no(good || before ? 'too far' : 'first');
   }
 }

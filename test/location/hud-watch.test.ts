@@ -28,7 +28,7 @@ test('the planet\'s row is known by where it is, whatever it is called', () => {
 
 test('a reading is taken only when the one before supports it', () => {
   const c = new HudCheck();
-  const read = (dx: number, ms: number, speed: number | null) => c.accept({ root: at(dx), zones: [local(dx)] }, ms, speed, body.system);
+  const read = (dx: number, ms: number, speed: number | null) => c.accept({ root: at(dx), sure: true, zones: [local(dx)] }, ms, speed, body.system);
   assert.equal(read(0, 0, 0), null, 'the first alone proves nothing');
   const taken = read(10, 1000, 10)!;
   assert.ok(taken.at && Math.abs(spotOn(body, taken.p, 1000).lon - (Math.atan2(local(10).y, local(10).x) * 180) / Math.PI) < 1e-6, 'the spot is the planet row\'s, by no sum of ours');
@@ -49,7 +49,7 @@ test('a ship standing on a turning planet: the system\'s row races, the reading 
   const read = (ms: number, turn: number) => {
     const a = (turn * Math.PI) / 180, p = local(0, 0);
     const root = { x: body.centre.x + p.x * Math.cos(a) - p.y * Math.sin(a), y: body.centre.y + p.x * Math.sin(a) + p.y * Math.cos(a), z: body.centre.z + p.z };
-    return c.accept({ root, zones: [p] }, ms, 0, body.system);
+    return c.accept({ root, sure: true, zones: [p] }, ms, 0, body.system);
   };
   assert.equal(read(0, 0), null);
   assert.ok(read(1000, 0.04 * 20), 'kilometres on in the system, nowhere on the ground');
@@ -57,7 +57,7 @@ test('a ship standing on a turning planet: the system\'s row races, the reading 
 
 test('far under the ground is a misread, however steady', () => {
   const c = new HudCheck();
-  const under = (depth: number, ms: number) => c.accept({ root: { x: body.centre.x, y: body.centre.y + body.radius - depth, z: body.centre.z }, zones: [{ x: body.radius - depth, y: 0, z: 0 }] }, ms, 0, body.system);
+  const under = (depth: number, ms: number) => c.accept({ sure: true, root: { x: body.centre.x, y: body.centre.y + body.radius - depth, z: body.centre.z }, zones: [{ x: body.radius - depth, y: 0, z: 0 }] }, ms, 0, body.system);
   assert.equal(under(100_000, 0), null);
   assert.equal(under(100_000, 1000), null, 'twice the same wrong value is still wrong');
   assert.equal(under(1000, 2000), null, 'and no pair for the next');
@@ -410,4 +410,35 @@ test('the row is there but not enough to go by: the rows are searched for again 
   await run(20_000);
   assert.ok(searches.filter(Boolean).length >= 2, `${searches.filter(Boolean).length} searches in ${searches.length} looks`);
   void r;
+});
+
+test('the planet\'s row is printed once: a wrong sign or digit that keeps its distance from the centre is never taken', () => {
+  const round = (p: { x: number; y: number; z: number }, deg: number) => {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+    return { x: c * p.x - s * p.y, y: s * p.x + c * p.y, z: p.z };
+  };
+  // as the game would print it: the planet's row here is our own sums' place, turned
+  const c = new HudCheck();
+  const s = spotOn(body, at(0), 0), r = body.radius + s.height, flat = r * Math.cos((s.lat * Math.PI) / 180);
+  const here = { x: flat * Math.cos((s.lon * Math.PI) / 180), y: flat * Math.sin((s.lon * Math.PI) / 180), z: r * Math.sin((s.lat * Math.PI) / 180) };
+  const read = (zones: typeof here[], ms: number, sure = true) => c.accept({ root: at(0), sure, zones }, ms, 0, body.system);
+  // taken from the system's rows alone, then a planet's row a long way round the circle
+  read([], 0, true);
+  assert.ok(read([], 1000, true));
+  assert.deepEqual(read([round(here, 60)], 2000)?.p, at(0), 'far round: the system\'s row is taken instead');
+  assert.deepEqual(read([round(here, 1)], 3000)?.p, at(0), 'a few kilometres round, on its own');
+  assert.ok(read([here], 4000)!.bare, 'the first of the planet\'s rows waits for a second');
+  assert.ok(!read([here], 5000)!.bare);
+  assert.equal(read([round(here, 1)], 6000, false), null, 'out of reach of the last one');
+});
+
+test('with nothing carried only rows that agree digit for digit count', () => {
+  const c = new HudCheck();
+  const space = (x: number, sure: boolean) => ({ root: { x, y: 9e11, z: 0 }, sure, zones: [] });
+  for (const ms of [0, 1000, 2000]) assert.equal(c.accept(space(1000, false), ms, 100, body.system), null);
+  assert.equal(c.accept({ ...space(1000, true), loose: { root: { text: '', alone: 1, differ: false } } }, 3000, 100, body.system), null, 'made up of two');
+  assert.equal(c.accept(space(1000, true), 4000, 100, body.system), null);
+  assert.ok(c.accept(space(1050, true), 5000, 100, body.system));
+  c.forget();
+  assert.equal(c.accept(space(1100, false), 6000, 100, body.system), null, 'after a jump as at the start');
 });

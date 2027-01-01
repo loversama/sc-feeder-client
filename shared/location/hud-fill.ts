@@ -1,12 +1,12 @@
 /**
- * A row of the display in which a few characters could not be read, completed from where the ship was a moment ago:
+ * The system's row of the display (never a planet's, which is printed once) in which a few characters could not be read, completed from where the ship was a moment ago:
  * a high digit can only be the one that keeps the number within reach, the last two are worth a metre or two at most.
  * What was read must fit, and what stays open leaves the row out. Never for a first reading. Pure.
  */
 import type { Vec } from './geo';
 
 /** Rows as read: characters after `Pos:`, `?` where one could not be made out. */
-export type Loose = { root: { text: string; alone: number; differ: boolean } | null; zones: string[] };
+export type Loose = { root: { text: string; alone: number; differ: boolean } | null };
 
 /** A digit worth this many metres or less is taken as 5 when it is unreadable. */
 const SMALL_M = 1;
