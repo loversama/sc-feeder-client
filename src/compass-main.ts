@@ -32,20 +32,22 @@ function show(m: Message): void {
   note.value = m.route ? '' : (m.note ?? '');
   // not while the box folds away: it stands where the list would
   list.value = m.route || !box ? listOf(m.compass) : null;
+  // a list alone has no strip above it
+  const drawn = m.compass?.list ? null : m.compass;
   if (m.route) {
     going = false;
     strip.value = null;
     box ??= new RouteBox(host);
     box.setLess(m.less || matchMedia('(prefers-reduced-motion: reduce)').matches);
-    box.compass(m.compass);
+    box.compass(drawn);
     box.route(m.route);
     return;
   }
   if (!box) {
-    strip.value = m.compass;
+    strip.value = drawn;
     return;
   }
-  if (m.compass) box.compass(m.compass);
+  if (drawn) box.compass(drawn);
   if (going) return;
   // the box folds away first; then the strip stands alone again
   going = true;
@@ -54,7 +56,7 @@ function show(m: Message): void {
     going = false;
     box?.destroy();
     box = null;
-    strip.value = latest?.compass ?? null;
+    strip.value = latest?.compass && !latest.compass.list ? latest.compass : null;
     list.value = listOf(latest?.compass);
   });
 }
