@@ -314,7 +314,9 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   const shown = n.way && n.way.body === c.bodyId && n.speed >= STRAIGHT_SPEED && (!c.bodyId || !coupled || m.heading === null)
     ? along(n.way, n.flown - n.way.s0, n.speed, c.bodyId) : null;
   const held = c.straight?.held ? c.straight : null;
-  if (shown) n.straight = shown;
+  // just lost above those heights: the course and steepness of that moment beat readings from before it
+  if (held?.lost && unsaid) n.straight = held;
+  else if (shown) n.straight = shown;
   else if (held && (drifting || (held.lost && unsaid))) n.straight = held;
   else if (c.bodyId && drifting && c.course !== undefined) n.straight = { speed: c.speed, course: c.course, held: true };
   // on its way up past them: it goes on the way and as steeply as it last said, with the wide ± of not knowing
@@ -329,9 +331,10 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     // no climb from the game: what two readings showed, else it is not known
     const kept = n.straight?.lost ? Math.min(n.speed, (n.straight.up! * n.speed) / n.straight.speed) : n.straight?.up;
     const read = m.heading === null ? kept : undefined;
-    // (above the heights it reports the game says "climb 0" whatever the ship does: what was kept counts)
-    const climb = n.straight?.lost ? kept! : sane(m.climb) ? m.climb : read ?? 0;
-    n.noClimb = !sane(m.climb) && read === undefined;
+    // above the heights it reports the game says "climb 0" whatever the ship does: what is kept or shown counts
+    const said = n.straight?.lost || (unsaid && read !== undefined) ? null : m.climb;
+    const climb = n.straight?.lost ? kept! : sane(said) ? said : read ?? 0;
+    n.noClimb = !sane(said) && read === undefined;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
     // coupled, the ship goes where its nose points, a turn included: standing still would be further off
     if (body && coupled && m.heading !== null) {

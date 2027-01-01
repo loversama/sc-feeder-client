@@ -78,7 +78,7 @@ function motion(c: Case, s: Sample): Motion {
   const near = !c.space && s.height < 31_000;
   return {
     aboard: true, coupled: !c.fly.decoupled, landed: false, quantum: false, speed: Math.round(s.speed),
-    heading: near ? s.nose : null, altitude: near ? s.height : null, climb: near ? s.v.z : null,
+    heading: near ? s.nose : null, altitude: near ? s.height : null, /* (the app reads a missing climb as 0) */ climb: near ? s.v.z : 0,
   };
 }
 
