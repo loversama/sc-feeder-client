@@ -86,7 +86,7 @@ async function fly(c: Case, seed: number) {
         const a = spotOn(body, p, now), b = spotOn(body, truth, now);
         return Math.hypot((a.lat - b.lat) * 5000, ((a.lon - b.lon) * 5000) * Math.cos((b.lat * Math.PI) / 180), a.height - b.height);
       })();
-      if (off > 5) wrong++;
+      if (off > 5) (wrong++, process.env.WHY && console.log(`      wrong by ${off.toFixed(1)} m at second ${Math.floor((now - T0) / 1000)}, ${lastLook?.kind}; zones ${lastLook?.hud.zones.length}, sure ${lastLook?.hud.sure}`));
     },
     log(line) {
       for (const m of line.matchAll(/, ([a-z ]+): (\d+)/g)) told.set(m[1]!, (told.get(m[1]!) ?? 0) + Number(m[2]));
