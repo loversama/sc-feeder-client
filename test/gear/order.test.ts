@@ -7,6 +7,7 @@ import { firstColours, gearRank, nothingKnown, placeRank, planetRank, RANK, sett
 import { buildWishes, gearKeys, KEPT_MS, placeIds, SETTLE_MS } from '../../electron/modules/build-wishes';
 import { BACKOFF_MS, EVERY_MS, MIN_GAP_MS, partyReader } from '../../electron/modules/party-read';
 import { createPageApi, onPageAnswer } from '../../electron/modules/telemetry/page-api';
+import { shareParty } from '../../electron/modules/telemetry/page-party-board';
 import { EVERYONE_PATH } from '../../electron/modules/display/everyone';
 import { getPlace } from '../../shared/places';
 
@@ -229,4 +230,12 @@ test('the admin map list is never remembered: no listener hears of it, and the b
   } finally {
     stop();
   }
+});
+
+test('the admin map list is not held with the boards the windows share', async () => {
+  const asked: string[] = [];
+  const shared = shareParty(async (path) => (asked.push(path), { status: 200, body: {} }), () => 1000);
+  for (const path of [EVERYONE_PATH, EVERYONE_PATH, '/starmap/people?scope=shared', '/starmap/people?scope=shared']) await shared(path);
+  assert.deepEqual(asked, [EVERYONE_PATH, EVERYONE_PATH, '/starmap/people?scope=shared']);
+  assert.deepEqual(shared.kept(), ['/starmap/people?scope=shared']);
 });
