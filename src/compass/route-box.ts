@@ -264,6 +264,26 @@ export class RouteBox {
       p.el.classList.toggle('flip', p.side < 0);
       p.el.classList.toggle('bare', !level);
       p.el.classList.toggle('short', level < 2);
+      p.el.classList.remove('out-l', 'out-r');
+    }
+    // people out of the strip's view wait at their edge, as on the strip alone: where that covers nothing
+    for (const edge of [-1, 1]) {
+      const p = pins.find((o) => !o.on && (o.marker.kind === 'party' || o.marker.kind === 'org') && Math.sign(o.x) === edge);
+      if (!p) continue;
+      // past the route's own arrow, where it points to this side
+      p.x = edge * (ENDS - (this.#side === edge ? 26 : 2) - 2);
+      p.push = 0;
+      const others = [...names, ...ring, ...dots(p, pins)];
+      const level = [2, 1].find((l) => clear(box(p, -edge, l), others, 2));
+      if (!level) continue;
+      names.push(box(p, -edge, level));
+      p.el.querySelector('span')!.style.transform = '';
+      p.el.style.transform = `translateX(${p.x}px)`;
+      p.el.style.opacity = '1';
+      p.el.classList.add(edge < 0 ? 'out-l' : 'out-r');
+      p.el.classList.toggle('flip', edge > 0);
+      p.el.classList.remove('bare');
+      p.el.classList.toggle('short', level < 2);
     }
   }
 

@@ -17,6 +17,12 @@
 .rt .chip { position: absolute; top: -1px; left: 50%; width: 46px; height: 17px; margin-left: -23px; text-align: center; font-size: 11px; line-height: 15px; font-weight: 700; letter-spacing: .08em; background: rgb(11 11 14 / .92); border: 1px solid color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 55%, transparent); border-top: 0; }
 .rt .chip::after { content: ''; position: absolute; inset: 0 -1px -1px; border: 1px solid #fff; border-top: 0; opacity: 0; transition: opacity .2s linear; } .rt.locked .chip::after { opacity: .9; }
 .rt .pin { position: absolute; top: 24px; left: 50%; height: 0; transition: transform .1s linear, opacity .16s linear; } .rt .pin b { position: absolute; left: -3.5px; top: -3.5px; width: 7px; height: 7px; transform: rotate(45deg); background: #4ade80; box-shadow: 0 0 0 1px #000; } .rt .pin span { position: absolute; left: 9px; top: -7.5px; white-space: nowrap; font-size: 11px; line-height: 15px; font-weight: 600; } .rt .pin em { font-style: normal; font-weight: 400; color: var(--dim); margin-left: 5px; } .rt .pin.flip span { left: auto; right: 9px; display: flex; flex-direction: row-reverse; } .rt .pin.flip em { margin: 0 5px 0 0; } .rt .pin span, .rt .pin em { transition: opacity .16s linear; } .rt .pin.bare span, .rt .pin.short em { opacity: 0; } .rt .pin.place b { background: #a1a1ae; } .rt .pin.org b { background: #60a5fa; } .rt .pin.mission b { left: -5px; top: -4px; width: 10px; height: 9px; transform: none; background: #fbbf24; box-shadow: none; clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 0 1px #000); } .rt .pin.marker b { transform: none; background: #ececf1; } .rt .pin.stale b { background: #8b8b96; } .rt .pin.stale span { color: var(--dim); }
+/* a person out of view: an arrow at the edge in place of the diamond */
+.rt .pin.out-l b, .rt .pin.out-r b { width: 6px; height: 6px; background: transparent; box-shadow: none; border: solid #4ade80; border-width: 0 0 2px 2px; }
+.rt .pin.out-r b { border-width: 2px 2px 0 0; }
+.rt .pin.org.out-l b, .rt .pin.org.out-r b { background: transparent; border-color: #60a5fa; }
+.rt .pin.stale.out-l b, .rt .pin.stale.out-r b { background: transparent; border-color: #8b8b96; }
+.rt.held .pin.out-l, .rt.held .pin.out-r { display: none; }
 /* open space: numbers from the star, and the star (on the tape, where it is seen) */
 .rt .reel .sun { position: absolute; top: 12px; width: 16px; height: 16px; margin-left: -8px; fill: #ffd76a; stroke: #ffd76a; stroke-width: 1.5; }
 .rt .tick.under { color: transparent; }

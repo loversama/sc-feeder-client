@@ -28,15 +28,18 @@ const FIXED = basisOf(camera(25));
 const others = [friend('Test_Ava', at(FIXED, -34, 24, 4_200)), friend('Test_Bo', at(FIXED, 158, -6, 18_400)), friend('Test_Cy', at(FIXED, 41, -3, 2_150_000), { kind: 'org' })];
 const target = at(FIXED, 7, 2, 3.2e9);
 
+/** Made-up places. */
+const places = [{ id: 'a', name: 'Test Station', at: at(FIXED, -8, -20, 4e9) }, { id: 'b', name: 'Test Moon', at: at(FIXED, 22, 4, 9e9) }, { id: 'c', name: 'Test Gateway', at: at(FIXED, 130, 2, 2e10), rough: true }];
+
 const step = (heading: number | null) => boxState({
   id: 'r', stage: 'set', step: 0, of: 2, kind: 'quantum', say: 'Quantum to Test Station', target: 'Test Station', targetPlace: '', to: 'Test Station', toSystem: 'stanton', from: '',
   distance: 3.2e9, bearing: null, targetBearing: null, rise: null, seconds: null, needsReading: false, spool: 0, confirm: false,
 }, heading, 'Insert');
 
-type Look = { cam: [number, number, number] | null; course?: Vec | null; route?: boolean };
-export function message({ cam, course = null, route }: Look, view = new SpaceView(), marks = new SpaceMarks(), now = 0) {
+type Look = { cam: [number, number, number] | null; course?: Vec | null; route?: boolean; places?: boolean };
+export function message({ cam, course = null, route, places: near }: Look, view = new SpaceView(), marks = new SpaceMarks(), now = 0) {
   const d = view.next(cam, course, AT, now)!;
-  const compass = marks.next(d, me, AT, others, [], [], now);
+  const compass = marks.next(d, me, AT, others, [], [], now, near ? places : []);
   return { compass, route: route ? aimBox(step(null), d, AT, target, undefined).route : null };
 }
 
@@ -49,6 +52,8 @@ export const SCENES = [
   { title: 'Upside down: numbers run the other way', ...message({ cam: camera(25, 180) }) },
   { title: 'On its side: no numbers beside the middle', ...message({ cam: camera(25, 90) }) },
   { title: 'No display text: the course, as an estimate', ...message({ cam: null, course: forward(25) }) },
+  { title: 'Nearest places too (grey)', ...message({ cam: camera(25), places: true }) },
+  { title: 'No direction: names and distances', compass: new SpaceMarks().next(null, me, AT, others, [], [], 0, places), route: null },
 ];
 
 /** Turning once round to the right, looks a tenth of a second apart, the camera read 4 times a second in whole degrees. */

@@ -46,7 +46,7 @@ try {
       const page = await open(width, height, zoom);
       await page.evaluate((m) => window.say(m), { compass: scene.compass, route: scene.route, less: false, zoom });
       await page.waitForTimeout(2200);
-      const png = await page.screenshot({ clip: clip(width, zoom) });
+      const png = await page.screenshot({ clip: clip(width, zoom), animations: 'disabled' });
       shots.push({ title: `${i + 1}. ${scene.title}`, png: png.toString('base64') });
       await page.close();
     }
