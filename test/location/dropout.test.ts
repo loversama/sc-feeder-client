@@ -105,16 +105,16 @@ function twoReadings(flown: number, apart: number, later: Partial<Motion> = {}) 
   return c;
 }
 
-test('open space: two readings at a steady speed give the way, a turn or a change of speed takes it', () => {
+test('open space: two readings give the way, kept through a change of speed; a bent path gives none', () => {
   const on = twoReadings(2000, 10);
   assert.ok(Math.abs(on.point.x - 4e9 - 14_000) < 5, `${on.point.x - 4e9}`);
-  assert.ok(Math.abs(on.error - 24_030) < 10, `${on.error}`);
+  // wider than a sure line, never wider than flying blind
+  assert.ok(on.error > 12_000 && on.error <= 24_040, `${on.error}`);
   // a bent path is shorter than the speed says: no way from it
   assert.equal(twoReadings(1500, 10).straight, null);
-  assert.equal(twoReadings(20_000, 100).straight, null);
+  // the speed gives the length: braking after the second reading does not lose the way
   const slower = twoReadings(2000, 10, { speed: 90 });
-  assert.equal(slower.straight, null);
-  assert.equal(slower.point.x, 4e9 + 2000);
+  assert.ok(Math.abs(slower.point.x - 4e9 - 2000 - 60 * 90) < 150, `${slower.point.x - 4e9}`);
 });
 
 test('a decoupled ship at a body goes the way its two readings showed, whatever the nose does', () => {

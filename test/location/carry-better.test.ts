@@ -92,3 +92,20 @@ test('no heading and no climb: the way and the climb come from readings, and not
   assert.ok(Math.abs(on.height - c.height - 760) < 30, `${on.height - c.height} m up`);
   assert.ok(Math.abs(on.course! - 167) < 3);
 });
+
+test("leaving a body's zone on a way the readings show goes on without a step", () => {
+  const dark: Motion = { aboard: true, heading: null, speed: 1000, climb: 0, altitude: null, landed: false, quantum: false };
+  const up = (s: number) => pointOf(body, { lat: 10, lon: 20, height: body.zone - body.radius - 5_000 + 1000 * s }, T + s * 1000);
+  let c = startCarry(up(0), T, body.system);
+  assert.equal(c.bodyId, body.id);
+  let last = up(0);
+  for (let s = 1; s <= 80; s++) {
+    c = carryOn(c, dark, T + s * 1000);
+    if (s <= 15) c = learnFrom(c, startCarry(up(s), T + s * 1000, body.system));
+    if (s <= 2) continue;
+    const p = c.bodyId ? pointOf(body, c, T + s * 1000) : c.point;
+    if (s > 16) assert.ok(Math.abs(Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) - 1000) < 50, `at ${s}: ${Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z)}`);
+    last = p;
+  }
+  assert.equal(c.bodyId, null);
+});
