@@ -9,6 +9,8 @@ import type { Picture } from '../../../shared/location/hud-read';
 
 /** Enough for the game's block at the usual sizes of its text. */
 export const CORNER = { width: 820, height: 520 };
+/** A large picture may have large text, whose long rows need a wider corner. */
+export const cornerWidth = (width: number, height: number) => Math.min(width, Math.max(CORNER.width, Math.min(1200, Math.round(height * 0.55))));
 const SRCCOPY = 0x00cc0020;
 /** No pixel differs by more than this: one colour, nothing to read. */
 const ONE_COLOUR = 2;
@@ -83,7 +85,7 @@ export function loadGrab(koffi: any, inFront?: () => number) {
     if (front() !== hwnd) return 'away';
     const inside = size(hwnd), origin = { x: 0, y: 0 };
     if (!inside || !ClientToScreen(hwnd, origin)) return null;
-    const width = all ? inside.width : Math.min(CORNER.width, inside.width), height = all ? inside.height : Math.min(CORNER.height, inside.height);
+    const width = all ? inside.width : cornerWidth(inside.width, inside.height), height = all ? inside.height : Math.min(CORNER.height, inside.height);
     if (width < 200 || height < 100) return null;
     const bits = copy(origin.x + inside.width - width, origin.y, width, height);
     // another window came to the front meanwhile: its picture is thrown away

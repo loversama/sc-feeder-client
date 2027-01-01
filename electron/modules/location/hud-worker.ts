@@ -14,8 +14,8 @@ export type Ask = { id: number; known: Known | null; hwnd: number; cam: (Picture
 
 /** `at`: when the picture was taken, not when it was read. */
 const numbers = (picture: Picture, known: Known | null, at: number) => {
-  const { root, zones, camDir, cells } = readHud(picture, known);
-  return { root, zones, camDir, cells, at };
+  const { root, sure, zones, camDir, cells, lines } = readHud(picture, known);
+  return { root, sure, zones, camDir, cells, text: lines.length > 0, at };
 };
 
 function look({ known, hwnd, cam }: Ask) {

@@ -33,11 +33,13 @@ test('a reading is taken only when the one before supports it', () => {
   const taken = read(10, 1000, 10)!;
   assert.ok(taken.at && Math.abs(spotOn(body, taken.p, 1000).lon - (Math.atan2(local(10).y, local(10).x) * 180) / Math.PI) < 1e-6, 'the spot is the planet row\'s, by no sum of ours');
   assert.equal(read(5000, 2000, 10), null, 'further than the speed allows');
-  assert.equal(read(20, 3000, 10), null, 'the pair starts again');
+  assert.equal(c.why, 'too far');
+  assert.ok(read(20, 3000, 10), 'one that can be reached from the last one taken needs no second');
   assert.ok(read(30, 4000, 10));
-  assert.equal(read(40, 20_000, 10), null, 'too long ago');
-  // open space: one row, the speed decides
-  const space = (x: number) => ({ root: { x, y: 9e11, z: 0 }, zones: [] });
+  assert.equal(read(40, 40_000, 10), null, 'too long ago');
+  assert.equal(c.why, 'first');
+  // open space: the system's row, printed twice, and the speed decide
+  const space = (x: number) => ({ root: { x, y: 9e11, z: 0 }, sure: true, zones: [] });
   assert.equal(c.accept(space(1000), 21_000, 1000, body.system), null);
   assert.ok(c.accept(space(2000), 22_000, 1000, body.system));
 });
@@ -62,11 +64,16 @@ test('far under the ground is a misread, however steady', () => {
   assert.ok(under(1000, 3000), 'a cave or a valley is fine');
 });
 
-test('near a body without its own row: no position, only which way north is', () => {
+test('near a body without its own row (a station in orbit): the system\'s two rows give the position', () => {
+  const zones = [{ x: 1, y: 2, z: 3 }];
   const c = new HudCheck();
-  const seen = c.accept({ root: at(0), zones: [{ x: 1, y: 2, z: 3 }] }, 0, 0, body.system)!;
-  assert.equal(seen.p, null);
-  assert.ok(seen.at);
+  const read = (dx: number, ms: number, sure: boolean) => c.accept({ root: at(dx), sure, zones }, ms, 0, body.system);
+  assert.equal(read(0, 0, false), null, 'one printing alone proves nothing');
+  assert.equal(c.why, 'one row');
+  assert.equal(read(0, 1000, true), null, 'the first');
+  const taken = read(0, 2000, true)!;
+  assert.deepEqual(taken.p, at(0), 'the system row itself, as /showlocation says it');
+  assert.ok(taken.bare && taken.at);
 });
 
 test('the age of the picture counts, and the same picture twice proves nothing', async () => {
@@ -269,6 +276,7 @@ test('a row that contradicts the system\'s: nothing is taken, however steady', (
   for (const [what, root, row] of [
     ['one wrong digit in the system row', { ...at(0), y: at(0).y + 100_000 }, zone],
     ['one wrong digit in the planet\'s row', at(0), { ...zone, y: zone.y + 10_000 }],
+    ['a few metres off in the planet\'s row', at(0), { ...zone, y: zone.y + 20 }],
     ['a digit that throws the system row out of the planet\'s space', { ...at(0), y: at(0).y + 9e8 }, zone],
   ] as const) {
     const c = new HudCheck();
@@ -276,8 +284,13 @@ test('a row that contradicts the system\'s: nothing is taken, however steady', (
   }
   const space = { x: 9e11, y: 0, z: 0 };
   const c = new HudCheck();
-  c.accept({ root: space, zones: [space] }, 0, 0, body.system);
-  assert.ok(c.accept({ root: space, zones: [space] }, 1000, 0, body.system), 'the system\'s own row twice is no contradiction');
+  c.accept({ root: space, sure: true, zones: [space] }, 0, 0, body.system);
+  assert.ok(c.accept({ root: space, sure: true, zones: [space] }, 1000, 0, body.system), 'the system\'s own row twice is no contradiction');
+  // the planet's row misread while the system's two rows agree: the system's are taken, not the planet's
+  const d = new HudCheck();
+  const off = { root: at(0), sure: true, zones: [{ ...zone, y: zone.y + 10_000 }] };
+  d.accept(off, 0, 0, body.system);
+  assert.deepEqual(d.accept(off, 1000, 0, body.system)?.p, at(0));
   assert.deepEqual(parseHud(['Zone: sector_1 Pos: 90.0km 90.0km 0.0km', 'Zone: cluster_2 Pos: 90.0km 90.0km 0.0km']).zones, []);
 });
 
@@ -285,9 +298,10 @@ test('once a minute the log says how many readings came and how many brought the
   const lines: string[] = [];
   const { run } = rig({ motion: () => ({ speed: 400, quantum: false }), log: (l) => lines.push(l) });
   await run(65_000);
-  const told = lines.filter((l) => l.startsWith('display readings'));
+  const told = lines.filter((l) => l.startsWith('display in the last minute'));
   assert.equal(told.length, 1);
-  const [reads, same] = told[0]!.match(/\d+/g)!.map(Number);
+  const [looks, reads, same, ...rest] = told[0]!.match(/\d+/g)!.map(Number);
   // the picture never changes: every reading after the first is the same point
-  assert.ok(reads! > 30 && same === reads! - 1, told[0]);
+  assert.ok(reads! > 30 && same === reads! - 1 && looks === reads! + rest.reduce((a, b) => a + b, 0), told[0]);
+  assert.ok(!/-?\d+\.\d/.test(told[0]!), 'counts only');
 });

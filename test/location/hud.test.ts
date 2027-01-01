@@ -29,7 +29,34 @@ for (const name of ['game', 'clutter', 'dark', 'dusk', 'large']) {
 
 test('rows are told apart by name, with O for 0 put right; a ship\'s own row is never the system\'s', () => {
   const hud = parseHud(['Zone: TEST_Ship Pos: -O.O0m 7.15m O.40m', 'Zone: So1arSy5tem_1?Pos:?1.5000km -2.0000km O.5000km', 'CamCir: -1O2 4 9 FOV: 75']);
-  assert.deepEqual(hud, { root: { x: 1500, y: -2000, z: 500 }, zones: [{ x: -0, y: 7.15, z: 0.4 }], camDir: [-102, 4, 9] });
+  assert.deepEqual(hud, { root: { x: 1500, y: -2000, z: 500 }, sure: false, zones: [{ x: -0, y: 7.15, z: 0.4 }], camDir: [-102, 4, 9] });
+});
+
+const rows = (a: string, b: string) => parseHud([`Zone: SolarSystem_1 Pos: ${a}`, `Zone: Root Pos: ${b}`]);
+const THREE = '6469497.4474km -3795160.3107km -665.1533km';
+const AT = { x: 6469497447.4, y: -3795160310.7, z: -665153.3 };
+
+test('the system\'s two rows: sure when both are whole and the same, one fills what the other lost, never a guess', () => {
+  const both = rows(THREE, THREE);
+  assert.ok(both.sure);
+  close(both.root, AT, 'both');
+  const filled = rows(THREE.replace('4474', '44?4'), THREE.replace('-3795', '-37?5'));
+  assert.ok(!filled.sure);
+  close(filled.root, AT, 'filled from each other');
+  assert.equal(rows(THREE, THREE.replace('4474', '4874')).root, null, 'they differ: neither');
+  assert.equal(rows(THREE, THREE.replace('4474', '48?4')).root, null, 'one whole, the other reads otherwise where it reads');
+  assert.equal(rows(THREE.replace('4474', '44?4'), THREE.replace('4474', '4?74')).root?.x, AT.x, 'each has what the other lost');
+  assert.equal(rows(THREE.replace('4474', '44?4'), THREE.replace('4474', '44?4')).root, null, 'lost in both');
+});
+
+test('a lost sign or digit leaves no number', () => {
+  for (const [what, text] of [
+    ['the first digit', ' 469497.4474km -3795160.3107km -665.1533km'],
+    ['a minus sign', '6469497.4474km  3795160.3107km -665.1533km'],
+    ['a decimal', '6469497.447km -3795160.3107km -665.1533km'],
+    ['the k of the last', '6469497.4474km -3795160.3107km -665.15?3km'],
+    ['a digit of the last for a letter', '6469497.4474km -3795160.3107km -665.15m3km'],
+  ] as const) assert.equal(parseHud([`Zone: Root Pos: ${text}`]).root, null, what);
 });
 
 test('text lost in glare gives nothing rather than a wrong number; an empty picture gives nothing', () => {

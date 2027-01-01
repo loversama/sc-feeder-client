@@ -10,10 +10,19 @@ export type Picture = { width: number; height: number; data: Uint8Array };
 /** Height of a capital and the step from one character to the next, pixels. */
 export type Cells = { cap: number; advance: number };
 /** What was found last time: the size, and the rows that held what is needed (read straight, without searching). */
-export type Known = Cells & { tops?: [top: number, bottom: number][] };
+export type Known = Cells & {
+  tops?: [top: number, bottom: number, right: number][];
+  /** From one row to the next, pixels. */
+  pitch?: number;
+  /** Only the known rows are read: nothing is searched for (processor, while the text can not be read for a moment). */
+  only?: boolean;
+};
 type Vec = { x: number; y: number; z: number };
-/** `root`: the system's frame. `zones`: the other places printed with a position, each in its own frame (metres). */
-export type Hud = { root: Vec | null; zones: Vec[]; camDir: [number, number, number] | null; lines: string[]; cells: Known | null };
+/**
+ * `root`: the system's frame. `sure`: the game prints it twice, and both rows were read whole and say the same.
+ * `zones`: the other places printed with a position, each in its own frame (metres).
+ */
+export type Hud = { root: Vec | null; sure: boolean; zones: Vec[]; camDir: [number, number, number] | null; lines: string[]; cells: Known | null };
 
 /** A cell this unlike every glyph is not read. */
 const MIN_SCORE = 0.55;
@@ -23,6 +32,21 @@ const EDGE = 300;
 const GAP = 3;
 /** Brighter than its neighbourhood by this much: ink. */
 const INK = 45;
+/** Brighter than the pixel down and right of it (where its shadow falls) by this much: ink, on a bright background. */
+const SHADOW_INK = 55;
+/**
+ * How strongly the text's dark shadow counts against its white, by how bright the row's background is: over dark space
+ * the shadow is invisible, over snow it is most of what can be seen.
+ */
+const SHADOWS: [under: number, weight: number][] = [[110, 0], [165, 0.5], [210, 1.6], [256, 3.5], [165, 0.3], [210, 1], [256, 2.2]];
+/** The levels of the first try, and of the second, which counts the shadow less. */
+const levelOf = (bg: number, close: boolean) => (bg < 110 ? 0 : (bg < 165 ? 1 : bg < 210 ? 2 : 3) + (close ? 3 : 0));
+/** The second likeliest digit closer to the likeliest than this: which of the two it is, is not known. */
+const DOUBT = 0.012;
+/** More blank cells than this in a row: the row of text has ended. */
+const BLANKS = 5;
+/** A row of the block is never longer than this many characters. */
+const MOST_CELLS = 90;
 
 type Template = { char: string; pixels: Float32Array };
 type Set = { width: number; height: number; /** as the glyphs sit, then each nudged by parts of a pixel */ plain: Template[]; nudged: Template[][] };
@@ -45,9 +69,10 @@ function normalise(p: Float32Array): boolean {
 const ASPECT = 0.826;
 const bytes = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 
-function templatesFor(cells: Cells): Set {
+function templatesFor(cells: Cells, level = 0): Set {
   const width = Math.round(cells.advance), height = Math.round((cells.cap * GLYPHS.height) / GLYPHS.cap);
-  const key = `${cells.cap}x${cells.advance}`;
+  const key = `${cells.cap}x${cells.advance}x${level}`;
+  const weight = SHADOWS[level][1], cast = Math.max(1, Math.round(cells.cap / 9));
   let found = cache.get(key);
   if (found) return found;
   /** A master glyph at this size, moved `ox`, `oy` pixels: each target pixel is the average of what it covers. */
@@ -63,6 +88,15 @@ function templatesFor(cells: Cells): Set {
           for (let mx = Math.max(0, Math.floor(x0)); mx < Math.min(mw, x1); mx++) sum += wy * (Math.min(mx + 1, x1) - Math.max(mx, x0)) * master[n * mw * mh + my * mw + mx];
         }
         pixels[y * width + x] = sum / (sx * sy);
+      }
+    }
+    if (weight) {
+      // the shadow: the same glyph in dark, down and right, where the glyph itself does not cover it
+      for (let y = height - 1; y >= cast; y--) {
+        for (let x = width - 1; x >= cast; x--) {
+          const at = y * width + x, own = Math.max(0, pixels[at]);
+          pixels[at] -= weight * Math.max(0, pixels[(y - cast) * width + x - cast]) * (1 - own / 255);
+        }
       }
     }
     normalise(pixels);
@@ -101,6 +135,18 @@ function inkMap({ width, height, data }: Picture, ink = new Uint8Array(width * h
     for (let x = 0; x < width; x++) {
       const a = Math.max(0, x - 12), b = Math.min(width, x + 13);
       if (data[row + x] - (sum[b] - sum[a]) / (b - a) > INK) ink[row + x] = 1;
+    }
+  }
+  return ink;
+}
+
+/** 1 where a pixel is much brighter than the one its shadow would fall on: finds white text over a bright background. */
+function shadowMap({ width, height, data }: Picture): Uint8Array {
+  const ink = new Uint8Array(width * height);
+  for (let y = 0; y < height - 1; y++) {
+    for (let x = 0; x < width - 1; x++) {
+      const at = y * width + x;
+      if (data[at] - data[at + width + 1] > SHADOW_INK && data[at] > 150) ink[at] = 1;
     }
   }
   return ink;
@@ -171,28 +217,55 @@ function textRows(ink: Uint8Array, width: number, height: number): Band[] {
 }
 
 /** One row as text. `score`: how many of its cells look nearly exactly like a glyph, and how closely. */
-function readLine(pic: Picture, band: Band, cells: Cells): { text: string; score: number } {
-  const set = templatesFor(cells);
-  const { width: tw, height: th } = set;
+function readLine(pic: Picture, band: Band, cells: Cells, close = false): { text: string; score: number } {
+  const tw = Math.round(cells.advance), th = Math.round((cells.cap * GLYPHS.height) / GLYPHS.cap);
   const x0 = Math.max(0, band.left - Math.ceil(cells.advance)), x1 = Math.min(pic.width, band.right + Math.ceil(cells.advance) + 1);
   const w = x1 - x0;
   if (w < cells.advance) return { text: '', score: 0 };
-  // as coverage: 0 at the row's background (block by block, the sky changes along a line), 1 at white.
+  // as coverage: 0 at the row's background (block by block, the sky changes along a line), 1 at white, and below 0
+  // where a shadow darkens a bright background.
   // Two rows more above and below than a cell needs, for the glyphs that sit higher or lower than the row's ink says
   const top = band.top - 2, rows = th + 5;
   const cover = new Float32Array(w * rows);
-  for (let bx = 0; bx < w; bx += 48) {
-    const end = Math.min(w, bx + 48), seen: number[] = [];
-    for (let y = band.top; y < Math.min(pic.height, band.top + cells.cap); y++) for (let x = bx; x < end; x++) seen.push(pic.data[y * pic.width + x0 + x]);
-    seen.sort((a, b) => a - b);
-    const bg = seen[Math.floor(seen.length * 0.55)] ?? 0;
-    for (let y = 0; y < rows; y++) {
-      if (top + y < 0 || top + y >= pic.height) continue;
-      for (let x = bx; x < end; x++) cover[y * w + x] = Math.max(0, pic.data[(top + y) * pic.width + x0 + x] - bg) / Math.max(40, 255 - bg);
+  // the background: block by block from the row itself, or `close`: column by column from the gap above and below,
+  // which follows the edge of a bright thing behind the row
+  const behind = new Float32Array(w);
+  if (close) {
+    const gap: number[] = [];
+    for (const y of [band.top - 4, band.top - 3, band.top - 2, band.top + th, band.top + th + 1]) if (y >= 0 && y < pic.height) gap.push(y);
+    const column = new Float32Array(w);
+    const few: number[] = [];
+    for (let x = 0; x < w; x++) {
+      few.length = 0;
+      for (const y of gap) few.push(pic.data[y * pic.width + x0 + x]);
+      few.sort((a, b) => a - b);
+      column[x] = few[few.length >> 1] ?? 0;
+    }
+    for (let x = 0; x < w; x++) {
+      few.length = 0;
+      for (let i = Math.max(0, x - 3); i < Math.min(w, x + 4); i++) few.push(column[i]);
+      few.sort((a, b) => a - b);
+      behind[x] = few[few.length >> 1];
+    }
+  } else {
+    for (let bx = 0; bx < w; bx += 48) {
+      const end = Math.min(w, bx + 48), seen: number[] = [];
+      for (let y = band.top; y < Math.min(pic.height, band.top + cells.cap); y++) for (let x = bx; x < end; x++) seen.push(pic.data[y * pic.width + x0 + x]);
+      seen.sort((a, b) => a - b);
+      behind.fill(seen[Math.floor(seen.length * 0.55)] ?? 0, bx, end);
     }
   }
+  const level = levelOf([...behind].sort((a, b) => a - b)[w >> 1], close);
+  for (let x = 0; x < w; x++) {
+    const own = levelOf(behind[x], close), span = Math.max(own ? 20 : 40, 255 - behind[x]), lowest = own ? -6 : 0;
+    for (let y = 0; y < rows; y++) {
+      if (top + y < 0 || top + y >= pic.height) continue;
+      cover[y * w + x] = Math.max(lowest, (pic.data[(top + y) * pic.width + x0 + x] - behind[x]) / span);
+    }
+  }
+  let set = templatesFor(cells, level);
   const column = new Float32Array(w);
-  for (let y = 2; y < 2 + Math.round(cells.cap); y++) for (let x = 0; x < w; x++) column[x] += cover[y * w + x];
+  for (let y = 2; y < 2 + Math.round(cells.cap); y++) for (let x = 0; x < w; x++) column[x] += Math.max(0, cover[y * w + x]);
   // where the cell borders fall: there the columns are darkest
   const end = band.right - x0 + 1;
   let phase = 0, least = Infinity;
@@ -207,39 +280,53 @@ function readLine(pic: Picture, band: Band, cells: Cells): { text: string; score
     return normalise(patch);
   };
   const places: number[] = [];
-  for (let right = end + phase; right - cells.advance > -cells.advance / 2; right -= cells.advance) places.push(Math.round(right - cells.advance));
-  // the whole row sits at one height: taken from a handful of its characters
-  const sample = places.filter((at) => {
+  for (let right = end + phase; right - cells.advance > -cells.advance / 2 && places.length < MOST_CELLS; right -= cells.advance) places.push(Math.round(right - cells.advance));
+  /** How much stands in the middle of a cell, from its top to a little below the baseline: the neighbours' edges do not count. */
+  const inkAt = (at: number, dy: number) => {
     let ink = 0;
-    for (let x = Math.max(0, at); x < Math.min(w, at + tw); x++) ink += column[x];
-    return ink >= cells.cap * 0.5;
-  }).slice(0, 8);
+    for (let x = Math.max(0, at + 1); x < Math.min(w, at + tw - 1); x++) {
+      for (let y = 2 + dy; y < Math.min(rows, 2 + dy + Math.round(cells.cap) + 1); y++) ink += Math.max(0, cover[y * w + x]);
+    }
+    return ink;
+  };
+  // the whole row sits at one height: taken from a handful of its characters
+  const sample = places.filter((at) => inkAt(at, 0) >= cells.cap * (level ? 0.15 : 0.5)).slice(0, 8);
   let height = 0, best = -Infinity;
   for (const dy of [-1, 0, 1, 2]) {
     let sum = 0;
     for (const at of sample) if (cut(at, dy)) sum += Math.max(...set.plain.map((t) => likeness(patch, t.pixels)));
     if (sum > best) (best = sum), (height = dy);
   }
-  const inked = places.map((at) => {
-    let ink = 0;
-    // down to the baseline and a little below, wherever the row sits: a point is all at the bottom
-    for (let x = Math.max(0, at); x < Math.min(w, at + tw); x++) for (let y = 2 + height; y < Math.min(rows, 2 + height + Math.round(cells.cap) + 1); y++) ink += cover[y * w + x];
-    return ink >= cells.cap * 0.1;
-  });
+  const inks = places.map((at) => inkAt(at, height));
+  // a blank is judged against the row's own characters: over a bright background all of them are faint
+  const strong = [...inks].sort((a, b) => b - a)[Math.floor(inks.length * 0.15)] ?? 0;
+  const blank = Math.max(level ? 0.05 : cells.cap * 0.06, Math.min(cells.cap * 0.15, strong * 0.05));
   /** The likeliest glyph of one cell: the few likeliest as they sit, then those few nudged about until one fits. */
   const hot: number[] = [];
   const match = (at: number): [char: string, score: number] => {
-    let score = -1, char = '?';
+    // what stands behind this very cell decides how much its shadow counts
+    set = templatesFor(cells, levelOf(behind[Math.max(0, Math.min(w - 1, at + (tw >> 1)))], close));
+    let score = -1, char = '?', other = -1;
+    const weigh = (s: number, c: string) => {
+      if (s > score) {
+        if (c !== char) other = score;
+        (score = s), (char = c);
+        return true;
+      }
+      if (c !== char && s > other) other = s;
+      return false;
+    };
+    /** A digit with another one nearly as likely is no digit: better no number than a wrong one. */
+    const said = (): [string, number] => [score < MIN_SCORE || (char >= '0' && char <= '9' && score - other < DOUBT) ? '?' : char, score];
     // a row shares its sub-pixel position: the placements that fitted last, against every glyph, settle most cells
     for (const code of hot) {
       const dx = (code % 3) - 1, k = Math.floor(code / 3);
       if (!cut(at + dx, height)) continue;
       for (const variants of set.nudged) {
         const t = variants[k];
-        const s = likeness(patch, t.pixels);
-        if (s > score) (score = s), (char = t.char);
+        weigh(likeness(patch, t.pixels), t.char);
       }
-      if (score > 0.955) return [char, score];
+      if (score > 0.955) return said();
     }
     // otherwise: a glyph may sit a pixel or two either side of its cell, so rank them wherever they fit best
     const likely = new Float64Array(set.plain.length).fill(-1);
@@ -251,27 +338,29 @@ function readLine(pic: Picture, band: Band, cells: Cells): { text: string; score
     for (const dx of [0, -1, 1]) {
       if (!cut(at + dx, height)) continue;
       for (const n of ranked) {
-        for (let k = 0; k < set.nudged[n].length; k++) {
-          const s = likeness(patch, set.nudged[n][k].pixels);
-          if (s > score) (score = s), (char = set.nudged[n][k].char), (found = k * 3 + dx + 1);
-        }
+        for (let k = 0; k < set.nudged[n].length; k++) if (weigh(likeness(patch, set.nudged[n][k].pixels), set.nudged[n][k].char)) found = k * 3 + dx + 1;
       }
       if (score > 0.95) break;
     }
     if (found >= 0 && !hot.includes(found)) (hot.unshift(found), hot.length > 4 && hot.pop());
-    return [score >= MIN_SCORE ? char : '?', score];
+    return said();
   };
   const chars: string[] = [];
-  let total = 0, read = 0;
+  let total = 0, read = 0, gap = 0, lost = 0;
   for (let i = 0; i < places.length; i++) {
-    if (!inked[i]) {
+    if (inks[i] < blank) {
+      if (++gap > BLANKS && read) break;
       chars.push(' ');
       continue;
     }
+    gap = 0;
     const [char, score] = match(places[i]);
     chars.push(char);
     total += Math.max(0, score - 0.85);
     read++;
+    // nothing but shapes that are no letters: scenery, not a row
+    lost = score < MIN_SCORE ? lost + 1 : 0;
+    if (lost > 6) break;
   }
   return { text: chars.reverse().join('').trim(), score: read ? total / read : 0 };
 }
@@ -315,9 +404,14 @@ function measure(pic: Picture, ink: Uint8Array, rows: Band[]): Cells | null {
 }
 
 // labels are matched loosely (a letter may be misread: R as F, C as l, Z as 2 at large sizes), numbers exactly: a number with a doubtful digit is no number.
-// The one exception is O for 0: the two look alike and a number has no O. A unit is two characters for km, one for m.
-const NUM = '(-?[0-9O]+\\.[0-9O]+)([a-z?]{1,2})';
-const ZONE = new RegExp(`[Z2]\\S{1,4}\\s*(.*?)\\s*P[o0]s[:;.?]{0,2}\\s*${NUM}\\s+${NUM}\\s+${NUM}`);
+// The one exception is O for 0: the two look alike and a number has no O. The game prints km with four decimals and
+// metres with two, with one space between two numbers: anything else has lost or gained a character.
+const ZONE = /[Z2]\S{1,4}\s*(.*?)\s*P[o0]s[:;.]{0,2}(.*)$/;
+const KM = '(-?[0-9O]+\\.[0-9O]{4})(?:km|k\\?|\\?m)';
+const M = '(-?[0-9O]{1,3}\\.[0-9O]{2})m';
+const ONE = `(?:${KM}|${M})`;
+/** Between the label and the first number one cell, between two numbers one cell: a lost sign or digit leaves two. */
+const THREE = new RegExp(`^[ ?]?${ONE}[ ?]${ONE}[ ?]${ONE}(?![0-9a-zO.])`);
 /** The rows that give the position in the system's own frame. */
 const SYSTEM = /[o0][l1i]ar|[RF][ro0][o0]t/;
 /** Large frames of their own that are neither a planet's nor the system's: nothing is read from them. */
@@ -325,70 +419,127 @@ const OTHER_FRAME = /[s5]e[co0]t[o0]r|[l1i]uster/i;
 const CAM_DIR = /(?:C\S|la)\S{3,4}:\s*(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})/;
 const number = (t: string) => Number(t.replace(/O/g, '0'));
 
-export function parseHud(lines: string[]): Pick<Hud, 'root' | 'zones' | 'camDir'> {
-  const out: Pick<Hud, 'root' | 'zones' | 'camDir'> = { root: null, zones: [], camDir: null };
+function triple(text: string): Vec | null {
+  const m = THREE.exec(text);
+  if (!m) return null;
+  const [x, y, z] = [1, 3, 5].map((i) => (m[i] !== undefined ? number(m[i]) * 1000 : number(m[i + 1])));
+  return { x, y, z };
+}
+
+/**
+ * The system's position is printed in two rows, over different pixels of the background: a character one row has lost
+ * is taken from the other, and where the two differ there is none. `sure`: both rows whole and the same.
+ */
+function system(rows: string[]): { root: Vec | null; sure: boolean } {
+  const whole = rows.map(triple).filter((p) => !!p);
+  if (whole.length > 1) {
+    const [a, b] = whole;
+    const same = a.x === b.x && a.y === b.y && a.z === b.z;
+    return same ? { root: a, sure: true } : { root: null, sure: false };
+  }
+  if (rows.length < 2) return { root: whole[0] ?? null, sure: false };
+  // from the right, where both end alike
+  const [a, b] = rows.map((r) => [...r].reverse());
+  const merged: string[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const p = a[i] ?? '?', q = b[i] ?? '?';
+    merged.push(p === q ? p : p === '?' ? q : q === '?' ? p : '?');
+  }
+  const joined = triple(merged.reverse().join(''));
+  // a row read whole and one that does not agree with it in some character: not to be trusted
+  const one = whole[0];
+  if (one) return { root: joined && joined.x === one.x && joined.y === one.y && joined.z === one.z ? one : null, sure: false };
+  return { root: joined, sure: false };
+}
+
+export function parseHud(lines: string[]): Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir'> {
+  const out: Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir'> = { root: null, sure: false, zones: [], camDir: null };
+  const rows: string[] = [];
   for (const line of lines) {
     const z = ZONE.exec(line), d = CAM_DIR.exec(line);
     if (z) {
-      const [x, y, height] = [2, 4, 6].map((i) => number(z[i]) * (z[i + 1].length === 2 ? 1000 : 1));
-      const p = { x, y, z: height };
-      if (SYSTEM.test(z[1])) out.root ??= p;
-      else if (!OTHER_FRAME.test(z[1])) out.zones.push(p);
+      if (SYSTEM.test(z[1])) rows.push(z[2]);
+      else if (!OTHER_FRAME.test(z[1])) {
+        const p = triple(z[2]);
+        if (p) out.zones.push(p);
+      }
     }
     if (d) out.camDir = [number(d[1]), number(d[2]), number(d[3])];
   }
-  return out;
+  return { ...out, ...system(rows) };
+}
+
+/** A row with a position: read a second way when its numbers did not come out. */
+function readRow(pic: Picture, band: Band, cells: Cells): string {
+  const text = readLine(pic, band, cells).text;
+  const z = ZONE.exec(text);
+  if (z ? triple(z[2]) : !/[0-9][km]/.test(text)) return text;
+  const again = readLine(pic, band, cells, true).text, found = ZONE.exec(again);
+  return found && triple(found[2]) ? again : text;
 }
 
 /** The rows last read, to know an unchanged one. Held in memory only, like the picture itself. */
 const seen = new Map<string, { pixels: Uint8Array; text: string }>();
 
-/** The last reading's rows, read straight: where each now starts and ends is all that is looked for. */
-function straight(pic: Picture, known: Known): Hud | null {
+/** The last reading's rows, read straight where they were: nothing is searched for, whatever the background. */
+function straight(pic: Picture, known: Known, shift = 0): Hud | null {
   if (!known.tops?.length) return null;
-  const ink = new Uint8Array(pic.width * pic.height);
-  const lines = known.tops.map(([top, bottom]) => {
-    inkMap(pic, ink, top, bottom);
-    const end = Math.min(bottom, pic.height);
-    let right = -1;
-    for (let y = top; y < end; y++) for (let x = pic.width - 1; x > right; x--) if (ink[y * pic.width + x]) right = x;
-    if (right < 0) return '';
-    const left = leftEnd(ink, pic.width, top, end, right);
+  const lines = known.tops.map(([top0, bottom0, right]) => {
+    const top = top0 + shift, bottom = bottom0 + shift;
+    if (top < 0 || bottom > pic.height || right >= pic.width) return '';
     const pixels = pic.data.subarray(Math.max(0, top - 2) * pic.width, Math.min(pic.height, bottom + 4) * pic.width);
-    const key = `${pic.width}:${top}`, before = seen.get(key);
+    const key = `${pic.width}:${top}:${right}`, before = seen.get(key);
     if (before && before.pixels.length === pixels.length && before.pixels.every((v, i) => v === pixels[i])) return before.text;
-    const text = readLine(pic, { top, bottom, left, right }, known).text;
+    const text = readRow(pic, { top, bottom, right, left: Math.max(0, Math.floor(right - MOST_CELLS * known.advance)) }, known);
     seen.set(key, { pixels: pixels.slice(), text });
     return text;
   });
   return { ...parseHud(lines), lines, cells: known };
 }
 
+/** Everything searched: the rows by `ink`, then each read. `known`: the size, when already measured. */
+function search(pic: Picture, ink: Uint8Array, known: Known | null): Hud | null {
+  const rows = textRows(ink, pic.width, pic.height);
+  if (!rows.length) return null;
+  const cells = known ?? measure(pic, ink, rows);
+  if (!cells) return null;
+  const lines: string[] = [], tops: [number, number, number][] = [];
+  for (const band of rows) {
+    const text = readRow(pic, band, cells);
+    if (!text) continue;
+    lines.push(text);
+    // the rows with a position or the camera's direction are all the next reading looks at (processor)
+    const z = ZONE.exec(text), p = z && triple(z[2]);
+    // of the places only the large ones: a planet's row is tens of kilometres from its centre or more
+    // and those whose numbers did not come out this time: the next look may read them
+    if (CAM_DIR.test(text) || (z && (SYSTEM.test(z[1]) || !p || Math.hypot(p.x, p.y, p.z) > 50_000))) tops.push([band.top, band.bottom, band.right]);
+  }
+  const steps = rows.slice(1).map((r, i) => r.top - rows[i].top).filter((d) => d > cells.cap && d < cells.cap * 3).sort((a, b) => a - b);
+  return { ...parseHud(lines), lines, cells: { cap: cells.cap, advance: cells.advance, tops, pitch: steps[steps.length >> 1] ?? known?.pitch } };
+}
+
 /** `known`: what the last reading found; it is tried first, and everything is searched when it does not read. */
 export function readHud(pic: Picture, known: Known | null = null): Hud {
-  const none: Hud = { root: null, zones: [], camDir: null, lines: [], cells: null };
+  const none: Hud = { root: null, sure: false, zones: [], camDir: null, lines: [], cells: null };
   if (known) {
     const hud = straight(pic, known);
-    if (hud?.root) return hud;
-  }
-  const ink = inkMap(pic);
-  const rows = textRows(ink, pic.width, pic.height);
-  if (!rows.length) return none;
-  const attempt = (cells: Cells): Hud => {
-    const lines: string[] = [], tops: [number, number][] = [];
-    for (const band of rows) {
-      const text = readLine(pic, band, cells).text;
-      if (!text) continue;
-      lines.push(text);
-      // the rows with a position or the camera's direction are all the next reading looks at (processor)
-      const has = parseHud([text]);
-      // of the places only the large ones: a planet's row is tens of kilometres from its centre or more
-      if (has.root || has.camDir || has.zones.some((z) => Math.hypot(z.x, z.y, z.z) > 50_000)) tops.push([band.top, band.bottom]);
+    if (hud?.root || (hud && known.only && hud.lines.some((l) => ZONE.test(l)))) return hud;
+    // a row more or less above them (another zone one is in) moves the rows up or down by whole rows
+    if (known.pitch) {
+      for (const n of [1, -1, 2, -2]) {
+        const moved = straight(pic, known, n * known.pitch);
+        if (moved?.root) {
+          const tops = known.tops!.map(([t, b, r]): [number, number, number] => [t + n * known.pitch!, b + n * known.pitch!, r]);
+          return { ...moved, cells: { ...known, only: false, tops } };
+        }
+      }
     }
-    return { ...parseHud(lines), lines, cells: { cap: cells.cap, advance: cells.advance, tops } };
-  };
+    if (known.only) return hud ?? none;
+  }
   // the size is known: searching the rows again is enough, measuring it anew is costly (the caller lets `known` go)
-  if (known) return attempt(known);
-  const cells = measure(pic, ink, rows);
-  return cells ? attempt(cells) : none;
+  const first = search(pic, inkMap(pic), known);
+  if (first?.root) return first;
+  // white on snow or a bright sky does not stand out from its neighbourhood; it still stands out from its shadow
+  const second = search(pic, shadowMap(pic), known);
+  return second?.root ? second : (first ?? second ?? none);
 }
