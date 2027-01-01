@@ -7,7 +7,7 @@
  */
 import { advance } from './advance';
 import { fitWay, wayAt, type TrackFix, type V3, type Way } from './track';
-import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, straightDistance, mod, wrap180, type NearPlace, type Site, type Vec } from './geo';
+import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, straightDistance, mod, wrap180, type Body, type NearPlace, type Site, type Vec } from './geo';
 
 /** A reading is this exact: metres. */
 export const FIX_ERROR = 30;
@@ -207,6 +207,14 @@ function local(a: { lat: number; lon: number; height: number }, from: { lat: num
   return [wrap180(a.lon - from.lon) * m * Math.cos((from.lat * Math.PI) / 180), (a.lat - from.lat) * m, a.height - from.height];
 }
 
+/** East, north and up at a spot of a body, as a turn into the system's axes. */
+function axesAt(body: Body, s: { lat: number; lon: number; height: number }, at: number): (v: V3) => V3 {
+  const from = pointOf(body, s, at), d = 0.001;
+  const unit = (to: Vec): V3 => { const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
+  const e = unit(pointOf(body, { ...s, lon: s.lon + d }, at)), n = unit(pointOf(body, { ...s, lat: s.lat + d }, at)), u = unit(pointOf(body, { ...s, height: s.height + 100 }, at));
+  return (v) => [0, 1, 2].map((i) => e[i]! * v[0] + n[i]! * v[1] + u[i]! * v[2]) as V3;
+}
+
 /** The way at the newest reading; `undefined` when the readings are too few to say anything. */
 function wayFrom(seen: Seen[], after: Carry, speed: number): Carry['way'] | undefined {
   const body = after.bodyId ? bodyById(after.bodyId) : null;
@@ -389,6 +397,11 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (body && body.radius + n.height > body.zone * LEAVE_ZONE) {
     n.point = pointOf(body, n, now);
     n.bodyId = null;
+    // the way goes out with it, turned into the system's axes: no standing still at the edge
+    if (n.way && n.way.body === body.id) {
+      const turned = axesAt(body, n, now);
+      n.way = { ...n.way, d: turned(n.way.d), k: turned(n.way.k), body: null };
+    }
   }
   return meaningless(n) ? { ...n, ended: 'loose' } : n;
 }
