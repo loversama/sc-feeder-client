@@ -391,3 +391,23 @@ test('telemetry silent about the player: the text that was just read is still re
   await run(30_000);
   assert.ok(r.looks.length >= 9, `${r.looks.length} looks in 30 s, standing`);
 });
+
+test('the row is there but not enough to go by: the rows are searched for again every few looks', async () => {
+  const searches: boolean[] = [];
+  let bare = false;
+  const { r, run } = rig({
+    system: () => 'stanton',
+    read: async (known) => {
+      searches.push(!!known && !known.tops);
+      // a station: nothing but one printing of the system's row, which is not enough
+      const hud = readHud(picture, known?.tops ? known : null);
+      return bare ? { ...hud, root: { x: body.centre.x, y: body.centre.y + body.radius + 100_000, z: 0 }, sure: false, zones: [] } : hud;
+    },
+  });
+  await run(3000);
+  bare = true;
+  searches.length = 0;
+  await run(20_000);
+  assert.ok(searches.filter(Boolean).length >= 2, `${searches.filter(Boolean).length} searches in ${searches.length} looks`);
+  void r;
+});

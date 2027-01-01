@@ -143,8 +143,11 @@ export class HudWatch {
     this.#busy = true;
     const round = this.#round;
     try {
-      const quick = this.#known && this.#textAt !== null && this.#misses % SEARCH_EVERY !== SEARCH_EVERY - 1;
-      const seen = await this.#d.read(quick && this.#misses ? { ...this.#known!, only: true } : this.#known);
+      // after a miss the known rows alone; every few looks they are searched for again (without `tops`: one row may
+      // still read while another that is needed has moved or was never made out)
+      const search = this.#misses % SEARCH_EVERY === SEARCH_EVERY - 1;
+      const limited = this.#known && this.#textAt !== null && this.#misses ? (search ? { ...this.#known, tops: undefined } : { ...this.#known, only: true }) : this.#known;
+      const seen = await this.#d.read(limited);
       if (round !== this.#round) return;
       if (seen === 'away' || seen === 'covered') {
         if (this.#everRead) this.#count(now, seen === 'away' ? 'not in front' : 'covered');

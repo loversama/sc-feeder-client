@@ -8,8 +8,9 @@ const N = Number(process.argv[2] ?? 40);
 export const SIZES = [
   { name: '1080p', advance: 6.6 },
   { name: '1440p/ultrawide', advance: 7.5 },
-  { name: '4K', advance: 11.25 },
-  { name: '4K large', advance: 15 },
+  // `width`: what is copied of a 2160 line screen (hud-grab.ts cornerWidth)
+  { name: '4K', advance: 11.25, width: 1188 },
+  { name: '4K large', advance: 15, width: 1188 },
 ];
 const same = (a: { x: number; y: number; z: number } | null | undefined, b: { x: number; y: number; z: number }) => !!a && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1;
 
@@ -17,6 +18,7 @@ const only = process.argv[3];
 console.log('size            background  found  known  wrong  planetRow  ms');
 for (const size of SIZES) {
   for (const kind of BACKGROUNDS) {
+    const width = 'width' in size ? size.width : 820;
     const rnd = random(1000 + SIZES.indexOf(size) * 100 + BACKGROUNDS.indexOf(kind));
     let found = 0, again = 0, wrong = 0, planet = 0, ms = 0, reads = 0;
     for (let i = 0; i < N; i++) {
@@ -26,7 +28,7 @@ for (const size of SIZES) {
       const local = { x: digit(), y: digit(), z: root.z };
       const lines = rows(root, local, [-117, 38, 104]);
       const look = (known: Hud['cells']) => {
-        const pic = draw(background(kind, 820, 520, rnd), 820, 520, lines, style, rnd);
+        const pic = draw(background(kind, width, 520, rnd), width, 520, lines, style, rnd);
         const t = performance.now();
         const hud = readHud(pic, known);
         ms += performance.now() - t;
