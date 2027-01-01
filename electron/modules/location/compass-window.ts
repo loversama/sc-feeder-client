@@ -25,8 +25,9 @@ import { getCamera, getCarried, getLivePosition, getViewDirection, keysLine, wat
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
 import { getRouteView, routeAim } from './route-manager';
-import { aimBox, courseOf, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
+import { aimBox, courseOf, LIST_FRESH_MS, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
 import type { Said } from '../../../shared/location/space';
+import { placesFrom, spacePlaces } from '../../../shared/location/space-places';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
 
@@ -50,6 +51,7 @@ const direction = new Heading();
 const nearby = new NearPlaces();
 const spaceView = new SpaceView();
 const spaceMarks = new SpaceMarks();
+const spaceNear = new NearPlaces();
 /** The view of this look in open space, and what was last said of the route's next step. */
 let spaceNow: { d: SpaceDirection; point: Vec } | null = null;
 let aimed: Said | undefined;
@@ -149,14 +151,25 @@ function ownFor(now: number, routed: string | undefined): OwnMarker[] {
   return myMarkers(now).filter((m) => m.name.toLowerCase() !== routed?.toLowerCase());
 }
 
-/** In open space: the marks as the camera sees them; null where there is no view and no way of movement. */
-function spaceState(me: LivePosition, speed: number | null, own: OwnMarker[], now: number) {
+/** The nearest stations, gateways, planets and moons, as many as the player's choice says; not the route's own. */
+function spaceList(point: Vec, system: string, routed: string | undefined, now: number) {
+  const all = placesFrom(point, spacePlaces(system, now)).filter((p) => p.name.toLowerCase() !== routed?.toLowerCase());
+  // the same rule that keeps two of about one distance from taking turns on a planet
+  const kept = spaceNear.next(all.map((p) => ({ id: p.id, name: p.name, distance: p.distance, bearing: 0 })), getTelemetrySettings().compassPlaces);
+  return kept.flatMap((k) => all.find((p) => p.id === k.id) ?? []);
+}
+
+/**
+ * In open space: the marks as the camera sees them, or on the way of movement; with neither, names and distances alone
+ * while the position is young. Null where there is nothing of that.
+ */
+function spaceState(me: LivePosition, speed: number | null, routed: string | undefined, now: number) {
   const c = getCarried();
   if (!c) return null;
   const d = spaceView.next(getCamera(), courseOf(c, speed, now), c.point, now);
-  if (!d) return null;
-  spaceNow = { d, point: c.point };
-  return spaceMarks.next(d, me, c.point, people(now), missionGoals(), own, now);
+  if (d) spaceNow = { d, point: c.point };
+  else if (c.readAt === null || now - c.readAt > LIST_FRESH_MS) return null;
+  return spaceMarks.next(d, me, c.point, people(now), missionGoals(), ownFor(now, routed), now, spaceList(c.point, me.system, routed, now));
 }
 
 /** The route's box in open space. */
@@ -215,7 +228,7 @@ function tick(): void {
           const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
           const me = getLivePosition();
           openSpace = !!me && !me.bodyId && !motion.quantum;
-          const inOpen = openSpace ? spaceState(me!, motion.speed, ownFor(now, view?.target), now) : null;
+          const inOpen = openSpace ? spaceState(me!, motion.speed, view?.target, now) : null;
           if (inOpen) return calm.next(inOpen, now);
           const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
           return calm.next(way.seen ? { ...state, seen: true } : state, now);

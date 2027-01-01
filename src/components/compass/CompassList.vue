@@ -6,7 +6,7 @@ defineProps<{ state: CompassState; under: boolean }>();
 </script>
 
 <template>
-  <div class="list" :class="{ under }">
+  <div class="list" :class="{ under, alone: state.list }">
     <div class="rows">
       <div v-for="m in state.markers" :key="m.key" class="row" :class="[m.kind, { stale: m.stale }]">
         <b />
@@ -35,6 +35,10 @@ defineProps<{ state: CompassState; under: boolean }>();
   line-height: 18px;
   color: #ececf1;
   user-select: none;
+}
+/* no strip above it */
+.list.alone {
+  margin-top: 0;
 }
 /* under the route box */
 .list.under {

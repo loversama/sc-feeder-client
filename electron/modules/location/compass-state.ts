@@ -414,6 +414,21 @@ export class StripGate {
   #leftAt: number | null = null;
   #aboard = true;
   #screen = true;
+  #listSince: number | null = null;
+  #list: CompassState | null = null;
+
+  /**
+   * The strip by `next`; where there is none, the list of open space. The list comes after the same short wait as a
+   * strip, and stays until the strip that takes its place is there.
+   */
+  look(state: CompassState | null, now: number, aboard?: boolean, screen?: boolean, jump?: boolean): CompassState | null {
+    const strip = this.next(state?.list ? { ...state, list: undefined } : state, now, aboard, screen, jump);
+    // counted also while a strip is still held: the list takes over from it without a gap
+    this.#listSince = state?.list ? (this.#listSince ?? now) : null;
+    if (strip && !(state?.list && strip.strip === 'none')) return (this.#list = null), strip;
+    if (state?.list) return now - this.#listSince! >= SHOW_AFTER_MS || this.#list ? (this.#list = state) : null;
+    return inSpace(state?.strip) ? this.#list : (this.#list = null);
+  }
 
   /**
    * `aboard`: in a ship, where the heading is the ship's own. `screen`: the screen reading is on and has worked.
@@ -458,6 +473,7 @@ export class StripGate {
     this.#aboard = true;
     this.#screen = true;
     this.#shownAt = 0;
+    this.#listSince = this.#list = null;
   }
 }
 
@@ -478,5 +494,5 @@ export function compassFrame(gate: StripGate, f: Frame): CompassState | null {
   const drawn = s.draw();
   // a ship's heading that is not real counts as none, whatever is still remembered of it
   const state: CompassState = s.aboard && s.heading === null && !drawn.seen && !inSpace(drawn.strip) ? { ...drawn, strip: 'none' } : drawn;
-  return gate.next(state, f.now, s.aboard, s.screen, s.quantum);
+  return gate.look(state, f.now, s.aboard, s.screen, s.quantum);
 }

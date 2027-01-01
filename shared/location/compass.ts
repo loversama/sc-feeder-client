@@ -44,6 +44,8 @@ export const inSpace = (strip: StripKind | undefined) => strip === 'space' || st
 export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number; ship?: boolean; seen?: boolean;
   /** On foot between two readings of the screen: the direction shown is the last one, not the present one. */
   held?: boolean;
+  /** Names and distances alone, with no strip: open space with no view and no way of movement. */
+  list?: boolean;
   /** In open space: which way the numbers run, and where the star is seen (`bearing` as a mark's). */
   scale?: Scale;
   sun?: { bearing: number; el: number } | null;

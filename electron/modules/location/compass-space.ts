@@ -5,9 +5,10 @@
  */
 import type { LivePosition } from '../../../shared/location/carry';
 import { bodyById, mod, pointOf, type Vec } from '../../../shared/location/geo';
-import { GOALS_MAX, KIND_RANK, PEOPLE_MAX, type CompassMarker, type CompassState } from '../../../shared/location/compass';
+import { GOALS_MAX, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState } from '../../../shared/location/compass';
 import type { RouteBoxState } from '../../../shared/location/route-words';
 import { basisOf, basisOfCourse, elText, planeBearing, say, scaleOf, seenFrom, toward, type Basis, type Said, type Scale } from '../../../shared/location/space';
+import type { SpacePlace } from '../../../shared/location/space-places';
 import { NEAR_M, type OwnMarker } from '../../../shared/location/own-markers';
 import type { MissionGoal } from '../../../shared/missions/goals';
 import { OWN_MAX, type OtherPosition } from './compass-state';
@@ -27,6 +28,9 @@ export function courseOf(carried: { bodyId: string | null; readAt: number | null
   if (!carried || carried.ended || carried.bodyId || carried.readAt === null) return null;
   return (speed ?? 0) >= COURSE_SPEED && now - carried.readAt <= COURSE_FRESH_MS ? (carried.straight?.v ?? null) : null;
 }
+
+/** With no view and no way of movement the names and distances stay, while the last real reading is this young. */
+export const LIST_FRESH_MS = 180_000;
 
 export type SpaceDirection = { strip: 'space' | 'course'; heading: number; scale: Scale; view: Basis };
 
@@ -73,11 +77,15 @@ type Thing = Omit<CompassMarker, 'bearing' | 'distance' | 'el' | 'behind'> & { a
 
 const apart = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-/** The marks of space, each where it is seen. Same kinds, order and limits as on a planet. */
+/**
+ * The marks of space, each where it is seen. Same kinds, order and limits as on a planet. Without a direction they are
+ * a list: names and distances, nothing about where.
+ */
 export class SpaceMarks {
   #said = new Map<string, Said>();
 
-  next(d: SpaceDirection, me: LivePosition, point: Vec, others: OtherPosition[], goals: MissionGoal[], own: OwnMarker[], now: number): CompassState {
+  next(d: SpaceDirection | null, me: LivePosition, point: Vec, others: OtherPosition[], goals: MissionGoal[], own: OwnMarker[], now: number, places: SpacePlace[] = []): CompassState {
+    const max = d ? PEOPLE_MAX : LIST_MAX;
     const onBody = (bodyId: string, spot: { lat: number; lon: number; height: number }) => {
       const body = bodyById(bodyId);
       return body && body.system === me.system ? pointOf(body, spot, now) : null;
@@ -90,8 +98,10 @@ export class SpaceMarks {
       if (at) people.push({ key: o.key, label: o.name, kind: o.kind, approx: me.estimate || o.estimate, stale: o.stale, at });
     }
     nearest(people).sort((a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind]);
-    const things = people.slice(0, PEOPLE_MAX);
-    const add = (list: Thing[], most: number) => things.push(...nearest(list).slice(0, Math.max(0, Math.min(most, PEOPLE_MAX - things.length))));
+    // a spot is kept for the nearest place, as on a planet
+    const room = max - (places.length ? 1 : 0);
+    const things = people.slice(0, room);
+    const add = (list: Thing[], most: number) => things.push(...nearest(list).slice(0, Math.max(0, Math.min(most, room - things.length))));
     add(goals.flatMap((g) => {
       const at = onBody(g.bodyId, g);
       return at ? [{ key: `goal:${g.key}`, label: g.name, kind: 'mission' as const, approx: me.estimate, at, ...(g.more ? { more: g.more } : {}) }] : [];
@@ -101,6 +111,13 @@ export class SpaceMarks {
       const at = o.bodyId ? onBody(o.bodyId, o) : o.space;
       return at && apart(point, at) <= NEAR_M ? [{ key: o.key, label: o.name, kind: 'marker' as const, approx: me.estimate, at }] : [];
     }), OWN_MAX);
+    // places in the order they are given: nearest first
+    things.push(...places.slice(0, max - things.length).map((p): Thing => ({ key: `place:${p.id}`, label: p.name, kind: 'place', approx: me.estimate || !!p.rough, at: p.at })));
+    const more = people.length - Math.min(people.length, room);
+    if (!d) {
+      this.#said.clear();
+      return { strip: 'none', list: true, heading: 0, markers: things.map(({ at, ...m }) => ({ ...m, bearing: 0, distance: apart(point, at) })), more };
+    }
 
     const said = new Map<string, Said>();
     const markers = things.map(({ at, ...m }): CompassMarker => {
@@ -111,7 +128,7 @@ export class SpaceMarks {
     });
     this.#said = said;
     const star = seenFrom(d.view, point, { x: 0, y: 0, z: 0 });
-    return { strip: d.strip, heading: Math.round(d.heading * 10) / 10, scale: d.scale, sun: { bearing: mod(d.heading + star.az, 360), el: Math.round(star.el) }, markers, more: people.length - Math.min(people.length, PEOPLE_MAX) };
+    return { strip: d.strip, heading: Math.round(d.heading * 10) / 10, scale: d.scale, sun: { bearing: mod(d.heading + star.az, 360), el: Math.round(star.el) }, markers, more };
   }
 
   reset(): void {

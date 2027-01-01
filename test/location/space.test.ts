@@ -7,6 +7,7 @@ import { forwardOf } from '../../shared/location/hud-view';
 import { inSpace, markerFar, ticks } from '../../shared/location/compass';
 import { courseOf, EASE_MS, SpaceMarks, SpaceView } from '../../electron/modules/location/compass-space';
 import { StripGate, compassFrame } from '../../electron/modules/location/compass-state';
+import { placesFrom, spacePlaces } from '../../shared/location/space-places';
 import type { LivePosition } from '../../shared/location/carry';
 import { wrap180, type Vec } from '../../shared/location/geo';
 
@@ -188,4 +189,43 @@ test('the route box\'s styles reach nothing outside the box', () => {
     // commas inside :is(...) are no new selector
     for (const one of selectors!.replace(/\([^)]*\)/g, '').split(',')) assert.match(one.trim(), /^(\.rt\b|body:has)/, one.trim());
   }
+});
+
+test('places in space: planets, moons, stations and gateways, nearest first, one to a direction', () => {
+  const all = spacePlaces('stanton', 0);
+  const names = all.map((p) => p.name);
+  for (const want of ['Crusader', 'Daymar', 'Port Tressler', 'Pyro Gateway']) assert.ok(names.includes(want), `${want} in ${names}`);
+  assert.equal(all.find((p) => p.name === 'Pyro Gateway')!.rough, true);
+  assert.equal(all.find((p) => p.name === 'Crusader')!.rough, undefined);
+  // 1,126 km from microTech's middle
+  const tressler = all.find((p) => p.name === 'Port Tressler')!, micro = all.find((p) => p.name === 'microTech')!;
+  near(Math.hypot(tressler.at.x - micro.at.x, tressler.at.y - micro.at.y, tressler.at.z - micro.at.z) / 1000, 1126);
+  assert.ok(!names.some((n) => /-L\d$/.test(n)), 'a bare Lagrange point is no station');
+  const ahead = (id: string, metres: number, off = 0, rough = false) => ({ id, name: id, at: from(Math.sin(off * Math.PI / 180) * metres, Math.cos(off * Math.PI / 180) * metres, 0), rough });
+  const seen = placesFrom(AT, [ahead('far', 9e9, 2), ahead('near', 1e9), ahead('aside', 5e9, 40), ahead('here', 900), ahead('close rough', 5e7, 90, true)]);
+  assert.deepEqual(seen.map((p) => p.id), ['near', 'aside']);
+});
+
+test('with no direction the names and distances are a list, after the people, and a kept spot for a place', () => {
+  const marks = new SpaceMarks();
+  const people = ['Test_Ava', 'Test_Bo', 'Test_Cy', 'Test_Dee', 'Test_Eli'].map((n, i) => friend(n, from((i + 1) * 1000, 0, 0)));
+  const state = marks.next(null, me, AT, people, [], [], 0, [{ id: 'p', name: 'Test Station', at: from(0, 5e9, 0) }]);
+  assert.equal(state.list, true);
+  assert.equal(state.strip, 'none');
+  assert.deepEqual(state.markers.map((m) => m.label), ['Test_Ava', 'Test_Bo', 'Test_Cy', 'Test Station']);
+  assert.equal(state.more, 2);
+  assert.ok(state.markers.every((m) => m.bearing === 0 && m.el === undefined && !m.behind));
+});
+
+test('the list comes after a short wait, stays until the strip is there, and goes with a jump', () => {
+  const gate = new StripGate();
+  const list = new SpaceMarks().next(null, me, AT, [friend('Test_Ava', from(100, 0, 0))], [], [], 0);
+  const strip = new SpaceMarks().next(new SpaceView().next([0, 0, 0], null, AT, 0), me, AT, [], [], [], 0);
+  assert.equal(gate.look(list, 0), null);
+  assert.equal(gate.look(list, 2000)!.list, true);
+  assert.equal(gate.look(strip, 3000)!.list, true, 'the strip is not there yet');
+  assert.equal(gate.look(strip, 5000)!.strip, 'space');
+  assert.equal(gate.look(list, 6000)!.strip, 'space', 'the strip is held first');
+  assert.equal(gate.look(list, 30_000)!.list, true);
+  assert.equal(gate.look({ strip: 'none', heading: 0, markers: [], more: 0 }, 31_000, true, true, true), null);
 });
