@@ -1,6 +1,7 @@
 /** The compass in open space, by hand-computed cases. All numbers are made up; the star is at the origin. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { basisOf, basisOfCourse, elText, planeBearing, say, scaleOf, seenFrom, toward } from '../../shared/location/space';
 import { forwardOf } from '../../shared/location/hud-view';
 import { inSpace, markerFar, ticks } from '../../shared/location/compass';
@@ -178,4 +179,13 @@ test('the window shows the strip in space as it does with a ship\'s heading, and
   assert.equal(held.strip, 'space');
   assert.equal(held.markers[0]!.label, 'Test_Ava', 'the marks stay where they were seen');
   assert.equal(held.held, true);
+});
+
+// its class names are the strip's too: one unscoped `.tick` moved the plain strip's scale 20 px to the left
+test('the route box\'s styles reach nothing outside the box', () => {
+  const css = readFileSync('src/compass/route.css', 'utf8').replace(/\/\*[\s\S]*?\*\/|@font-face\s*\{[^}]*\}|@keyframes[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '');
+  for (const [, selectors] of css.matchAll(/([^{}]+)\{[^}]*\}/g)) {
+    // commas inside :is(...) are no new selector
+    for (const one of selectors!.replace(/\([^)]*\)/g, '').split(',')) assert.match(one.trim(), /^(\.rt\b|body:has)/, one.trim());
+  }
 });

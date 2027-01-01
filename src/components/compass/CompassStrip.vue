@@ -83,7 +83,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   position: relative;
   height: 30px;
   overflow: hidden;
-  background: rgba(11, 11, 14, 0.78);
+  background: rgba(11, 11, 14, 0.97);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-top: 2px solid var(--th-acc, rgb(132, 132, 252));
   /* the ends fade, so a letter does not pop in or out at the edge */
@@ -93,6 +93,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   position: absolute;
   top: 0;
   transform: translateX(-50%);
+  line-height: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -107,7 +108,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   background: rgba(255, 255, 255, 0.55);
 }
 .tick span {
-  margin-top: 3px;
+  margin-top: 6px;
   font-size: 10px;
   color: #a1a1ae;
 }
