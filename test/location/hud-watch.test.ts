@@ -465,3 +465,23 @@ test('the camera\'s row alone is looked at between the full looks, and only with
   now = 10_000;
   assert.equal(watch.camera, null, 'old');
 });
+
+test('what only one printing gave counts where the speed says the ship is; further, both must have it', () => {
+  const c = new HudCheck();
+  const y = -2_610_000_100, x = -18_930_923_000;
+  const text = (v: number) => (v / 1000).toFixed(4) + 'km';
+  const row = (a: number, b: number) => `${text(a)} ${text(b)} 7.50m`;
+  const both = (px: number, ms: number) => c.accept({ root: { x: px, y, z: 7.5 }, sure: true, zones: [] }, ms, 100, body.system);
+  both(x, 0);
+  assert.ok(both(x - 100, 1000));
+  assert.ok(both(x - 200, 2000));
+  /** One printing whole as `px`, the other with the hundreds of metres of x unreadable. */
+  const one = (px: number, ms: number) => {
+    const full = row(px, y), holed = full.slice(0, full.indexOf('.') + 1) + '?' + full.slice(full.indexOf('.') + 2);
+    return c.accept({ root: { x: px, y, z: 7.5 }, sure: true, zones: [], loose: { root: { text: holed, alone: 1, differ: false, rows: [full, holed] } } }, ms, 100, body.system);
+  };
+  // it should be near x - 300: a confident misread 900 m off is not
+  assert.equal(one(x - 1200, 3000), null);
+  assert.equal(one(x - 400, 3000), null, 'one step of the digit that only one had');
+  assert.ok(one(x - 300, 3000));
+});
