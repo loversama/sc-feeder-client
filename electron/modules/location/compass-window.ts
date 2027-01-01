@@ -17,14 +17,16 @@ import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
 import { Calm, NearPlaces, StripGate, compassFrame, compassMay, compassState, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
 import { myMarkers } from './own-markers';
 import type { OwnMarker } from '../../../shared/location/own-markers';
-import { bodyById, placesNear, type NearPlace } from '../../../shared/location/geo';
+import { bodyById, mod, placesNear, type NearPlace, type Vec } from '../../../shared/location/geo';
 import type { LivePosition } from '../../../shared/location/carry';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
-import { getCarried, getLivePosition, getViewDirection, keysLine } from './location-manager';
+import { getCamera, getCarried, getLivePosition, getViewDirection, keysLine, watchCamera } from './location-manager';
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
-import { getRouteView } from './route-manager';
+import { getRouteView, routeAim } from './route-manager';
+import { Course, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
+import { elText, say, seenFrom, type Said } from '../../../shared/location/space';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
 
@@ -46,6 +48,12 @@ const calm = new Calm();
 const gate = new StripGate();
 const direction = new Heading();
 const nearby = new NearPlaces();
+const course = new Course();
+const spaceView = new SpaceView();
+const spaceMarks = new SpaceMarks();
+/** The view of this look in open space, and what was last said of the route's next step. */
+let spaceNow: { d: SpaceDirection; point: Vec } | null = null;
+let aimed: Said | undefined;
 /** The screen reading has given a direction since the game started. */
 let screenRead = false;
 /** The strip was drawn at the last look. */
@@ -142,6 +150,27 @@ function ownFor(now: number, routed: string | undefined): OwnMarker[] {
   return myMarkers(now).filter((m) => m.name.toLowerCase() !== routed?.toLowerCase());
 }
 
+/** In open space: the marks as the camera sees them; null where there is no view and no way of movement. */
+function spaceState(me: LivePosition, speed: number | null, own: OwnMarker[], now: number) {
+  const c = getCarried();
+  if (!c) return null;
+  const fix = c.readAt !== null && c.readAt === c.fixAt ? { p: c.point, at: c.readAt } : null;
+  const d = spaceView.next(getCamera(), course.next(fix, speed, now), c.point, now);
+  if (!d) return null;
+  spaceNow = { d, point: c.point };
+  return spaceMarks.next(d, me, c.point, people(now), missionGoals(), own, now);
+}
+
+/** The route's box in open space: where the next step is, as seen. */
+function aimRoute(route: ReturnType<typeof boxState>, now: number) {
+  const to = spaceNow && routeAim(now);
+  if (!to) return route;
+  const { d, point } = spaceNow!;
+  aimed = say(seenFrom(d.view, point, to), aimed);
+  const way = [aimed.behind ? 'behind you' : '', d.strip === 'space' ? elText(aimed.el) : ''].filter(Boolean).join(' ');
+  return { ...route, bearing: mod(d.heading + aimed.az, 360), ...(way ? { small: way } : {}) };
+}
+
 function tick(): void {
   const on = getTelemetrySettings().compassOverlay;
   const running = isGameRunning();
@@ -167,6 +196,8 @@ function tick(): void {
   // minimised or not to be seen: nothing on the screen. Behind another window it stays.
   const game = running ? gameWindow(now) : null;
   let may = false;
+  spaceNow = null;
+  let openSpace = false;
   let seen: Parameters<typeof compassFrame>[1]['seen'] = null;
   if (on && streaming) {
     const snap = s.local.snapshot(now);
@@ -186,6 +217,9 @@ function tick(): void {
           // the person the route box already names with a distance is not listed again
           const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
           const me = getLivePosition();
+          openSpace = !!me && !me.bodyId && !motion.quantum;
+          const inOpen = openSpace ? spaceState(me!, motion.speed, ownFor(now, view?.target), now) : null;
+          if (inOpen) return calm.next(inOpen, now);
           const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
           return calm.next(way.seen ? { ...state, seen: true } : state, now);
         },
@@ -193,11 +227,14 @@ function tick(): void {
     }
   }
   const compass = compassFrame(gate, { on: on && running, now, seen });
+  watchCamera(openSpace);
+  if (!openSpace) (spaceView.reset(), spaceMarks.reset(), course.reset(), (aimed = undefined));
   // gone softly: the window stays for the fade
   if (stripDrawn && !compass) hideAt = now + GOING_MS;
   stripDrawn = !!compass;
   const settings = getTelemetrySettings();
-  const route = view ? boxState(view, heading ?? looking, keyName(settings.routeNextKey), settings.locationFromClipboard ? keyName(settings.locationAskKey) : '') : null;
+  const box = view ? boxState(view, heading ?? looking, keyName(settings.routeNextKey), settings.locationFromClipboard ? keyName(settings.locationAskKey) : '') : null;
+  const route = box && aimRoute(box, now);
   if (!route && routed) {
     routed = false;
     // the game is gone: no show of leaving, just gone

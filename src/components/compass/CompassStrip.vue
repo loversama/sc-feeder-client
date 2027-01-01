@@ -1,24 +1,44 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { cardinal, headingText, place, ticks, type CompassState } from '../../../shared/location/compass';
+import { cardinal, headingText, inSpace, place, ticks, VIEW_DEG, type CompassState } from '../../../shared/location/compass';
+import { wrap180 } from '../../../shared/location/geo';
 
 const props = defineProps<{ state: CompassState }>();
-const marks = computed(() => ticks(props.state.heading));
+const space = computed(() => inSpace(props.state.strip));
+/** Where the star is seen, 0 = left edge; null when it is not in view. */
+const sun = computed(() => {
+  const s = space.value && props.state.sun;
+  if (!s) return null;
+  const d = wrap180(s.bearing - props.state.heading);
+  return Math.abs(d) <= VIEW_DEG / 2 ? 0.5 + d / VIEW_DEG : null;
+});
+const marks = computed(() => {
+  const list = ticks(props.state.heading, VIEW_DEG, space.value ? (props.state.scale ?? 1) : undefined);
+  // the sun stands for the 0 beside it
+  return sun.value === null ? list : list.map((t) => (t.deg === 0 && Math.abs(t.x - sun.value!) * VIEW_DEG < 9 ? { ...t, label: '' } : t));
+});
 // with no direction there is nowhere on the strip to put anybody: they are in the list
 const placed = computed(() => (props.state.strip === 'none' ? [] : place(props.state.heading, props.state.markers)));
 const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 </script>
 
 <template>
-  <div class="compass" :class="[state.strip, { held: state.held }]">
-    <div class="tape">
-      <div v-for="t in marks" :key="t.deg" class="tick" :class="{ major: t.major, named: !!t.label }" :style="{ left: pct(t.x) }">
+  <div class="compass" :class="[state.strip, { held: state.held, open: space }]">
+    <!-- the other scale fades in: a strip never jumps from one to the other -->
+    <div :key="space ? state.strip : 'ground'" class="tape">
+      <div v-for="t in marks" :key="`${t.deg}:${state.scale}`" class="tick" :class="{ major: t.major, named: !!t.label }" :style="{ left: pct(t.x) }">
         <i />
         <span v-if="t.label">{{ t.label }}</span>
       </div>
+      <svg v-if="sun !== null" class="sun" viewBox="-8 -8 16 16" :style="{ left: pct(sun) }">
+        <circle r="3.2" />
+        <path d="M0-7.4V-5M0 5V7.4M-7.4 0H-5M5 0H7.4M-5.2-5.2L-3.6-3.6M3.6 3.6L5.2 5.2M-5.2 5.2L-3.6 3.6M3.6-3.6L5.2-5.2" />
+      </svg>
       <div class="needle" />
     </div>
-    <div v-if="state.strip === 'nose'" class="heading">{{ headingText(state.heading) }}</div>
+    <div v-if="state.strip === 'nose' || state.strip === 'space'" class="heading">{{ headingText(state.heading) }}</div>
+    <!-- the way of movement, not where anybody looks: an estimate -->
+    <div v-else-if="state.strip === 'course'" class="heading estimate">Course ~{{ headingText(state.heading) }}</div>
     <div v-else-if="state.strip === 'walked'" class="heading">
       <template v-if="state.ship">Ship faced {{ cardinal(state.heading) }}</template>
       <template v-else><svg class="walker" viewBox="0 0 12 14"><circle cx="7" cy="2" r="1.7" /><path d="M7 4.5L5.5 8.5l2 2V13.5M5.5 8.5L3.5 13M6.5 5.5L3.5 7v2M7 5.5l1.5 2 2 1" /></svg>Walking {{ cardinal(state.heading) }}</template>
@@ -256,6 +276,36 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   font-weight: 600;
   line-height: 15px;
   background: rgba(11, 11, 14, 0.82);
+}
+/* open space: numbers from the star, and the star */
+.open .tape {
+  animation: over 0.45s ease;
+}
+@keyframes over {
+  from {
+    opacity: 0;
+  }
+}
+.open .tick {
+  transition: left 0.1s linear;
+}
+.sun {
+  position: absolute;
+  top: 12px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  transition: left 0.1s linear;
+  fill: #ffd76a;
+  stroke: #ffd76a;
+  stroke-width: 1.5;
+}
+.course .needle {
+  background: #9a9aa8;
+}
+.heading.estimate {
+  white-space: nowrap;
+  letter-spacing: 0.02em;
 }
 /* the marks glide */
 .pin,

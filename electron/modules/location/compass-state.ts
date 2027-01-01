@@ -1,7 +1,7 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
 import { UNCONFIRMED_M, wayTo, type LivePosition } from '../../../shared/location/carry';
 import { bearing, bodyById, type NearPlace, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
-import { cardinal, GOALS_MAX, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
+import { cardinal, GOALS_MAX, inSpace, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import type { MissionGoal } from '../../../shared/missions/goals';
 import { NEAR_M, type OwnMarker } from '../../../shared/location/own-markers';
@@ -337,12 +337,14 @@ export class Calm {
     const k = 1 - Math.exp(-Math.max(0, now - this.#at) / GLIDE_MS);
     this.#at = now;
     const kept = new Map<string, { bearing: number; distance: number; approx?: boolean; at: number }>();
+    // in space the view itself is eased before the marks are placed by it (compass-space.ts)
+    const space = inSpace(state.strip);
     const markers = state.markers.map((m) => {
       const was = this.#marks.get(m.key);
       const fresh = !was || now - was.at >= DISTANCE_MS;
       const turn = was ? wrap180(m.bearing - was.bearing) : 0;
       const v = {
-        bearing: !was || Math.abs(turn) < 0.2 ? m.bearing : mod(was.bearing + turn * k, 360),
+        bearing: space || !was || Math.abs(turn) < 0.2 ? m.bearing : mod(was.bearing + turn * k, 360),
         distance: fresh ? m.distance : was.distance,
         approx: fresh ? m.approx : was.approx,
         at: fresh ? now : was.at,
@@ -353,7 +355,7 @@ export class Calm {
     this.#marks = kept;
     // the ship's nose is followed as it is; a way walked or a camera read changes in steps, so the strip glides there
     const off = this.#heading === null ? 0 : wrap180(state.heading - this.#heading);
-    const heading = (state.strip !== 'walked' && !state.seen) || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
+    const heading = space || (state.strip !== 'walked' && !state.seen) || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
     this.#heading = state.strip === 'none' ? null : heading;
     return { ...state, heading, markers };
   }
@@ -421,7 +423,7 @@ export class StripGate {
     this.#screen = screen;
     if (!screen && !aboard && this.#aboard && (this.#shown || this.#leftAt !== null)) this.#leftAt = now;
     this.#aboard = aboard;
-    if (state?.strip === 'nose') {
+    if (state && (state.strip === 'nose' || inSpace(state.strip))) {
       this.#lostSince = null;
       this.#since ??= now;
       if (!this.#shown) {
@@ -446,7 +448,8 @@ export class StripGate {
     }
     if (aboard && lost < DIM_MS) return this.#shown;
     // held: the strip stands where it was, dimmed and without degrees; the marks and distances go on
-    return { ...this.#shown, held: true, ...(state ? { markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more } : {}) };
+    // in space the marks of a state without a view have no place on the strip: the last ones stand
+    return { ...this.#shown, held: true, ...(state && !inSpace(this.#shown.strip) ? { markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more } : {}) };
   }
 
   /** Death or no game: gone at once. The game's menu is only a look away. */
@@ -474,6 +477,6 @@ export function compassFrame(gate: StripGate, f: Frame): CompassState | null {
   if (!compassMay(s.moment)) return gate.reset(), null;
   const drawn = s.draw();
   // a ship's heading that is not real counts as none, whatever is still remembered of it
-  const state: CompassState = s.aboard && s.heading === null && !drawn.seen ? { ...drawn, strip: 'none' } : drawn;
+  const state: CompassState = s.aboard && s.heading === null && !drawn.seen && !inSpace(drawn.strip) ? { ...drawn, strip: 'none' } : drawn;
   return gate.next(state, f.now, s.aboard, s.screen, s.quantum);
 }

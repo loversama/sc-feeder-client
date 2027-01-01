@@ -4,8 +4,8 @@
  * has allowed to (display/acts.ts). It stays on this PC.
  */
 import { ipcMain } from 'electron';
-import { RouteHolder, tickDue, type Route, type RouteInput, type RouteView } from '../../../shared/location/route';
-import { bodyById, placeHeight, pointOf } from '../../../shared/location/geo';
+import { RouteHolder, pointAt, tickDue, type Route, type RouteInput, type RouteView } from '../../../shared/location/route';
+import { bodyById, placeHeight, pointOf, type Vec } from '../../../shared/location/geo';
 import { getSavedRoute, getTelemetrySettings, setSavedRoute } from '../config-manager';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { isGameRunning } from '../game-state';
@@ -37,6 +37,16 @@ let lastTick = 0;
 
 /** What the compass window draws; null = no route. */
 export const getRouteView = (): RouteView | null => view;
+
+/** Where the current step ends (off the route: the target), as a point in your system, for the compass in space. */
+export function routeAim(now: number): Vec | null {
+  const run = holder.run;
+  if (run?.status !== 'running' || !view || !['set', 'spooling', 'aligning', 'go', 'off'].includes(view.stage)) return null;
+  const step = run.route.steps[view.step];
+  if (view.stage !== 'off' && step.kind === 'climb') return null;
+  const spot = view.stage === 'off' ? run.route.target : step.to;
+  return spot.system === getLivePosition()?.system ? pointAt(spot, now) : null;
+}
 
 export const routeRunning = (): boolean => holder.run?.status === 'running';
 

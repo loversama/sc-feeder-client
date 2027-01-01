@@ -59,11 +59,11 @@ function start(): Worker {
 }
 
 /** One look. `'away'`: the game's window can not be seen; `'covered'`: another lies over its corner. One at a time (HudWatch waits for each). */
-export async function readCorner(known: Known | null): Promise<HudSeen> {
+export async function readCorner(known: Known | null, camera = false): Promise<HudSeen> {
   const hwnd = await gameWindow();
   if (!hwnd) return 'away';
   // never starts the body cam and never asks it for more pictures: only what it has
-  const cam = await bodycamCorner(CORNER.width, CORNER.height, CAM_FRESH_MS).catch(() => null);
+  const cam = camera ? null : await bodycamCorner(CORNER.width, CORNER.height, CAM_FRESH_MS).catch(() => null);
   worker ??= start();
   const id = ++asked;
   const seen = await new Promise<HudSeen>((resolve, reject) => {
@@ -73,7 +73,7 @@ export async function readCorner(known: Known | null): Promise<HudSeen> {
       waiting = null;
     };
     waiting = { id, done: (r) => (end(), resolve(r)), failed: (e) => (end(), reject(e)) };
-    worker!.postMessage({ id, known, hwnd, cam });
+    worker!.postMessage({ id, known, hwnd, cam, camera });
   });
   // away: perhaps the game was started again and has a new window
   if (seen === 'away' && Date.now() - foundAt >= FIND_EVERY_MS) foundAt = 0;

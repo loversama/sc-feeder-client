@@ -1,6 +1,7 @@
 /** The compass strip: what stands where for a given heading. Pure, no imports beyond the sums. */
 import { mod, wrap180 } from './geo';
 import { farText } from './route-words';
+import { elText, type Scale } from './space';
 
 /** Degrees of the circle the strip shows. */
 export const VIEW_DEG = 120;
@@ -22,13 +23,20 @@ export type CompassMarker = {
   more?: number;
   /** In the list: the compass direction to it, where there is a north. */
   dir?: string;
+  /** In open space: degrees above or below the view, only where that is much; and behind the view. */
+  el?: number;
+  behind?: boolean;
 };
 
 /**
  * What the strip's heading is: where the nose points, the way walked (from position readings), or nothing: then the
  * strip rests with N in the middle and the people stand in a list under it.
+ * In open space: where the camera looks, or, as an estimate, the way of movement. No N, E, S, W there: numbers
+ * counted from the star. A mark's `bearing` is then `heading` plus how far right of the middle it is seen.
  */
-export type StripKind = 'nose' | 'walked' | 'none';
+export type StripKind = 'nose' | 'walked' | 'space' | 'course' | 'none';
+
+export const inSpace = (strip: StripKind | undefined) => strip === 'space' || strip === 'course';
 
 /** What the window is sent. `more`: people left out. */
 /** `ship`: a `walked` strip before the first walked direction shows where the ship faced. */
@@ -36,6 +44,9 @@ export type StripKind = 'nose' | 'walked' | 'none';
 export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number; ship?: boolean; seen?: boolean;
   /** On foot between two readings of the screen: the direction shown is the last one, not the present one. */
   held?: boolean;
+  /** In open space: which way the numbers run, and where the star is seen (`bearing` as a mark's). */
+  scale?: Scale;
+  sun?: { bearing: number; el: number } | null;
 };
 
 export const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -60,21 +71,22 @@ export type Placed = CompassMarker & { x: number; off: -1 | 0 | 1; text: string;
 const NAMES: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
 
 /** x: 0 = left edge, 1 = right edge, 0.5 = straight ahead. */
-export function ticks(heading: number, view = VIEW_DEG): Tick[] {
+export function ticks(heading: number, view = VIEW_DEG, space?: Scale): Tick[] {
   const out: Tick[] = [];
   const from = Math.ceil((heading - view / 2) / 5) * 5;
   for (let d = from; d <= heading + view / 2; d += 5) {
     const at = mod(d, 360);
-    const label = NAMES[at] ?? (at % 15 === 0 ? String(at) : '');
-    out.push({ deg: at, x: 0.5 + (d - heading) / view, label, major: at % 45 === 0 });
+    // in space: numbers only, counted the way they run; none beside the middle when the view lies on its side
+    const label = space === 0 ? '' : ((space === undefined ? NAMES[at] : undefined) ?? (at % 15 === 0 ? String(at) : ''));
+    out.push({ deg: at, x: 0.5 + ((d - heading) * (space || 1)) / view, label, major: at % 45 === 0 });
   }
   return out;
 }
 
 export const distanceText = farText;
 
-/** The distance as it is written: "~" when one of the positions is an estimate or old. */
-export const markerFar = (m: CompassMarker) => `${m.approx || m.stale ? '~' : ''}${farText(m.distance)}`;
+/** The distance as it is written: "~" when one of the positions is an estimate or old. In space with up, down, behind. */
+export const markerFar = (m: CompassMarker) => [`${m.approx || m.stale ? '~' : ''}${farText(m.distance)}`, m.behind ? 'behind' : '', elText(m.el)].filter(Boolean).join(' ');
 
 /** The strip is this wide in pixels, and a letter of its small type about this. */
 export const STRIP_PX = 520;
