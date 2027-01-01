@@ -339,7 +339,7 @@ test('high over a planet the moons stand on the N, E, S, W strip, each over the 
   const high: LivePosition = { ...me, bodyId: 'microtech', lat: 10, lon: 20, height: 60_000 };
   const point = pointOf(body, high, 0);
   const at = (id: string, lat: number, lon: number, height = 5e7): SpacePlace => ({ id, name: id, kind: 'moon', at: pointOf(body, { lat, lon, height }, 0), blur: 2000 });
-  const [north, south, above] = skyMarks(high, point, [at('n', 70, 20), at('s', -60, 20, 1e6), at('up', 10, 20)], 0);
+  const [north, south, above] = skyMarks(high, point, [at('n', 70, 20), at('s', -60, 20, 1e5), at('up', 10, 20)], 0);
   near(wrap180(north!.bearing), 0);
   near(south!.bearing, 180);
   assert.equal(above!.el, 90);
