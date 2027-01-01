@@ -96,7 +96,7 @@ async function main() {
   // the window behind another: read while nothing lies over its corner, never through what does
   let ahead = own + 1;
   const behind = loadGrab(koffi, () => ahead);
-  const over = new BrowserWindow({ x: 0, y: 320, width: 300, height: 200, frame: false, show: false });
+  const over = new BrowserWindow({ x: 0, y: CORNER.height + 20, width: 300, height: 200, frame: false, show: false });
   over.setAlwaysOnTop(true, 'screen-saver');
   over.showInactive();
   over.moveTop();
@@ -112,7 +112,7 @@ async function main() {
   await new Promise((r) => setTimeout(r, 500));
   if (visible) {
     const free = behind.grab(own);
-    check(typeof free === 'object' && !!free, 'not in front, another window clear of the corner: copied', String(typeof free === 'object' ? '' : free));
+    check(typeof free === 'object' && !!free, 'not in front, another window clear of the corner: copied', typeof free === 'object' ? '' : `${free}, the other at ${JSON.stringify(over.getBounds())}`);
     check(behind.whole(own) === 'away', 'not in front: the whole window is never copied');
     over.setBounds({ x: 700, y: 0, width: 200, height: 100 });
     over.moveTop();
