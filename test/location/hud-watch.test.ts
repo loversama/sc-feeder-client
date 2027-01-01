@@ -443,6 +443,29 @@ test('with nothing carried only rows that agree digit for digit count', () => {
   assert.equal(c.accept(space(1100, false), 6000, 100, body.system), null, 'after a jump as at the start');
 });
 
+test('the camera\'s row alone is looked at between the full looks, and only with its row known', async () => {
+  let now = 0;
+  const asked: boolean[] = [];
+  const cells = { cap: 8, advance: 7, tops: [] };
+  const watch = new HudWatch({
+    wanted: () => true, inGame: () => true, named: () => true, release: () => undefined, log: () => undefined, take: () => undefined,
+    motion: () => ({ speed: 100, quantum: false }), system: () => body.system, now: () => now,
+    read: async (_, camera = false) => (asked.push(camera), { root: { x: 1000, y: 9e11, z: 0 }, sure: true, zones: [], camDir: [camera ? 5 : 1, 2, 3], cells, at: now }),
+  });
+  await watch.lookCamera();
+  assert.deepEqual(asked, [], 'no row known yet');
+  await watch.tick();
+  assert.deepEqual(watch.camera, [1, 2, 3], 'a full look brings it even before its position is taken');
+  now = 300;
+  await watch.lookCamera();
+  assert.deepEqual(watch.camera, [5, 2, 3]);
+  now = 950;
+  await watch.lookCamera();
+  assert.deepEqual(asked, [false, true], 'not in the way of the full look that is due');
+  now = 10_000;
+  assert.equal(watch.camera, null, 'old');
+});
+
 test('what only one printing gave counts where the speed says the ship is; further, both must have it', () => {
   const c = new HudCheck();
   const y = -2_610_000_100, x = -18_930_923_000;

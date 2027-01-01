@@ -1,10 +1,10 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
 import { UNCONFIRMED_M, wayTo, type LivePosition } from '../../../shared/location/carry';
 import { bearing, bodyById, type NearPlace, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
-import { cardinal, GOALS_MAX, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
+import { cardinal, GOALS_MAX, inSpace, KIND_RANK, LIST_MAX, ORG_MAX, OWN_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import type { MissionGoal } from '../../../shared/missions/goals';
-import { NEAR_M, type OwnMarker } from '../../../shared/location/own-markers';
+import { type OwnMarker } from '../../../shared/location/own-markers';
 
 /** Somebody whose position you may see. */
 export type OtherPosition = {
@@ -123,26 +123,24 @@ export function goalMarkers(me: LivePosition, goals: MissionGoal[]): CompassMark
     .slice(0, GOALS_MAX);
 }
 
-/** At most this many of your own markers, nearest first. */
-export const OWN_MAX = 3;
-
 /** The automatic "Your ship", and how near counts as at it. */
 const SHIP_KEY = 'marker:moment-ship';
 export const AT_SHIP_M = 30;
 
-/** Your own markers within a million miles, in your system: on your planet or moon with the way there. */
+/**
+ * Map markers, yours and those shared with you, nearest first: on a planet or moon those on that one, out in space
+ * those left out there, anywhere in the system.
+ */
 export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMarker[], now: number): CompassMarker[] {
   const body = me.bodyId ? bodyById(me.bodyId) : null;
   const from = body ? pointOf(body, me, now) : myPoint;
   const approx = me.estimate || me.error >= UNCONFIRMED_M;
   const out: CompassMarker[] = [];
   for (const o of markers) {
-    if (!from || o.system !== me.system) continue;
-    const at = o.bodyId ? bodyById(o.bodyId) : null;
-    const point = o.bodyId ? (at ? pointOf(at, o, now) : null) : o.space;
-    if (!point || apart(from, point) > NEAR_M) continue;
+    if (!from || o.system !== me.system || o.bodyId !== (body?.id ?? null)) continue;
     const w = o.bodyId ? wayTo(me, o) : null;
-    out.push({ key: o.key, label: o.name, kind: 'marker', approx, bearing: w?.bearing ?? (body ? bearing(me, spotOn(body, point, now)) : 0), distance: w?.distance ?? apart(from, point) });
+    if (!w && !o.space) continue;
+    out.push({ key: o.key, label: o.name, kind: 'marker', approx, bearing: w?.bearing ?? 0, distance: w?.distance ?? apart(from, o.space!) });
     // your own ship is no mark while you stand at it, as far as the position can tell
     if (o.key === SHIP_KEY && out[out.length - 1].distance < Math.max(AT_SHIP_M, me.error)) out.pop();
   }
@@ -179,23 +177,33 @@ export class NearPlaces {
   }
 }
 
+/**
+ * What goes on: everybody of the party, the nearest of the org, missions, your markers, then the places. A list has
+ * only so many rows; one is kept for a place.
+ */
+export function fill<T extends Pick<CompassMarker, 'kind'>>(list: boolean, people: T[], goals: T[], own: T[], places: T[]): { markers: T[]; more: number } {
+  const org = people.filter((p) => p.kind === 'org');
+  const marks = [...people.filter((p) => p.kind !== 'org'), ...org.slice(0, ORG_MAX)];
+  const max = list ? LIST_MAX : Infinity;
+  const markers = marks.slice(0, max - (places.length ? 1 : 0));
+  const more = people.length - markers.length;
+  markers.push(...[...goals.slice(0, GOALS_MAX), ...own.slice(0, OWN_MAX)].slice(0, Math.max(0, max - (places.length ? 1 : 0) - markers.length)));
+  markers.push(...places.slice(0, Math.max(0, max - markers.length)));
+  return { markers, more };
+}
+
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
-export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = [], places?: NearPlace[]): CompassState {
+export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = [], places?: NearPlace[], sky: CompassMarker[] = []): CompassState {
   // a position out in space has no north, whatever is remembered
   const strip: StripKind = me && !me.bodyId ? 'none' : direction.strip;
   const heading = strip === 'none' ? 0 : Math.round(direction.heading * 10) / 10;
   const people = me ? markersFor(me, myPoint, others, now) : [];
-  const max = strip === 'none' ? LIST_MAX : PEOPLE_MAX;
-  // listed places, never one underfoot; the nearest has a spot kept for it
+  // listed places, never one underfoot
   const listed = (places ?? (me?.near ? [me.near] : [])).filter((p) => p.distance > UNDERFOOT_M);
-  const room = max - (listed.length ? 1 : 0);
-  const markers = people.slice(0, room);
-  const more = people.length - markers.length;
-  // goals take what room people leave
-  if (me) markers.push(...goalMarkers(me, goals).slice(0, room - markers.length));
-  // then your own markers
-  if (me) markers.push(...ownMarks(me, myPoint, own, now).slice(0, room - markers.length));
-  markers.push(...listed.slice(0, max - markers.length).map((p): CompassMarker => ({ key: `place:${p.id}`, label: p.name, bearing: p.bearing, distance: p.distance, kind: 'place' })));
+  const { markers, more } = fill(strip === 'none', people,
+    me ? goalMarkers(me, goals) : [],
+    me ? ownMarks(me, myPoint, own, now) : [],
+    [...sky, ...listed.map((p): CompassMarker => ({ key: `place:${p.id}`, label: p.name, bearing: p.bearing, distance: p.distance, kind: 'place' }))]);
   // a list has no strip to show where: on a planet or moon the direction is said instead
   if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
   return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}) };
@@ -337,12 +345,14 @@ export class Calm {
     const k = 1 - Math.exp(-Math.max(0, now - this.#at) / GLIDE_MS);
     this.#at = now;
     const kept = new Map<string, { bearing: number; distance: number; approx?: boolean; at: number }>();
+    // in space the view itself is eased before the marks are placed by it (compass-space.ts)
+    const space = inSpace(state.strip);
     const markers = state.markers.map((m) => {
       const was = this.#marks.get(m.key);
       const fresh = !was || now - was.at >= DISTANCE_MS;
       const turn = was ? wrap180(m.bearing - was.bearing) : 0;
       const v = {
-        bearing: !was || Math.abs(turn) < 0.2 ? m.bearing : mod(was.bearing + turn * k, 360),
+        bearing: space || !was || Math.abs(turn) < 0.2 ? m.bearing : mod(was.bearing + turn * k, 360),
         distance: fresh ? m.distance : was.distance,
         approx: fresh ? m.approx : was.approx,
         at: fresh ? now : was.at,
@@ -353,7 +363,7 @@ export class Calm {
     this.#marks = kept;
     // the ship's nose is followed as it is; a way walked or a camera read changes in steps, so the strip glides there
     const off = this.#heading === null ? 0 : wrap180(state.heading - this.#heading);
-    const heading = (state.strip !== 'walked' && !state.seen) || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
+    const heading = space || (state.strip !== 'walked' && !state.seen) || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
     this.#heading = state.strip === 'none' ? null : heading;
     return { ...state, heading, markers };
   }
@@ -412,6 +422,30 @@ export class StripGate {
   #leftAt: number | null = null;
   #aboard = true;
   #screen = true;
+  #listSince: number | null = null;
+  #list: CompassState | null = null;
+
+  /**
+   * The strip by `next`; where there is none, the list of open space. The list comes after the same short wait as a
+   * strip, and stays until the strip that takes its place is there.
+   */
+  look(state: CompassState | null, now: number, aboard?: boolean, screen?: boolean, jump?: boolean): CompassState | null {
+    const shown = this.#look(state, now, aboard, screen, jump);
+    // a strip held over a gap keeps only the people still there: somebody who stops sharing is gone at once
+    if (!shown || !state || !inSpace(shown.strip)) return shown;
+    const there = new Set(state.markers.map((m) => m.key));
+    const gone = (m: CompassMarker) => (m.kind === 'party' || m.kind === 'org') && !there.has(m.key);
+    return shown.markers.some(gone) ? { ...shown, markers: shown.markers.filter((m) => !gone(m)) } : shown;
+  }
+
+  #look(state: CompassState | null, now: number, aboard?: boolean, screen?: boolean, jump?: boolean): CompassState | null {
+    const strip = this.next(state?.list ? { ...state, list: undefined } : state, now, aboard, screen, jump);
+    // counted also while a strip is still held: the list takes over from it without a gap
+    this.#listSince = state?.list ? (this.#listSince ?? now) : null;
+    if (strip && !(state?.list && strip.strip === 'none')) return (this.#list = null), strip;
+    if (state?.list) return now - this.#listSince! >= SHOW_AFTER_MS || this.#list ? (this.#list = state) : null;
+    return inSpace(state?.strip) ? this.#list : (this.#list = null);
+  }
 
   /**
    * `aboard`: in a ship, where the heading is the ship's own. `screen`: the screen reading is on and has worked.
@@ -421,7 +455,7 @@ export class StripGate {
     this.#screen = screen;
     if (!screen && !aboard && this.#aboard && (this.#shown || this.#leftAt !== null)) this.#leftAt = now;
     this.#aboard = aboard;
-    if (state?.strip === 'nose') {
+    if (state && (state.strip === 'nose' || inSpace(state.strip))) {
       this.#lostSince = null;
       this.#since ??= now;
       if (!this.#shown) {
@@ -446,7 +480,8 @@ export class StripGate {
     }
     if (aboard && lost < DIM_MS) return this.#shown;
     // held: the strip stands where it was, dimmed and without degrees; the marks and distances go on
-    return { ...this.#shown, held: true, ...(state ? { markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more } : {}) };
+    // in space the marks of a state without a view have no place on the strip: the last ones stand
+    return { ...this.#shown, held: true, ...(state && !inSpace(this.#shown.strip) ? { markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more } : {}) };
   }
 
   /** Death or no game: gone at once. The game's menu is only a look away. */
@@ -455,6 +490,7 @@ export class StripGate {
     this.#aboard = true;
     this.#screen = true;
     this.#shownAt = 0;
+    this.#listSince = this.#list = null;
   }
 }
 
@@ -474,6 +510,6 @@ export function compassFrame(gate: StripGate, f: Frame): CompassState | null {
   if (!compassMay(s.moment)) return gate.reset(), null;
   const drawn = s.draw();
   // a ship's heading that is not real counts as none, whatever is still remembered of it
-  const state: CompassState = s.aboard && s.heading === null && !drawn.seen ? { ...drawn, strip: 'none' } : drawn;
-  return gate.next(state, f.now, s.aboard, s.screen, s.quantum);
+  const state: CompassState = s.aboard && s.heading === null && !drawn.seen && !inSpace(drawn.strip) ? { ...drawn, strip: 'none' } : drawn;
+  return gate.look(state, f.now, s.aboard, s.screen, s.quantum);
 }

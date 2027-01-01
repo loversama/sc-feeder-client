@@ -4,66 +4,77 @@
   position: relative; width: 520px; height: 126px; font-family: 'Compass Inter', 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--txt); user-select: none; }
 .rt * { box-sizing: border-box; }
 /* ---- the strip as built; the tape moves as one piece ---- */
-.tape { position: absolute; inset: 0 0 auto; height: 30px; overflow: hidden; border: 1px solid transparent; border-top-width: 2px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-.reel { position: absolute; top: 0; left: 50%; width: 0; height: 28px; transition: transform .1s linear; }
-.tick { position: absolute; top: 0; width: 40px; margin-left: -20px; text-align: center; font-size: 10px; line-height: 12px; color: var(--dim); } .tick i { display: block; width: 1px; height: 5px; margin: 0 auto 3px; background: rgb(255 255 255 / .3); } .tick.named i { height: 8px; background: rgb(255 255 255 / .55); } .tick.major { font-size: 12px; font-weight: 700; color: var(--txt); }
-.needle { position: absolute; top: 0; left: 50%; width: 2px; height: 11px; margin-left: -1px; background: var(--acc); }
+.rt .tape { position: absolute; inset: 0 0 auto; height: 30px; overflow: hidden; border: 1px solid transparent; border-top-width: 2px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.rt .reel { position: absolute; top: 0; left: 50%; width: 0; height: 28px; transition: transform .1s linear; }
+.rt .tick { position: absolute; top: 0; width: 40px; margin-left: -20px; text-align: center; font-size: 10px; line-height: 12px; color: var(--dim); } .rt .tick i { display: block; width: 1px; height: 5px; margin: 0 auto 3px; background: rgb(255 255 255 / .3); } .rt .tick.named i { height: 8px; background: rgb(255 255 255 / .55); } .rt .tick.major { font-size: 12px; font-weight: 700; color: var(--txt); }
+.rt .needle { position: absolute; top: 0; left: 50%; width: 2px; height: 11px; margin-left: -1px; background: var(--acc); }
 /* only with a route: the strip's own ground without the faded ends, so strip and box are one piece */
-.tapebg { position: absolute; inset: 0 0 auto; height: 30px; background: var(--panel); border: solid var(--line); border-width: 0 1px; opacity: 0; } .tapebg::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--acc); }
-.tape::before { content: ''; position: absolute; inset: -2px -1px -1px; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--acc); transition: opacity .08s linear .28s; } .tape.bare::before { opacity: 0; transition: opacity .13s linear; }
+.rt .tapebg { position: absolute; inset: 0 0 auto; height: 30px; background: var(--panel); border: solid var(--line); border-width: 0 1px; opacity: 0; } .rt .tapebg::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--acc); }
+.rt .tape::before { content: ''; position: absolute; inset: -2px -1px -1px; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--acc); transition: opacity .08s linear .28s; } .rt .tape.bare::before { opacity: 0; transition: opacity .13s linear; }
 /* ---- the row of marks: y 30 to 62 ---- */
-.lane { position: absolute; top: 30px; left: 0; right: 0; height: 32px; }
-.lanebg, .bodybg { position: absolute; inset: 0; background: var(--panel); border: solid var(--line); border-width: 0 1px; transform-origin: 50% 0; }
-.chip { position: absolute; top: -1px; left: 50%; width: 46px; height: 17px; margin-left: -23px; text-align: center; font-size: 11px; line-height: 15px; font-weight: 700; letter-spacing: .08em; background: rgb(11 11 14 / .92); border: 1px solid color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 55%, transparent); border-top: 0; }
-.chip::after { content: ''; position: absolute; inset: 0 -1px -1px; border: 1px solid #fff; border-top: 0; opacity: 0; transition: opacity .2s linear; } .locked .chip::after { opacity: .9; }
-.pin { position: absolute; top: 24px; left: 50%; height: 0; transition: transform .1s linear, opacity .16s linear; } .pin b { position: absolute; left: -3.5px; top: -3.5px; width: 7px; height: 7px; transform: rotate(45deg); background: #4ade80; box-shadow: 0 0 0 1px #000; } .pin span { position: absolute; left: 9px; top: -7.5px; white-space: nowrap; font-size: 11px; line-height: 15px; font-weight: 600; } .pin em { font-style: normal; font-weight: 400; color: var(--dim); margin-left: 5px; } .pin.flip span { left: auto; right: 9px; display: flex; flex-direction: row-reverse; } .pin.flip em { margin: 0 5px 0 0; } .pin span, .pin em { transition: opacity .16s linear; } .pin.bare span, .pin.short em { opacity: 0; } .pin.place b { background: #a1a1ae; } .pin.org b { background: #60a5fa; } .pin.mission b { left: -5px; top: -4px; width: 10px; height: 9px; transform: none; background: #fbbf24; box-shadow: none; clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 0 1px #000); } .pin.marker b { transform: none; background: #ececf1; } .pin.stale b { background: #8b8b96; } .pin.stale span { color: var(--dim); }
+.rt .lane { position: absolute; top: 30px; left: 0; right: 0; height: 32px; }
+.rt .lanebg, .rt .bodybg { position: absolute; inset: 0; background: var(--panel); border: solid var(--line); border-width: 0 1px; transform-origin: 50% 0; }
+.rt .chip { position: absolute; top: -1px; left: 50%; width: 46px; height: 17px; margin-left: -23px; text-align: center; font-size: 11px; line-height: 15px; font-weight: 700; letter-spacing: .08em; background: rgb(11 11 14 / .92); border: 1px solid color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 55%, transparent); border-top: 0; }
+.rt .chip::after { content: ''; position: absolute; inset: 0 -1px -1px; border: 1px solid #fff; border-top: 0; opacity: 0; transition: opacity .2s linear; } .rt.locked .chip::after { opacity: .9; }
+.rt .pin { position: absolute; top: 24px; left: 50%; height: 0; transition: transform .1s linear, opacity .16s linear; } .rt .pin b { position: absolute; left: -3.5px; top: -3.5px; width: 7px; height: 7px; transform: rotate(45deg); background: #4ade80; box-shadow: 0 0 0 1px #000; } .rt .pin span { position: absolute; left: 9px; top: -7.5px; white-space: nowrap; font-size: 11px; line-height: 15px; font-weight: 600; } .rt .pin em { font-style: normal; font-weight: 400; color: var(--dim); margin-left: 5px; } .rt .pin.flip span { left: auto; right: 9px; display: flex; flex-direction: row-reverse; } .rt .pin.flip em { margin: 0 5px 0 0; } .rt .pin span, .rt .pin em { transition: opacity .16s linear; } .rt .pin.bare span, .rt .pin.short em { opacity: 0; } .rt .pin.place b { background: #a1a1ae; } .rt .pin.org b { background: #60a5fa; } .rt .pin.mission b { left: -5px; top: -4px; width: 10px; height: 9px; transform: none; background: #fbbf24; box-shadow: none; clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 0 1px #000); } .rt .pin.marker b { transform: none; background: #ececf1; } .rt .pin.stale b { background: #8b8b96; } .rt .pin.stale span { color: var(--dim); }
+.rt .pin.planet b { left: -4.5px; top: -4.5px; width: 5px; height: 5px; transform: none; border: 2px solid #9fb0c8; border-radius: 50%; background: rgba(11,11,14,.85); box-shadow: none; } .rt .pin.moon b { left: -4px; top: -4px; width: 8px; height: 8px; transform: none; border-radius: 50%; background: transparent; box-shadow: inset -3px 1px 0 0 #9fb0c8; } .rt .pin.gate b { left: -4.5px; top: -4.5px; width: 5px; height: 9px; transform: none; border: solid #9fb0c8; border-width: 0 2px; background: transparent; box-shadow: none; } .rt .pin:is(.planet, .moon, .gate) span { font-size: 10px; font-weight: 500; color: #aab4c6; }
+/* a person out of view: an arrow at the edge in place of the diamond */
+.rt .pin.out-l b, .rt .pin.out-r b { width: 6px; height: 6px; background: transparent; box-shadow: none; border: solid #4ade80; border-width: 0 0 2px 2px; }
+.rt .pin.out-r b { border-width: 2px 2px 0 0; }
+.rt .pin.org.out-l b, .rt .pin.org.out-r b { background: transparent; border-color: #60a5fa; }
+.rt .pin.stale.out-l b, .rt .pin.stale.out-r b { background: transparent; border-color: #8b8b96; }
+.rt.held .pin.out-l, .rt.held .pin.out-r { display: none; }
+/* open space: numbers from the star, and the star (on the tape, where it is seen) */
+.rt .reel .sun { position: absolute; top: 12px; width: 16px; height: 16px; margin-left: -8px; fill: #ffd76a; stroke: #ffd76a; stroke-width: 1.5; }
+.rt .tick.under { color: transparent; }
+.rt.course .needle { background: #9a9aa8; }
 /* the target: a ring with a dot, no other mark is round */
-.mark { position: absolute; top: 24px; left: 50%; width: 0; height: 0; transition: transform .1s linear, opacity .16s linear; }
-.mark i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid var(--hi); border-radius: 50%; background: rgb(11 11 14 / .9); box-shadow: 0 0 0 1px #000; } .mark i::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #fff; }
-.mark .full { border-color: #fff; opacity: 0; transition: opacity .2s linear; } .locked .mark .full { opacity: 1; }
-.pulse { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; opacity: 0; }
-.edge { position: absolute; top: 15px; width: 18px; height: 18px; opacity: 0; transition: opacity .16s linear; } .edge.l { left: 8px; } .edge.r { right: 8px; transform: scaleX(-1); } .edge svg { width: 18px; height: 18px; } .edge path { fill: none; stroke: #fff; stroke-width: 2.4; } .edge path:first-child { stroke: #000; stroke-width: 5; }
-.side-l .edge.l, .side-r .edge.r { opacity: 1; } .side-l .mark, .side-r .mark { opacity: 0; }
+.rt .mark { position: absolute; top: 24px; left: 50%; width: 0; height: 0; transition: transform .1s linear, opacity .16s linear; }
+.rt .mark i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid var(--hi); border-radius: 50%; background: rgb(11 11 14 / .9); box-shadow: 0 0 0 1px #000; } .rt .mark i::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #fff; }
+.rt .mark .full { border-color: #fff; opacity: 0; transition: opacity .2s linear; } .rt.locked .mark .full { opacity: 1; }
+.rt .pulse { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; opacity: 0; }
+.rt .edge { position: absolute; top: 15px; width: 18px; height: 18px; opacity: 0; transition: opacity .16s linear; } .rt .edge.l { left: 8px; } .rt .edge.r { right: 8px; transform: scaleX(-1); } .rt .edge svg { width: 18px; height: 18px; } .rt .edge path { fill: none; stroke: #fff; stroke-width: 2.4; } .rt .edge path:first-child { stroke: #000; stroke-width: 5; }
+.rt.side-l .edge.l, .rt.side-r .edge.r { opacity: 1; } .rt.side-l .mark, .rt.side-r .mark { opacity: 0; }
 /* ---- the box: y 62 to 122; without a heading it moves up by 60 and hangs from the line alone ---- */
-.body { position: absolute; top: 62px; left: 0; right: 0; height: 60px; } .bodybg { border-width: 1px; }
-.topline { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--acc); opacity: 0; }
-.dial { position: absolute; left: 10px; top: 8px; width: 44px; height: 44px; } .dial svg { position: absolute; inset: 0; width: 44px; height: 44px; overflow: visible; fill: none; }
-.half { position: absolute; top: 0; width: 22px; height: 44px; overflow: hidden; } .half.r { left: 22px; } .half.l { left: 0; } .half i { position: absolute; top: 3px; width: 38px; height: 38px; border: 3px solid transparent; border-radius: 50%; transition: transform .1s linear; } .half.r i { left: -19px; border-left-color: #fff; border-bottom-color: #fff; transform: rotate(45deg); } .half.l i { left: 3px; border-right-color: #fff; border-top-color: #fff; transform: rotate(45deg); }
-.glyph { position: absolute; inset: 0; } .glyph path, .glyph circle { stroke: #fff; stroke-width: 2.4; } .glyph .bk { stroke: rgb(0 0 0 / .7); stroke-width: 5; }
-.breathe { animation: breathe 1.6s steps(6) infinite; } .chev { animation: run .8s steps(3) infinite; } .chev:nth-child(2) { animation-delay: .133s; } .chev:nth-child(1) { animation-delay: .267s; }
+.rt .body { position: absolute; top: 62px; left: 0; right: 0; height: 60px; } .rt .bodybg { border-width: 1px; }
+.rt .topline { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--acc); opacity: 0; }
+.rt .dial { position: absolute; left: 10px; top: 8px; width: 44px; height: 44px; } .rt .dial svg { position: absolute; inset: 0; width: 44px; height: 44px; overflow: visible; fill: none; }
+.rt .half { position: absolute; top: 0; width: 22px; height: 44px; overflow: hidden; } .rt .half.r { left: 22px; } .rt .half.l { left: 0; } .rt .half i { position: absolute; top: 3px; width: 38px; height: 38px; border: 3px solid transparent; border-radius: 50%; transition: transform .1s linear; } .rt .half.r i { left: -19px; border-left-color: #fff; border-bottom-color: #fff; transform: rotate(45deg); } .rt .half.l i { left: 3px; border-right-color: #fff; border-top-color: #fff; transform: rotate(45deg); }
+.rt .glyph { position: absolute; inset: 0; } .rt .glyph path, .rt .glyph circle { stroke: #fff; stroke-width: 2.4; } .rt .glyph .bk { stroke: rgb(0 0 0 / .7); stroke-width: 5; }
+.rt .breathe { animation: breathe 1.6s steps(6) infinite; } .rt .chev { animation: run .8s steps(3) infinite; } .rt .chev:nth-child(2) { animation-delay: .133s; } .rt .chev:nth-child(1) { animation-delay: .267s; }
 @keyframes breathe { 0%, 100% { opacity: .25; } 50% { opacity: .9; } } @keyframes run { 0% { opacity: .2; transform: translateY(3px); } 50% { opacity: 1; } 100% { opacity: .2; transform: translateY(-5px); } }
-.glyph .letters { position: absolute; inset: 0; text-align: center; font-size: 14px; line-height: 44px; font-weight: 700; letter-spacing: .04em; color: #fff; }
-.ptr { transition: transform .1s linear; transform-origin: 22px 22px; }
-.mid { position: absolute; left: 66px; top: 7px; width: 324px; height: 46px; } .mid > div, .big, .small { position: absolute; left: 0; right: 0; white-space: nowrap; }
-.steps { top: 0; height: 12px; } .steps .words { position: absolute; left: 0; font-size: 9.5px; line-height: 12px; font-weight: 700; letter-spacing: .16em; color: var(--dim); } .segs { position: absolute; left: 112px; right: 0; top: 4.5px; display: flex; gap: 3px; } .segs u { position: relative; flex: 0 1 16px; height: 3px; background: rgb(255 255 255 / .2); overflow: hidden; } .segs u::after { content: ''; position: absolute; inset: 0; background: var(--hi); transform: scaleX(var(--f, 0)); transform-origin: 0 50%; transition: transform .3s cubic-bezier(.2,.8,.2,1); } .segs u.now { background: rgb(255 255 255 / .5); }
-.title { top: 12px; height: 20px; font-size: 16px; line-height: 20px; font-weight: 650; color: #fff; } .detail { top: 32px; height: 15px; font-size: 11.5px; line-height: 15px; color: var(--dim); }
-.then { top: 48px; height: 15px; font-size: 11.5px; line-height: 15px; color: var(--dim); opacity: .8; }
+.rt .glyph .letters { position: absolute; inset: 0; text-align: center; font-size: 14px; line-height: 44px; font-weight: 700; letter-spacing: .04em; color: #fff; }
+.rt .ptr { transition: transform .1s linear; transform-origin: 22px 22px; }
+.rt .mid { position: absolute; left: 66px; top: 7px; width: 324px; height: 46px; } .rt .mid > div, .rt .big, .rt .small { position: absolute; left: 0; right: 0; white-space: nowrap; }
+.rt .steps { top: 0; height: 12px; } .rt .steps .words { position: absolute; left: 0; font-size: 9.5px; line-height: 12px; font-weight: 700; letter-spacing: .16em; color: var(--dim); } .rt .segs { position: absolute; left: 112px; right: 0; top: 4.5px; display: flex; gap: 3px; } .rt .segs u { position: relative; flex: 0 1 16px; height: 3px; background: rgb(255 255 255 / .2); overflow: hidden; } .rt .segs u::after { content: ''; position: absolute; inset: 0; background: var(--hi); transform: scaleX(var(--f, 0)); transform-origin: 0 50%; transition: transform .3s cubic-bezier(.2,.8,.2,1); } .rt .segs u.now { background: rgb(255 255 255 / .5); }
+.rt .title { top: 12px; height: 20px; font-size: 16px; line-height: 20px; font-weight: 650; color: #fff; } .rt .detail { top: 32px; height: 15px; font-size: 11.5px; line-height: 15px; color: var(--dim); }
+.rt .then { top: 48px; height: 15px; font-size: 11.5px; line-height: 15px; color: var(--dim); opacity: .8; }
 /* a third line for what comes after */
-.rt.more { height: 142px; } .more .body { height: 76px; } .more .mid { height: 63px; }
+.rt.more { height: 142px; } .rt.more .body { height: 76px; } .rt.more .mid { height: 63px; }
 /* on foot: smaller, without the step line */
-.rt.compact { height: 108px; } .compact .body { height: 46px; } .compact .dial { left: 14px; top: 4px; width: 38px; height: 38px; } .compact .dial .glyph { inset: -3px; scale: .86; }
-.compact .mid { right: 12px; width: auto; } .compact .steps { visibility: hidden; } .compact .mid { top: 3px; height: 38px; } .compact .title { top: 1px; } .compact .detail { top: 21px; } .compact .num { top: 3px; height: 38px; } .compact .big { top: 0; } .compact .small { top: 22px; }
-.rt.compact.more { height: 124px; } .compact.more .body { height: 62px; } .compact.more .then { top: 37px; }
+.rt.compact { height: 108px; } .rt.compact .body { height: 46px; } .rt.compact .dial { left: 14px; top: 4px; width: 38px; height: 38px; } .rt.compact .dial .glyph { inset: -3px; scale: .86; }
+.rt.compact .mid { right: 12px; width: auto; } .rt.compact .steps { visibility: hidden; } .rt.compact .mid { top: 3px; height: 38px; } .rt.compact .title { top: 1px; } .rt.compact .detail { top: 21px; } .rt.compact .num { top: 3px; height: 38px; } .rt.compact .big { top: 0; } .rt.compact .small { top: 22px; }
+.rt.compact.more { height: 124px; } .rt.compact.more .body { height: 62px; } .rt.compact.more .then { top: 37px; }
 body:has(.rt.compact) .list.under { top: 82px; } body:has(.rt.compact.more) .list.under { top: 98px; }
-.mid span { position: absolute; left: 0; max-width: 324px; overflow: hidden; text-overflow: ellipsis; }
-.num { position: absolute; right: 12px; top: 7px; width: 106px; height: 46px; text-align: right; } .big { top: 8px; font-size: 18px; line-height: 24px; font-weight: 650; color: #fff; transition: opacity .3s linear; } .small { top: 32px; font-size: 11.5px; line-height: 15px; color: var(--dim); }
-.key { display: inline-block; padding: 0 5px; border: 1px solid rgb(255 255 255 / .35); font-weight: 700; color: #fff; }
+.rt .mid span { position: absolute; left: 0; max-width: 324px; overflow: hidden; text-overflow: ellipsis; }
+.rt .num { position: absolute; right: 12px; top: 7px; width: 106px; height: 46px; text-align: right; } .rt .big { top: 8px; font-size: 18px; line-height: 24px; font-weight: 650; color: #fff; transition: opacity .3s linear; } .rt .small { top: 32px; font-size: 11.5px; line-height: 15px; color: var(--dim); }
+.rt .key { display: inline-block; padding: 0 5px; border: 1px solid rgb(255 255 255 / .35); font-weight: 700; color: #fff; }
 /* a position is on its way: three small dots where the distance will be */
-.busy .num::after { content: ''; position: absolute; right: 2px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: -12px 0 #fff, -24px 0 #fff; animation: breathe 1.6s steps(8) infinite; }
-.less.busy .num::after { animation: none; opacity: .7; }
+.rt.busy .num::after { content: ''; position: absolute; right: 2px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: -12px 0 #fff, -24px 0 #fff; animation: breathe 1.6s steps(8) infinite; }
+.rt.less.busy .num::after { animation: none; opacity: .7; }
 /* on foot between two readings: the last direction, dimmed, without degrees or arrow */
-.held .reel, .held .lane, .held .needle { opacity: .4; } .held .chip { display: none; }
+.rt.held .reel, .rt.held .lane, .rt.held .needle { opacity: .4; } .rt.held .chip { display: none; }
 /* the way walked is calmer than the nose; with no direction the strip rests */
-.walked .reel { opacity: .75; } .walked .needle { background: #9a9aa8; } .rest .reel { opacity: .4; } .rest .chip, .rest .needle { display: none; }
+.rt.walked .reel { opacity: .75; } .rt.walked .needle { background: #9a9aa8; } .rt.rest .reel { opacity: .4; } .rt.rest .chip, .rt.rest .needle { display: none; }
 /* no direction, no north: plain ticks, no letters, no numbers, no middle mark */
-.rest .tick { color: transparent; } .rest .tick i { height: 5px; background: rgb(255 255 255 / .6); }
+.rt.rest .tick { color: transparent; } .rt.rest .tick i { height: 5px; background: rgb(255 255 255 / .6); }
 /* resting, the people are in the list under the box: no empty row of marks between strip and box */
-.rest .lane { visibility: hidden; } .rest .body { translate: 0 -32px; }
-.walked .chip { width: auto; padding: 0 7px; margin-left: 0; transform: translateX(-50%); white-space: nowrap; letter-spacing: .02em; }
-.walker { width: 9px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: #ececf1; stroke: #ececf1; stroke-width: 1.4; } .walker path { fill: none; }
+.rt.rest .lane { visibility: hidden; } .rt.rest .body { translate: 0 -32px; }
+.rt.walked .chip { width: auto; padding: 0 7px; margin-left: 0; transform: translateX(-50%); white-space: nowrap; letter-spacing: .02em; }
+.rt .walker { width: 9px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: #ececf1; stroke: #ececf1; stroke-width: 1.4; } .rt .walker path { fill: none; }
 /* position lost: calm grey, nothing moves */
-.greyable { transition: opacity .3s linear; } .lost .big { opacity: .45; }
-.less .chev, .less .breathe { animation: none; opacity: .9; } .less :is(.reel, .pin, .mark, .half i, .ptr, .segs u::after) { transition: none; }
+.rt .greyable { transition: opacity .3s linear; } .rt.lost .big { opacity: .45; }
+.rt.less .chev, .rt.less .breathe { animation: none; opacity: .9; } .rt.less :is(.reel, .pin, .mark, .half i, .ptr, .segs u::after) { transition: none; }
 /* the key to press */
 .rt .key { margin-left: 4px; }
 /* the people's list stands below the taller box */

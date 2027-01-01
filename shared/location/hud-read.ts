@@ -565,6 +565,25 @@ function search(pic: Picture, ink: Uint8Array, known: Known | null): Hud | null 
   return { ...parseHud(lines), lines, cells: { cap: cells.cap, advance: cells.advance, tops, pitch } };
 }
 
+/** Which of the known rows held the camera's direction last. */
+let cameraRow = 0;
+
+/**
+ * The camera's direction alone, from the row where the last full reading found it: cheap enough for several looks a
+ * second. Null when it is not there; the next full reading finds it again.
+ */
+export function readCamera(pic: Picture, known: Known): Hud['camDir'] {
+  // the rows with a position are not it
+  const rows = (known.tops ?? []).filter((t) => !t[3]);
+  for (let i = 0; i < rows.length; i++) {
+    const at = (cameraRow + i) % rows.length, [top, bottom, right] = rows[at];
+    if (top < 0 || bottom > pic.height || right >= pic.width) continue;
+    const found = parseHud([readLine(pic, { top, bottom, right, left: Math.max(0, Math.floor(right - MOST_CELLS * known.advance)) }, known).text]).camDir;
+    if (found) return (cameraRow = at), found;
+  }
+  return null;
+}
+
 /** `known`: what the last reading found; it is tried first, and everything is searched when it does not read. */
 export function readHud(pic: Picture, known: Known | null = null): Hud {
   const none: Hud = { root: null, sure: false, zones: [], camDir: null, lines: [], cells: null };

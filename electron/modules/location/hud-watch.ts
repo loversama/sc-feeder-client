@@ -67,7 +67,7 @@ export type HudDeps = {
   inGame(now: number): boolean;
   /** The game's own settings file switches the text on. */
   named(): boolean;
-  read(known: Known | null): Promise<HudSeen>;
+  read(known: Known | null, camera?: boolean): Promise<HudSeen>;
   release(): void;
   motion(now: number): { speed: number | null; quantum: boolean } | null;
   system(now: number): string | null;
@@ -90,6 +90,9 @@ export class HudWatch {
   #unreadableAt = -Infinity;
   #everRead = false;
   #viewAt = 0;
+  /** The camera's direction as last read, and the quick look for it that is under way. */
+  #camera: { camDir: [number, number, number]; at: number } | null = null;
+  #quick: Promise<void> | null = null;
   /** When the last picture looked at was taken. */
   #pictureAt = -Infinity;
   /** Since when the text is read with no position to take from it. */
@@ -126,7 +129,34 @@ export class HudWatch {
     return this.#view && this.#now() - this.#viewAt < VIEW_MS ? this.#view : null;
   }
 
+  /** The camera's direction as the game wrote it, moments ago; null when that is not being read. */
+  get camera(): [number, number, number] | null {
+    return this.#camera && this.#now() - this.#camera.at < VIEW_MS ? this.#camera.camDir : null;
+  }
+
+  /** Between the full looks, for a compass in open space: the camera's row alone. Never holds one of them up. */
+  async lookCamera(): Promise<void> {
+    const known = this.#known, now = this.#now();
+    if (this.#busy || !known || this.#textAt === null || this.#misses || now >= this.#nextAt - EARLY_MS || !this.#d.wanted()) return;
+    this.#busy = true;
+    const round = this.#round;
+    this.#quick = (async () => {
+      try {
+        const seen = await this.#d.read(known, true);
+        if (round === this.#round && typeof seen === 'object' && seen?.camDir) this.#camera = { camDir: seen.camDir, at: seen.at ?? now };
+      } catch {
+        // the full look says what is wrong
+      } finally {
+        this.#busy = false;
+        this.#quick = null;
+      }
+    })();
+    return this.#quick;
+  }
+
   async tick(): Promise<void> {
+    // a quick look is short: the full one waits for it rather than lose its turn
+    if (this.#quick) await this.#quick;
     if (!this.#d.wanted()) return this.stop();
     if (this.#unreadable >= UNREADABLE_LOOKS) return;
     const now = this.#now();
@@ -171,6 +201,7 @@ export class HudWatch {
         return this.#missed(now);
       }
       if (seen) this.#unreadable = 0;
+      if (seen?.camDir) this.#camera = { camDir: seen.camDir, at: seen.at ?? now };
       // a row that did not come out whole can still be completed from the reading before
       if (seen?.root || (seen?.loose?.root && this.#textAt !== null)) (this.#everRead = true), this.#found(seen, now);
       else {
@@ -264,7 +295,7 @@ export class HudWatch {
   stop(): void {
     if (this.#readAt === null && !this.#known && !this.#nextAt && !this.#busy) return;
     this.#round++;
-    this.#readAt = this.#known = this.#view = this.#textAt = this.#searchSince = this.#stoodAt = null;
+    this.#readAt = this.#known = this.#view = this.#camera = this.#textAt = this.#searchSince = this.#stoodAt = null;
     this.#nextAt = this.#misses = 0;
     this.#pictureAt = this.#unreadableAt = -Infinity;
     this.#unreadable = 0;
