@@ -161,10 +161,10 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
   const taken: [number, number][][] = Array.from({ length: ROWS }, () => []);
   const out: Placed[] = [];
   const spans = new Map<Placed, [number, number]>();
-  /** Where a mark's words lie: centred under the diamond, pushed inwards at the ends. */
+  /** Where a mark's words lie, as the strip draws them: under the diamond, leaning inwards the nearer to an end. */
   const span = (m: Placed, name: string): [number, number] => {
     const width = ((name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
-    const left = Math.max(0, Math.min(1 - width, m.x - width / 2));
+    const left = m.x * (1 - width);
     return [left, left + width];
   };
   const free = (row: number, [a, b]: [number, number], not?: [number, number]) => taken[row].every((s) => s === not || b + WORD_GAP <= s[0] || a >= s[1] + WORD_GAP);

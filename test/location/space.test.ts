@@ -376,7 +376,7 @@ test('a count added to a named mark never runs its words into the next ones', ()
   const marks: CompassMarker[] = Array.from({ length: 30 }, (_, i) => ({ key: `k${i}`, label: `Test_Somebody_${i}`, kind: 'party', bearing: (i * 37) % 100 - 50 + 360, distance: 1000 * (i + 1) }));
   const named = place(0, marks).filter((p) => p.row >= 0);
   // the same estimate of a box the words are placed by
-  const box = (p: (typeof named)[number]) => { const w = (p.name.length + p.text.length + 1) * 6.4 + 14; const l = Math.max(0, Math.min(520 - w, p.x * 520 - w / 2)); return [l, l + w]; };
+  const box = (p: (typeof named)[number]) => { const w = (p.name.length + p.text.length + 1) * 6.4 + 14; const l = p.x * (520 - w); return [l, l + w]; };
   assert.ok(named.some((p) => p.more), 'some are counted');
   for (const a of named) for (const b of named) if (a !== b && a.row === b.row) assert.ok(box(a)[1]! <= box(b)[0]! || box(a)[0]! >= box(b)[1]!, `${a.name} / ${b.name}`);
 });
