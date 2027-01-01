@@ -160,18 +160,25 @@ export const markerName = (m: CompassMarker, name = m.kind === 'mission' ? cutNa
 export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG): Placed[] {
   const taken: [number, number][][] = Array.from({ length: ROWS }, () => []);
   const out: Placed[] = [];
+  const spans = new Map<Placed, [number, number]>();
+  /** Where a mark's words lie: centred under the diamond, pushed inwards at the ends. */
+  const span = (m: Placed, name: string): [number, number] => {
+    const width = ((name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
+    const left = Math.max(0, Math.min(1 - width, m.x - width / 2));
+    return [left, left + width];
+  };
+  const free = (row: number, [a, b]: [number, number], not?: [number, number]) => taken[row].every((s) => s === not || b + WORD_GAP <= s[0] || a >= s[1] + WORD_GAP);
   /** The room for a mark's words: the whole name if there is room for it, else shorter ones. */
   const words = (m: Placed, label: string): boolean => {
     const person = m.kind !== 'place' && !isBackground(m.kind);
     const short = person ? cutName(label, NAME_MAX) : shortName(label);
     for (const cut of [...(label.length <= (m.kind === 'mission' ? GOAL_NAME_MAX : WHOLE_NAME_MAX) ? [label] : []), short, ...(person ? [cutName(label, NAME_MIN)] : [])]) {
       const name = markerName(m, cut);
-      const width = ((name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
-      // the words stand centred under the diamond, pushed inwards at the ends
-      const left = Math.max(0, Math.min(1 - width, m.x - width / 2));
-      const row = taken.findIndex((r) => r.every(([a, b]) => left + width + WORD_GAP <= a || left >= b + WORD_GAP));
+      const at = span(m, name);
+      const row = taken.findIndex((_, r) => free(r, at));
       if (row < 0) continue;
-      taken[row].push([left, left + width]);
+      taken[row].push(at);
+      spans.set(m, at);
       m.row = row;
       m.name = name;
       return true;
@@ -191,9 +198,17 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
     const near = out.filter((o) => o.row >= 0 && Math.abs(o.x - m.x) * STRIP_PX < CROWD_PX).sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0];
     if (!near) out.push(m);
     else if (countsWith(m, near)) {
-      // the count makes the words wider by a few letters at most; they keep their row
-      near.more = (near.more ?? 0) + 1 + (m.more ?? 0);
-      near.name = `${near.name.replace(/ \+\d+$/, '')} +${near.more}`;
+      // the count widens the words: where that would run into others, the diamond stands alone instead
+      const more = (near.more ?? 0) + 1 + (m.more ?? 0);
+      const name = `${near.name.replace(/ \+\d+$/, '')} +${more}`;
+      const was = spans.get(near)!, at = span(near, name);
+      if (!free(near.row, at, was)) out.push(m);
+      else {
+        taken[near.row][taken[near.row].indexOf(was)] = at;
+        spans.set(near, at);
+        near.more = more;
+        near.name = name;
+      }
     }
   }
   return out;

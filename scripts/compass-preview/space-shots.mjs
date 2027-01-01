@@ -11,8 +11,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [dir, playwright, executablePath] = process.argv.slice(2);
+/** `SCENES=SKY`: the pictures of what is in the sky, without the film. */
+const SET = process.env.SCENES ?? 'SCENES';
 const { chromium } = await import(pathToFileURL(path.join(playwright, 'index.mjs')).href);
-const { SCENES, film } = await import(pathToFileURL(path.join(dir, 'scenes.mjs')).href);
+const { [SET]: SCENES, film } = await import(pathToFileURL(path.join(dir, 'scenes.mjs')).href);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const server = createServer((req, res) => {
   const file = path.join(dir, 'page', path.normalize(new URL(req.url, 'http://x').pathname));
@@ -53,10 +55,10 @@ try {
     const w = clip(width, zoom).width;
     const page = await browser.newPage({ viewport: { width: w * 2 + 30, height: 300 } });
     await page.setContent(`<body style="margin:10px;background:#333;color:#fff;font:13px sans-serif;display:grid;grid-template-columns:repeat(2,${w}px);gap:10px">${shots.map((s) => `<div><div>${s.title} - ${name}</div><img src="data:image/png;base64,${s.png}"></div>`).join('')}</body>`);
-    await page.screenshot({ path: path.join(dir, `space-${name}.png`), fullPage: true });
+    await page.screenshot({ path: path.join(dir, `${SET === 'SCENES' ? 'space' : SET.toLowerCase()}-${name}.png`), fullPage: true });
     await page.close();
   }
-  for (const [name, route] of [['strip', false], ['route', true]]) {
+  for (const [name, route] of SET === 'SCENES' ? [['strip', false], ['route', true]] : []) {
     const out = path.join(dir, 'frames', name);
     await mkdir(out, { recursive: true });
     const page = await open(1920, 1080, 1.5);
