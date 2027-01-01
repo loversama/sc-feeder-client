@@ -14,8 +14,8 @@ export type Ask = { id: number; known: Known | null; hwnd: number; cam: (Picture
 
 /** `at`: when the picture was taken, not when it was read. */
 const numbers = (picture: Picture, known: Known | null, at: number) => {
-  const { root, sure, zones, camDir, cells, lines } = readHud(picture, known);
-  return { root, sure, zones, camDir, cells, text: lines.length > 0, at };
+  const { root, sure, loose, zones, camDir, cells, lines } = readHud(picture, known);
+  return { root, sure, loose, zones, camDir, cells, text: lines.length > 0, at };
 };
 
 function look({ known, hwnd, cam }: Ask) {
@@ -26,7 +26,7 @@ function look({ known, hwnd, cam }: Ask) {
   const inside = cam && known && screen.size(hwnd);
   if (cam && inside && Math.abs(cam.full[0] - inside.width) <= 2 && Math.abs(cam.full[1] - inside.height) <= 2) {
     const read = numbers(cam, { ...known!, only: true }, cam.at);
-    if (read.root) return read;
+    if (read.root && read.sure) return read;
   }
   const at = Date.now();
   const picture = screen.grab(hwnd);

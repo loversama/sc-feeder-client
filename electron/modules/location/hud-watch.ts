@@ -55,7 +55,7 @@ const SAME_PICTURE_MS = 200;
  * What one look gave; `'away'`: the game's window can not be seen; `'covered'`: another window lies over its corner;
  * null: nothing could be looked at. `at`: when the picture was taken. `text`: rows of the game's text were there.
  */
-export type HudSeen = (Pick<Hud, 'root' | 'zones' | 'camDir' | 'cells'> & { sure?: boolean; text?: boolean; at?: number }) | 'away' | 'covered' | 'unreadable' | null;
+export type HudSeen = (Pick<Hud, 'root' | 'zones' | 'camDir' | 'cells' | 'loose'> & { sure?: boolean; text?: boolean; at?: number }) | 'away' | 'covered' | 'unreadable' | null;
 
 export type HudDeps = {
   /** The player's switch, the game running and telemetry live. */
@@ -168,7 +168,8 @@ export class HudWatch {
         return this.#missed(now);
       }
       if (seen) this.#unreadable = 0;
-      if (seen?.root) (this.#everRead = true), this.#found(seen, now);
+      // a row that did not come out whole can still be completed from the reading before
+      if (seen?.root || (seen?.loose?.root && this.#textAt !== null)) (this.#everRead = true), this.#found(seen, now);
       else {
         if (this.#everRead) this.#count(now, seen?.text ? 'row missing' : 'no text');
         this.#missed(now);
@@ -226,7 +227,7 @@ export class HudWatch {
       this.#noRowSince ??= now;
       if (now - this.#noRowSince >= LOOK_MS) this.#known = this.#noRowSince = null;
     } else this.#noRowSince = null;
-    this.#d.take(taken.p, at, seen.root!, taken.bare);
+    this.#d.take(taken.p, at, taken.root, taken.bare);
     this.#readAt = at;
   }
 

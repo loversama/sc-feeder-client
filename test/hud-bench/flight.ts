@@ -45,6 +45,8 @@ async function fly(c: Case, seed: number) {
   let good = 0, wrong = 0, cpu = 0, looks = 0, worst = 0, dry = 0;
   const told = new Map<string, number>();
   let got = false, truth: Vec = { x: 0, y: 0, z: 0 };
+  // the text is the game's: drawn the same way at the same place for a whole flight, only the scene changes
+  const style = { advance: ADVANCE, hinted: seed % 2 === 1, text: 232 + random(seed)() * 23, shadow: 0.6 + random(seed + 1)() * 0.4 };
   const watch = new HudWatch({
     wanted: () => true,
     inGame: () => true,
@@ -52,7 +54,7 @@ async function fly(c: Case, seed: number) {
     async read(known) {
       const second = Math.floor((now - T0) / 1000);
       const p = place(c, second);
-      const pic = draw(background(kind, 820, 520, rnd), 820, 520, rows(p.root, p.local, [-117, 38, 104]), { advance: ADVANCE, hinted: second % 2 === 1, text: 232 + rnd() * 23, shadow: 0.6 + rnd() * 0.4 }, random(Math.floor(second / 20)));
+      const pic = draw(background(kind, 820, 520, rnd), 820, 520, rows(p.root, p.local, [-117, 38, 104]), style, random(3));
       const before = process.cpuUsage();
       const hud = readHud(pic, known) as Hud & { sure?: boolean };
       cpu += process.cpuUsage(before).user / 1000;

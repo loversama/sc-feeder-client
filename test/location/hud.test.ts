@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import fixture from './hud-pictures.json';
 import { parseHud, readHud, type Picture } from '../../shared/location/hud-read';
+import { fill } from '../../shared/location/hud-fill';
 
 const picture = (name: string): Picture => {
   const p = fixture.pictures.find((x) => x.name === name)!;
@@ -29,7 +30,9 @@ for (const name of ['game', 'clutter', 'dark', 'dusk', 'large']) {
 
 test('rows are told apart by name, with O for 0 put right; a ship\'s own row is never the system\'s', () => {
   const hud = parseHud(['Zone: TEST_Ship Pos: -O.O0m 7.15m O.40m', 'Zone: So1arSy5tem_1?Pos:?1.5000km -2.0000km O.5000km', 'CamCir: -1O2 4 9 FOV: 75']);
-  assert.deepEqual(hud, { root: { x: 1500, y: -2000, z: 500 }, sure: false, zones: [{ x: -0, y: 7.15, z: 0.4 }], camDir: [-102, 4, 9] });
+  const { loose, ...read } = hud;
+  assert.ok(loose?.root);
+  assert.deepEqual(read, { root: { x: 1500, y: -2000, z: 500 }, sure: false, zones: [{ x: -0, y: 7.15, z: 0.4 }], camDir: [-102, 4, 9] });
 });
 
 const rows = (a: string, b: string) => parseHud([`Zone: SolarSystem_1 Pos: ${a}`, `Zone: Root Pos: ${b}`]);
@@ -47,7 +50,9 @@ test('the system\'s two rows: sure when both are whole and the same, one fills w
   assert.ok(!holes.sure, 'most of it from one row alone');
   close(holes.root, AT, 'still read');
   assert.equal(rows(THREE, THREE.replace('4474', '4874')).root, null, 'they differ: neither');
-  assert.equal(rows(THREE, THREE.replace('4474', '48?4')).root, null, 'one whole, the other reads otherwise where it reads');
+  const odd = rows(THREE, THREE.replace('4474', '48?4'));
+  assert.ok(!odd.sure, 'one whole, the other reads otherwise in a place: the planet\'s row has to bear it out');
+  close(odd.root, AT, 'the whole one');
   assert.equal(rows(THREE.replace('4474', '44?4'), THREE.replace('4474', '4?74')).root?.x, AT.x, 'each has what the other lost');
   assert.equal(rows(THREE.replace('4474', '44?4'), THREE.replace('4474', '44?4')).root, null, 'lost in both');
 });
@@ -79,4 +84,15 @@ test('one reading costs little', () => {
   const ms = process.cpuUsage(start).user / 1000 / 100;
   console.log(`# ${pic.width}x${pic.height}: ${ms.toFixed(1)} ms of processor a reading`);
   assert.ok(ms < 90, `${ms} ms`);
+});
+
+test('a few unreadable characters are completed from where one was, never guessed', () => {
+  const was = { x: 6469497000, y: -3795160000, z: -665000 };
+  const text = ' 6469497.4474km -3795160.3107km -665.1533km';
+  close(fill(text, was, 700)!.p, AT, 'whole');
+  close(fill(text.replace('4474', '44??'), was, 700)!.p, { x: 469497445.5 + 6000000000, y: AT.y, z: AT.z }, 'the last two digits, a metre or two');
+  close(fill(text.replace('6469', '6?69').replace('-665', '-??5'), was, 700)!.p, AT, 'high digits, by what can be reached');
+  assert.equal(fill(text.replace('497.4474', '497.?474'), was, 700), null, 'a digit with more than one value in reach');
+  assert.equal(fill(text, { ...was, x: was.x + 5000 }, 700), null, 'read digits that cannot be reached');
+  assert.equal(fill(text.replace('4474', '4?74').replace('3795160.3107', '??????????.??07'), was, 700), null, 'too little read');
 });

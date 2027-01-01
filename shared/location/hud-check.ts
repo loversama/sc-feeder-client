@@ -3,6 +3,7 @@
  * fits the game's own other row for the same place and the reading a moment before. Pure.
  */
 import { ALL_BODIES, bodyAt, deg, pointOf, spotOn, rad, type Body, type Vec } from './geo';
+import { fill } from './hud-fill';
 import type { Hud } from './hud-read';
 
 /** A large row this far from the system's place is no second printing of it. */
@@ -23,6 +24,12 @@ const DEPTH = { share: 0.02, least: 5000 };
 const PAIR_MS = 5000;
 /** For this long after a reading that was taken, one that can be reached from it is taken on its own. */
 const HOLD_MS = 20_000;
+/** For this long after one, a row with unreadable characters is completed from it. */
+const FILL_MS = 10_000;
+/** Once the way of travel is known from two readings, this much of the distance covered since is left open. */
+const DRIFT = 0.3;
+/** A completed digit may be this far off, metres: the two rows then agree less closely. */
+const FILLED_M = 12;
 
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -31,6 +38,8 @@ export type Taken = {
   p: Vec;
   /** From the system's row alone (no planet's row: a station in orbit, or that row covered), as /showlocation says it. */
   bare: boolean;
+  /** The system's row, completed where it had to be. */
+  root: Vec;
   /** The same seen from the body one is at: in the planet's own turning frame and in the system's; null in open space. */
   at: { body: Body; local: Vec; fromCentre: Vec } | null;
 };
@@ -60,12 +69,29 @@ const near = (a: Seen, b: Seen) => {
 
 export class HudCheck {
   #last: Seen | null = null;
-  /** The last one taken. */
+  /** The last one taken, and the one before it. */
   #good: Seen | null = null;
+  #older: Seen | null = null;
   why: Why = 'no row';
 
   forget(): void {
-    this.#last = this.#good = null;
+    this.#last = this.#good = this.#older = null;
+  }
+
+  /**
+   * Where a row should read now, by the last one taken: how far on by the way it was going, and how far off that may
+   * be. `of`: which of the place's three forms.
+   */
+  #expect(at: number, speed: number, of: 'root' | 'local' | 'own'): { was: Vec; reach: number } | null {
+    const good = this.#good, older = this.#older;
+    const here = good?.[of];
+    if (!good || !here || at - good.at > FILL_MS) return null;
+    const s = (at - good.at) / 1000, pace = Math.max(good.speed, speed);
+    const before = older?.[of];
+    if (!before || older.body !== good.body || good.at - older.at > PAIR_MS || good.at <= older.at) return { was: here, reach: pace * SPEED_ROOM * s + SLACK_M };
+    const k = (at - good.at) / (good.at - older.at);
+    const was = { x: here.x + (here.x - before.x) * k, y: here.y + (here.y - before.y) * k, z: here.z + (here.z - before.z) * k };
+    return { was, reach: pace * DRIFT * s + SLACK_M };
   }
 
   #no(why: Why): null {
@@ -74,21 +100,51 @@ export class HudCheck {
   }
 
   /** What to take, or null (`why` says why). `speed`: from telemetry, metres a second; null on foot. */
-  accept(hud: Pick<Hud, 'root' | 'zones'> & { sure?: boolean }, at: number, speed: number | null, system: string | null): Taken | null {
-    const { root, sure = false } = hud;
+  accept(hud: Pick<Hud, 'root' | 'zones' | 'loose'> & { sure?: boolean }, at: number, speed: number | null, system: string | null): Taken | null {
+    let { root, sure = false, zones } = hud;
+    let within = SAME_PLACE_M;
+    // what did not come out whole, completed from the reading a moment ago
+    const text = hud.loose?.root, anchor = this.#good;
+    if (anchor && (!root || !sure || hud.loose?.zones.length)) {
+      const body = anchor.body ? ALL_BODIES.find((b) => b.id === anchor.body) : null;
+      if ((!root || !sure) && text) {
+        // in the system's frame a place on a turning body moves: expected on the ground, then turned to now
+        const on = body ? this.#expect(at, speed ?? 0, 'own') : this.#expect(at, speed ?? 0, 'root');
+        if (on) {
+          let was = on.was;
+          if (body) {
+            const r = Math.hypot(was.x, was.y, was.z);
+            was = pointOf(body, { lat: deg(Math.asin(was.z / r)), lon: deg(Math.atan2(was.y, was.x)), height: r - body.radius }, at);
+          }
+          const got = fill(text.text, was, on.reach);
+          // alone it decides (no planet's row) only when both printings vouch for it
+          if (got && (!root || distance(got.p, root) < 1)) {
+            root = got.p;
+            if (got.filled) within = FILLED_M;
+            sure = !text.differ && text.alone <= 2;
+          }
+        }
+      }
+      const on = body && this.#expect(at, speed ?? 0, 'local');
+      if (on) {
+        const more = (hud.loose?.zones ?? []).map((z) => fill(z, on.was, on.reach)).filter((got) => !!got);
+        if (more.some((got) => got.filled)) within = FILLED_M;
+        if (more.length) zones = [...zones, ...more.map((got) => got.p)];
+      }
+    }
     if (!root) return this.#no('no row');
     const body = bodyAt(root, system);
     // a large row that is neither the system's place nor the body's: one of the two is misread. With the system's
     // place read the same in both its rows, it is the other one.
-    const odd = hud.zones.filter((z) => Math.hypot(z.x, z.y, z.z) > LARGE_M && distance(z, root) > FRAMES_M);
+    const odd = zones.filter((z) => Math.hypot(z.x, z.y, z.z) > LARGE_M && distance(z, root) > FRAMES_M);
     const contradicted = !sure && (body
-      ? !!odd.length && !planetRow(root, hud.zones, body, FRAMES_M)
+      ? !!odd.length && !planetRow(root, zones, body, FRAMES_M)
       : odd.some((z) => ALL_BODIES.some((b) => (!system || b.system === system) && Math.abs(Math.hypot(z.x, z.y, z.z) / b.radius - 1) < 0.02)));
     if (contradicted) {
       this.#last = null;
       return this.#no('contradiction');
     }
-    let taken: Taken = { p: root, bare: true, at: null };
+    let taken: Taken = { p: root, bare: true, at: null, root };
     let own: Vec | null = null, local: Vec | null = null;
     if (body) {
       const fromCentre = { x: root.x - body.centre.x, y: root.y - body.centre.y, z: root.z - body.centre.z };
@@ -100,12 +156,12 @@ export class HudCheck {
       // which way north is, our own sums for the planet's turn can say
       const s = spotOn(body, root, at), r = body.radius + s.height, flat = r * Math.cos(rad(s.lat));
       own = { x: flat * Math.cos(rad(s.lon)), y: flat * Math.sin(rad(s.lon)), z: r * Math.sin(rad(s.lat)) };
-      local = planetRow(root, hud.zones, body);
+      local = planetRow(root, zones, body, within);
       if (local) {
         const length = Math.hypot(local.x, local.y, local.z);
         const p = pointOf(body, { lat: deg(Math.asin(local.z / length)), lon: deg(Math.atan2(local.y, local.x)), height: length - body.radius }, at);
-        taken = { p, bare: false, at: { body, local, fromCentre } };
-      } else taken = { p: root, bare: true, at: { body, local: own, fromCentre } };
+        taken = { p, bare: false, at: { body, local, fromCentre }, root };
+      } else taken = { p: root, bare: true, at: { body, local: own, fromCentre }, root };
     }
     // nothing but the system's row to go by: only when both its printings were read and agree
     if (taken.bare && !sure) return this.#no('one row');
@@ -113,6 +169,7 @@ export class HudCheck {
     const before = this.#last, good = this.#good;
     this.#last = now;
     if ((before && at - before.at <= PAIR_MS && near(before, now)) || (good && at - good.at <= HOLD_MS && near(good, now))) {
+      this.#older = this.#good;
       this.#good = now;
       return taken;
     }

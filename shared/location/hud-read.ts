@@ -3,6 +3,7 @@
  * one fixed-width font, right-aligned, so each cell is matched against that font's glyphs: no OCR library. Pure.
  * The picture is only read here: it is never stored or sent.
  */
+import type { Loose } from './hud-fill';
 import { GLYPHS, SMALL } from './hud-glyphs';
 
 /** `data`: one byte per pixel, the smallest of red, green and blue (white text stays, coloured scenery darkens). */
@@ -22,7 +23,7 @@ type Vec = { x: number; y: number; z: number };
  * `root`: the system's frame. `sure`: the game prints it twice, and both rows were read whole and say the same.
  * `zones`: the other places printed with a position, each in its own frame (metres).
  */
-export type Hud = { root: Vec | null; sure: boolean; zones: Vec[]; camDir: [number, number, number] | null; lines: string[]; cells: Known | null };
+export type Hud = { loose?: Loose; root: Vec | null; sure: boolean; zones: Vec[]; camDir: [number, number, number] | null; lines: string[]; cells: Known | null };
 
 /** A cell this unlike every glyph is not read. */
 const MIN_SCORE = 0.55;
@@ -428,34 +429,51 @@ function triple(text: string): Vec | null {
 
 /** Characters only one of the two rows could give, up to which the other still vouches for the row. */
 const ONE_SIDED = 2;
+const digit = (c: string) => c >= '0' && c <= '9';
 
 /**
- * The system's position is printed in two rows, over different pixels of the background: a character one row has lost
- * is taken from the other, and where the two differ there is none. `sure`: both rows were read and agree, all but a
- * character or two of the one.
+ * The two rows' tails laid over each other from the right, where both end alike. A digit one row has lost is taken from
+ * the other; where two digits differ there is none. `alone`: digits only one row gave.
  */
-function system(rows: string[]): { root: Vec | null; sure: boolean } {
-  const whole = rows.map(triple).filter((p) => !!p);
-  if (rows.length < 2) return { root: whole[0] ?? null, sure: false };
-  const [one, two] = whole;
-  if (two) return one!.x === two.x && one!.y === two.y && one!.z === two.z ? { root: one!, sure: true } : { root: null, sure: false };
-  // from the right, where both end alike
+function overlay(rows: string[]): { text: string; alone: number; differ: boolean } {
   const [a, b] = rows.map((r) => [...r].reverse());
-  const merged: string[] = [];
-  let alone = 0;
+  const out: string[] = [];
+  let alone = 0, differ = false;
   for (let i = 0; i < Math.max(a!.length, b!.length); i++) {
     const p = a![i] ?? '?', q = b![i] ?? '?';
-    merged.push(p === q ? p : p === '?' ? q : q === '?' ? p : '?');
-    if ((p === '?') !== (q === '?')) alone++;
+    if (p === q) out.push(p);
+    else if (digit(p) && digit(q)) (out.push('?'), (differ = true));
+    else if (digit(p) || digit(q)) (out.push(digit(p) ? p : q), alone++);
+    // of two other shapes the one a number can hold, else none
+    else out.push('.-km '.includes(p) && !'.-km '.includes(q) ? p : '.-km '.includes(q) && !'.-km '.includes(p) ? q : '?');
   }
-  const joined = triple(merged.reverse().join(''));
-  // a row read whole and one that reads otherwise in some character: not to be trusted
-  if (one && !(joined && joined.x === one.x && joined.y === one.y && joined.z === one.z)) return { root: null, sure: false };
-  return { root: one ?? joined, sure: !!joined && alone <= ONE_SIDED };
+  return { text: out.reverse().join(''), alone, differ };
 }
 
-export function parseHud(lines: string[]): Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir'> {
+/**
+ * The system's position is printed in two rows, over different pixels of the background. `sure`: both rows were read and
+ * agree, all but a character or two of the one. A row read whole still counts when the other disagrees only in places
+ * (the planet's row then has to bear it out); two whole rows that differ give nothing.
+ */
+function system(rows: string[]): { root: Vec | null; sure: boolean; tail: Loose['root'] } {
+  const whole = rows.map(triple).filter((p) => !!p);
+  if (rows.length < 2) return { root: whole[0] ?? null, sure: false, tail: rows.length ? { text: rows[0]!, alone: Infinity, differ: false } : null };
+  const [one, two] = whole;
+  if (two) {
+    const same = one!.x === two.x && one!.y === two.y && one!.z === two.z;
+    return { root: same ? one! : null, sure: same, tail: same ? null : overlay(rows) };
+  }
+  const { text, alone, differ } = overlay(rows);
+  const joined = triple(text);
+  const same = !!one && !!joined && joined.x === one.x && joined.y === one.y && joined.z === one.z;
+  const root = one ?? joined;
+  return { root, sure: !differ && (one ? same : !!joined) && alone <= ONE_SIDED, tail: { text, alone, differ } };
+}
+
+export function parseHud(lines: string[]): Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir' | 'loose'> {
   const out: Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir'> = { root: null, sure: false, zones: [], camDir: null };
+  /** Other places whose numbers did not come out. */
+  const unread: string[] = [];
   const rows: string[] = [];
   for (const line of lines) {
     const z = ZONE.exec(line), d = CAM_DIR.exec(line);
@@ -464,11 +482,13 @@ export function parseHud(lines: string[]): Pick<Hud, 'root' | 'sure' | 'zones' |
       else if (!OTHER_FRAME.test(z[1])) {
         const p = triple(z[2]);
         if (p) out.zones.push(p);
+        else unread.push(z[2]);
       }
     }
     if (d) out.camDir = [number(d[1]), number(d[2]), number(d[3])];
   }
-  return { ...out, ...system(rows) };
+  const { root, sure, tail } = system(rows);
+  return { ...out, root, sure, ...(tail || unread.length ? { loose: { root: tail, zones: unread } } : {}) };
 }
 
 /** A row with a position: read a second way when its numbers did not come out. */
@@ -506,18 +526,31 @@ function search(pic: Picture, ink: Uint8Array, known: Known | null): Hud | null 
   const cells = known ?? measure(pic, ink, rows);
   if (!cells) return null;
   const lines: string[] = [], tops: [number, number, number][] = [];
+  /** Where the system's rows are. */
+  const own: [number, number, number][] = [];
   for (const band of rows) {
     const text = readRow(pic, band, cells);
     if (!text) continue;
     lines.push(text);
     // the rows with a position or the camera's direction are all the next reading looks at (processor)
     const z = ZONE.exec(text), p = z && triple(z[2]);
+    if (z && SYSTEM.test(z[1])) own.push([band.top, band.bottom, band.right]);
     // of the places only the large ones: a planet's row is tens of kilometres from its centre or more
     // and those whose numbers did not come out this time: the next look may read them
     if (CAM_DIR.test(text) || (z && (SYSTEM.test(z[1]) || !p || Math.hypot(p.x, p.y, p.z) > 50_000))) tops.push([band.top, band.bottom, band.right]);
   }
   const steps = rows.slice(1).map((r, i) => r.top - rows[i].top).filter((d) => d > cells.cap && d < cells.cap * 3).sort((a, b) => a - b);
-  return { ...parseHud(lines), lines, cells: { cap: cells.cap, advance: cells.advance, tops, pitch: steps[steps.length >> 1] ?? known?.pitch } };
+  const pitch = steps[steps.length >> 1] ?? known?.pitch;
+  // the block is right-aligned: one edge for all its rows, not what stands beside one of them
+  const edges = rows.map((r) => r.right).sort((a, b) => a - b);
+  const edge = edges[edges.length >> 1];
+  for (const t of [...tops, ...own]) t[2] = edge;
+  // the system's position stands in two rows, one above the other: the one not made out this time is read next time
+  if (own.length === 1 && pitch) {
+    const [top, bottom, right] = own[0];
+    for (const d of [-pitch, pitch]) if (!tops.some((t) => Math.abs(t[0] - top - d) < pitch / 2)) tops.push([top + d, bottom + d, right]);
+  }
+  return { ...parseHud(lines), lines, cells: { cap: cells.cap, advance: cells.advance, tops, pitch } };
 }
 
 /** `known`: what the last reading found; it is tried first, and everything is searched when it does not read. */
