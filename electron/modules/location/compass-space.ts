@@ -6,7 +6,8 @@
 import type { LivePosition } from '../../../shared/location/carry';
 import { bodyById, mod, pointOf, type Vec } from '../../../shared/location/geo';
 import { GOALS_MAX, KIND_RANK, PEOPLE_MAX, type CompassMarker, type CompassState } from '../../../shared/location/compass';
-import { basisOf, basisOfCourse, planeBearing, say, scaleOf, seenFrom, toward, type Basis, type Said, type Scale } from '../../../shared/location/space';
+import type { RouteBoxState } from '../../../shared/location/route-words';
+import { basisOf, basisOfCourse, elText, planeBearing, say, scaleOf, seenFrom, toward, type Basis, type Said, type Scale } from '../../../shared/location/space';
 import { NEAR_M, type OwnMarker } from '../../../shared/location/own-markers';
 import type { MissionGoal } from '../../../shared/missions/goals';
 import { OWN_MAX, type OtherPosition } from './compass-state';
@@ -59,6 +60,13 @@ export class SpaceView {
     this.#view = this.#strip = this.#heading = null;
     this.#scale = 1;
   }
+}
+
+/** The route's box in open space: where the step's end is seen, and "behind you" or how far up or down. */
+export function aimBox(route: RouteBoxState, d: SpaceDirection, point: Vec, to: Vec, was: Said | undefined): { route: RouteBoxState; said: Said } {
+  const said = say(seenFrom(d.view, point, to), was);
+  const way = [said.behind ? 'behind you' : '', d.strip === 'space' ? elText(said.el) : ''].filter(Boolean).join(' ');
+  return { route: { ...route, bearing: mod(d.heading + said.az, 360), ...(way ? { small: way } : {}) }, said };
 }
 
 type Thing = Omit<CompassMarker, 'bearing' | 'distance' | 'el' | 'behind'> & { at: Vec };

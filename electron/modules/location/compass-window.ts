@@ -17,7 +17,7 @@ import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
 import { Calm, NearPlaces, StripGate, compassFrame, compassMay, compassState, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
 import { myMarkers } from './own-markers';
 import type { OwnMarker } from '../../../shared/location/own-markers';
-import { bodyById, mod, placesNear, type NearPlace, type Vec } from '../../../shared/location/geo';
+import { bodyById, placesNear, type NearPlace, type Vec } from '../../../shared/location/geo';
 import type { LivePosition } from '../../../shared/location/carry';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
@@ -25,8 +25,8 @@ import { getCamera, getCarried, getLivePosition, getViewDirection, keysLine, wat
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
 import { getRouteView, routeAim } from './route-manager';
-import { courseOf, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
-import { elText, say, seenFrom, type Said } from '../../../shared/location/space';
+import { aimBox, courseOf, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
+import type { Said } from '../../../shared/location/space';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
 
@@ -159,14 +159,13 @@ function spaceState(me: LivePosition, speed: number | null, own: OwnMarker[], no
   return spaceMarks.next(d, me, c.point, people(now), missionGoals(), own, now);
 }
 
-/** The route's box in open space: where the next step is, as seen. */
+/** The route's box in open space. */
 function aimRoute(route: ReturnType<typeof boxState>, now: number) {
   const to = spaceNow && routeAim(now);
   if (!to) return route;
-  const { d, point } = spaceNow!;
-  aimed = say(seenFrom(d.view, point, to), aimed);
-  const way = [aimed.behind ? 'behind you' : '', d.strip === 'space' ? elText(aimed.el) : ''].filter(Boolean).join(' ');
-  return { ...route, bearing: mod(d.heading + aimed.az, 360), ...(way ? { small: way } : {}) };
+  const aim = aimBox(route, spaceNow!.d, spaceNow!.point, to, aimed);
+  aimed = aim.said;
+  return aim.route;
 }
 
 function tick(): void {
