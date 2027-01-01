@@ -239,6 +239,10 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
 .body :deep(.fig) { flex: 0 0 22%; }
 .body :deep(.side) { flex: 1; max-height: none; justify-content: safe center; gap: 4px; }
 .body :deep(ul) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 8px; font-size: 11px; }
+.body :deep(.inj) { font-size: 11px; }
+/* somebody hurt: the guns take what the injuries and names leave, in whole rows */
+.body :deep(.side:has(.hurts) .guns) { flex: 1 1 0; min-height: 0 !important; }
+.body :deep(.side:has(.hurts) .guns li) { height: 27px; }
 .body.dead :deep(.fig) { filter: grayscale(1) brightness(0.62) sepia(1) hue-rotate(-52deg) saturate(3.6); } .body.lost :deep(.fig) { filter: grayscale(1) brightness(0.62); }
 /* the timeline has whatever is left, and only shows where that is a few lines */
 .lines { flex: 1 1 0; min-height: 0; container: lines / size; display: flex; flex-direction: column; }
@@ -285,7 +289,13 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
   dt, .total span, .sides span, .seats span { letter-spacing: 0; }
   .lamps { gap: 1px; }
   .lamps li { font-size: 7.5px; letter-spacing: -0.02em; }
+  /* one name a line takes less height here than two columns of broken names */
+  .body :deep(ul:not(.hurts)) { grid-template-columns: minmax(0, 1fr); }
   .body :deep(ul) { font-size: 10px; column-gap: 5px; }
+  .body :deep(.inj) { font-size: 10px; }
+  .body :deep(.inj b) { margin-right: 3px; }
+  /* the gun's name before its picture, where "+1 more" shares the line */
+  .body :deep(.side:has(.hurts) .guns .pic) { display: none; }
   .end :deep(.kv b) { white-space: normal; line-height: 1.15; }
 }
 

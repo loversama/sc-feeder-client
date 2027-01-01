@@ -161,6 +161,11 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
 /* a low one: the names stand beside the figure, so that neither is cut; with no room beside it, the names go first */
 @container cb (max-height: 399px) and (min-width: 260px) { .body :deep(.in) { flex-direction: row; } .body :deep(.side) { flex: 0 1 62%; max-height: none; justify-content: safe center; } .body :deep(ul) { grid-template-columns: minmax(0, 1fr); font-size: 12px; gap: 1px; } }
 @container cb (max-height: 399px) and (max-width: 259px) { .body :deep(ul) { display: none; } }
+/* low but wide: the figure needs little, the names stand two to a line */
+@container cb (max-height: 399px) and (min-width: 400px) { .body :deep(.fig) { flex: 0 0 64px; } .body :deep(.side) { flex: 1 1 0; } .body :deep(ul:not(.hurts)) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; } }
+.body :deep(.inj) { font-size: 12px; }
+/* somebody hurt: the guns take what the injuries and names leave, in whole rows */
+.body :deep(.side:has(.hurts) .guns) { flex: 1 1 0; min-height: 0 !important; }
 /* vitals in a high panel stand at its top, never adrift in the middle of it */
 .blk.vitals :deep(.vw) { max-height: 220px; }
 /* a low one: less air around the three lines, so that none lies on the next */
