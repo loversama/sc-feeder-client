@@ -14,15 +14,20 @@ export type Ask = { id: number; known: Known | null; hwnd: number; cam: (Picture
 
 /** `at`: when the picture was taken, not when it was read. */
 const numbers = (picture: Picture, known: Known | null, at: number) => {
-  const { root, zones, camDir, cells } = readHud(picture, known);
-  return { root, zones, camDir, cells, at };
+  const { root, sure, loose, zones, camDir, cells, lines } = readHud(picture, known);
+  return { root, sure, loose, zones, camDir, cells, text: lines.length > 0, at };
 };
 
 function look({ known, hwnd, cam }: Ask) {
-  if (!hwnd || screen.front() !== hwnd) return 'away';
-  // the body cam's picture, when it is the window at its own size: then no copy of our own is made
-  const inside = cam && screen.size(hwnd);
-  if (cam && inside && Math.abs(cam.full[0] - inside.width) <= 2 && Math.abs(cam.full[1] - inside.height) <= 2) return numbers(cam, known, cam.at);
+  // minimised or gone
+  if (!hwnd || (screen.front() !== hwnd && !screen.shown(hwnd))) return 'away';
+  // the body cam's picture, when it is the window at its own size and the known rows read in it (it is a video's
+  // picture, softer than the screen's, and no wider than the usual corner): then no copy of our own is made
+  const inside = cam && known && screen.size(hwnd);
+  if (cam && inside && Math.abs(cam.full[0] - inside.width) <= 2 && Math.abs(cam.full[1] - inside.height) <= 2) {
+    const read = numbers(cam, { ...known!, only: true }, cam.at);
+    if (read.root && read.sure) return read;
+  }
   const at = Date.now();
   const picture = screen.grab(hwnd);
   return picture && typeof picture === 'object' ? numbers(picture, known, at) : picture;
