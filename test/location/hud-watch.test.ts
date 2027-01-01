@@ -370,3 +370,24 @@ test('after a miss the next look is a second later, mostly at the known rows alo
   await go(3000);
   assert.ok(asked.slice(1).every((a) => !a.only), 'read again: nothing stays limited');
 });
+
+test('a timer a few ms early still looks once a second', async () => {
+  const { r, watch } = rig();
+  for (let i = 0; i < 20; i++) {
+    // the half-second timer, as timers are: a little early or late
+    r.now = i * 500 - (i % 2 ? 0 : 3) + (i === 0 ? 3 : 0);
+    await watch.tick();
+  }
+  const gaps = r.looks.slice(1).map((at, i) => at - r.looks[i]!);
+  assert.ok(gaps.every((g) => g <= HUD_STANDING_MS + 10), `${gaps}`);
+  assert.ok(gaps.filter((g) => g > 1100 && g < 1900).length === 0, `${gaps}`);
+});
+
+test('telemetry silent about the player: the text that was just read is still read', async () => {
+  const { r, run } = rig();
+  await run(5000);
+  r.inGame = false;
+  r.looks.length = 0;
+  await run(30_000);
+  assert.ok(r.looks.length >= 9, `${r.looks.length} looks in 30 s, standing`);
+});

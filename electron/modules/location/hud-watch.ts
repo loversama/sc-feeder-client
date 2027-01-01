@@ -8,6 +8,8 @@ import { viewOf, type View } from '../../../shared/location/hud-view';
 import type { Vec } from '../../../shared/location/geo';
 
 export const HUD_EVERY_MS = 1000;
+/** A timer fires a few ms early or late: a look due within this is due now, not half a second later. */
+const EARLY_MS = 100;
 /** How often the log says how the readings went, and above which speed (m/s) the same point twice is odd. */
 const TELL_MS = 60_000;
 const FLYING_M = 20;
@@ -98,6 +100,8 @@ export class HudWatch {
   #leftWhileReading = false;
   #busy = false;
   #working = false;
+  /** When the text was last read, kept over a stop: telemetry drops out for a while now and then. */
+  #lastReadAt = -Infinity;
   /** Raised by stop(): a look still under way counts for nothing. */
   #round = 0;
 
@@ -126,7 +130,8 @@ export class HudWatch {
     this.#say();
     this.#tell(now);
     if (this.#busy) return;
-    if (!this.#d.inGame(now)) {
+    // the text on the screen is proof enough: telemetry says nothing of the player for a while when nothing changes
+    if (!this.#d.inGame(now) && this.#textAt === null) {
       // a loading screen or the menu: the search starts again afterwards, at once
       if (!this.working) (this.#searchSince = this.#textAt = null), (this.#nextAt = 0);
       return;
@@ -134,7 +139,7 @@ export class HudWatch {
     const named = this.#d.named();
     if (named && !this.#named) (this.#searchSince = null), (this.#nextAt = 0);
     this.#named = named;
-    if (now < this.#nextAt) return;
+    if (now < this.#nextAt - EARLY_MS) return;
     this.#busy = true;
     const round = this.#round;
     try {
@@ -183,6 +188,7 @@ export class HudWatch {
   }
 
   #found(seen: Exclude<HudSeen, 'away' | 'covered' | 'unreadable' | null>, now: number): void {
+    this.#lastReadAt = now;
     // whatever this look was limited to, the next decides for itself
     this.#known = seen.cells && { ...seen.cells, only: false };
     this.#textAt = now;
@@ -255,7 +261,8 @@ export class HudWatch {
     this.#nextAt = this.#misses = 0;
     this.#pictureAt = this.#unreadableAt = -Infinity;
     this.#unreadable = 0;
-    this.#everRead = false;
+    // read moments ago: the text is most likely still switched on, and is looked for again soon
+    this.#everRead &&= this.#now() - this.#lastReadAt < LOOK_AGAIN_FOR_MS;
     this.#noRowSince = this.#tally = null;
     this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();
