@@ -426,30 +426,32 @@ function triple(text: string): Vec | null {
   return { x, y, z };
 }
 
+/** Characters only one of the two rows could give, up to which the other still vouches for the row. */
+const ONE_SIDED = 2;
+
 /**
  * The system's position is printed in two rows, over different pixels of the background: a character one row has lost
- * is taken from the other, and where the two differ there is none. `sure`: both rows whole and the same.
+ * is taken from the other, and where the two differ there is none. `sure`: both rows were read and agree, all but a
+ * character or two of the one.
  */
 function system(rows: string[]): { root: Vec | null; sure: boolean } {
   const whole = rows.map(triple).filter((p) => !!p);
-  if (whole.length > 1) {
-    const [a, b] = whole;
-    const same = a.x === b.x && a.y === b.y && a.z === b.z;
-    return same ? { root: a, sure: true } : { root: null, sure: false };
-  }
   if (rows.length < 2) return { root: whole[0] ?? null, sure: false };
+  const [one, two] = whole;
+  if (two) return one!.x === two.x && one!.y === two.y && one!.z === two.z ? { root: one!, sure: true } : { root: null, sure: false };
   // from the right, where both end alike
   const [a, b] = rows.map((r) => [...r].reverse());
   const merged: string[] = [];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const p = a[i] ?? '?', q = b[i] ?? '?';
+  let alone = 0;
+  for (let i = 0; i < Math.max(a!.length, b!.length); i++) {
+    const p = a![i] ?? '?', q = b![i] ?? '?';
     merged.push(p === q ? p : p === '?' ? q : q === '?' ? p : '?');
+    if ((p === '?') !== (q === '?')) alone++;
   }
   const joined = triple(merged.reverse().join(''));
-  // a row read whole and one that does not agree with it in some character: not to be trusted
-  const one = whole[0];
-  if (one) return { root: joined && joined.x === one.x && joined.y === one.y && joined.z === one.z ? one : null, sure: false };
-  return { root: joined, sure: false };
+  // a row read whole and one that reads otherwise in some character: not to be trusted
+  if (one && !(joined && joined.x === one.x && joined.y === one.y && joined.z === one.z)) return { root: null, sure: false };
+  return { root: one ?? joined, sure: !!joined && alone <= ONE_SIDED };
 }
 
 export function parseHud(lines: string[]): Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir'> {

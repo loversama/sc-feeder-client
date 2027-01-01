@@ -38,6 +38,8 @@ export const LOOK_AGAIN_FOR_MS = 10 * 60_000;
 export const HUD_AGAIN_FOR_MS = 60_000;
 export const HUD_SLOWER_MS = 3000;
 export const HUD_SLOWER_FOR_MS = 3 * 60_000;
+/** The game's settings file switches the text on and it was not read yet (a bright sky behind it, say): looked for this often. */
+export const HUD_NAMED_MS = 5000;
 const SEARCH_EVERY = 5;
 /** Back in the game after being elsewhere: this long to read again before anything is typed. */
 const BACK_MS = 3000;
@@ -181,7 +183,8 @@ export class HudWatch {
   }
 
   #found(seen: Exclude<HudSeen, 'away' | 'covered' | 'unreadable' | null>, now: number): void {
-    this.#known = seen.cells;
+    // whatever this look was limited to, the next decides for itself
+    this.#known = seen.cells && { ...seen.cells, only: false };
     this.#textAt = now;
     this.#nextAt = now + HUD_EVERY_MS;
     const motion = this.#d.motion(now);
@@ -226,6 +229,7 @@ export class HudWatch {
     this.#known = this.#textAt = null;
     this.#searchSince ??= now;
     const searching = now - this.#searchSince;
+    if (this.#named && !this.#everRead && searching < LOOK_EARLY_FOR_MS) return void (this.#nextAt = now + HUD_NAMED_MS);
     this.#nextAt = now + (this.#everRead ? (searching < LOOK_AGAIN_FOR_MS ? LOOK_AGAIN_MS : LOOK_MS) : searching < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
   }
 

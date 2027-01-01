@@ -345,3 +345,28 @@ test('not in front: the corner is read only with nothing over it', () => {
   assert.equal(answer(desk([]).whole(1)), 'away', 'the whole window only while in front');
   assert.equal(answer(desk([{ rect: corner }], { front: true }).grab(1)), 'picture', 'in front: as before');
 });
+
+test('after a miss the next look is a second later, mostly at the known rows alone; a whole search every few', async () => {
+  const asked: { at: number; only: boolean }[] = [];
+  let shown: Picture = picture;
+  let now = 0;
+  const { run, r } = rig({
+    read: async (known) => (asked.push({ at: now, only: !!known?.only }), readHud(shown, known)),
+    now: () => now,
+  });
+  const go = async (ms: number) => {
+    for (let i = 0; i < ms / 500; i++, now += 500) await run(500);
+  };
+  void r;
+  await go(3000);
+  shown = blank;
+  asked.length = 0;
+  await go(20_000);
+  assert.ok(asked.length >= 19, `a look a second: ${asked.length} in 20 s`);
+  const whole = asked.filter((a) => !a.only).length;
+  assert.ok(whole >= 3 && whole <= 6, `${whole} searches`);
+  shown = picture;
+  asked.length = 0;
+  await go(3000);
+  assert.ok(asked.slice(1).every((a) => !a.only), 'read again: nothing stays limited');
+});

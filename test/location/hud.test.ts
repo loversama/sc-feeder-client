@@ -41,8 +41,11 @@ test('the system\'s two rows: sure when both are whole and the same, one fills w
   assert.ok(both.sure);
   close(both.root, AT, 'both');
   const filled = rows(THREE.replace('4474', '44?4'), THREE.replace('-3795', '-37?5'));
-  assert.ok(!filled.sure);
+  assert.ok(filled.sure, 'a character or two from one row alone');
   close(filled.root, AT, 'filled from each other');
+  const holes = rows(THREE.replace('6469497', '6?6?4?7'), THREE);
+  assert.ok(!holes.sure, 'most of it from one row alone');
+  close(holes.root, AT, 'still read');
   assert.equal(rows(THREE, THREE.replace('4474', '4874')).root, null, 'they differ: neither');
   assert.equal(rows(THREE, THREE.replace('4474', '48?4')).root, null, 'one whole, the other reads otherwise where it reads');
   assert.equal(rows(THREE.replace('4474', '44?4'), THREE.replace('4474', '4?74')).root?.x, AT.x, 'each has what the other lost');
