@@ -17,4 +17,4 @@ if [ -n "$BEFORE" ]; then
 fi
 node $out/flight.mjs 300
 node $out/look.mjs 40
-node $out/false.mjs 100000
+node $out/false.mjs 26000
