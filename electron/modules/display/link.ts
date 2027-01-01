@@ -31,7 +31,7 @@ export type LinkDeps = {
   /** Without it no display can do anything. */
   acts?: Pick<DisplayActs, 'read' | 'act'>;
   /** The admin map list; without it nobody gets it. */
-  everyone?: Pick<DisplayEveryone, 'admin' | 'look' | 'read'>;
+  everyone?: Pick<DisplayEveryone, 'account' | 'admin' | 'look' | 'read'>;
   /** Whole state of the player's own telemetry. */
   whole: () => OwnFrame | null;
   /** Follow it: called with true while a display shows something. Frames come in through `push`. */
@@ -115,7 +115,7 @@ export class DisplayLink {
     return {
       on: this.#on, problem: this.#problem || ([...this.#unsaved.values()][0] ?? ''), pairing: !!this.#pairUntil, admin: this.#d.everyone?.admin === true,
       waiting: links.filter((l) => l.code).map(({ id, name, code }) => ({ id, name, code })),
-      displays: this.#d.store.list.map(({ id, name, addedAt, acts, everyone }) => ({ id, name, addedAt, acts: acts === true, everyone: everyone === true, connected: links.some((l) => l.display === id) })),
+      displays: this.#d.store.list.map(({ id, name, addedAt, acts }) => ({ id, name, addedAt, acts: acts === true, everyone: this.#everyoneOn(id), connected: links.some((l) => l.display === id) })),
     };
   }
 
@@ -169,7 +169,7 @@ export class DisplayLink {
   setMay(display: string, what: Permission, on: boolean): void {
     if (what === 'everyone' && on && !this.#d.everyone?.admin) return;
     try {
-      this.#d.store.setMay(display, what, on);
+      this.#d.store.setMay(display, what, on, this.#d.everyone?.account ?? '');
       this.#written(display);
     } catch (err) {
       this.#unsaved.set(display, 'The change could not be saved. Try again.');
@@ -182,6 +182,11 @@ export class DisplayLink {
     this.#d.changed?.();
   }
 
+  /** Another account is signed in: what the last one switched on for its admin list is off, and stays off. Signed out, nothing is shown anyway. */
+  accountChanged(): void {
+    if (this.#d.everyone?.account) for (const { id, everyone } of this.#d.store.list) if (everyone && !this.#everyoneOn(id)) this.setMay(id, 'everyone', false);
+    this.roleChanged();
+  }
   /** Another account, or the server has said something else about its role: displays that this changes anything for are told. */
   roleChanged(): void {
     for (const l of this.#links) if (l.display && l.sees !== this.#sees(l).join()) this.#tell(l);
@@ -222,9 +227,12 @@ export class DisplayLink {
   #acts(l: Link) {
     return this.#may(l) ? ACTS : [];
   }
-  /** Switched on for this display, whoever is signed in. */
+  /** Switched on for this display by the account that is signed in now. */
+  #everyoneOn(display: string): boolean {
+    return this.#d.store.seesEveryone(display, this.#d.everyone?.account ?? null);
+  }
   #wants(l: Link): boolean {
-    return !!l.display && this.#d.store.list.some((d) => d.id === l.display && d.everyone === true);
+    return !!l.display && this.#everyoneOn(l.display);
   }
   #sees(l: Link) {
     return this.#on && l.ws.readyState === l.ws.OPEN && this.#d.everyone?.admin && this.#wants(l) ? SEES : [];

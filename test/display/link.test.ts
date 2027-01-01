@@ -576,9 +576,9 @@ test('a route from a display: a person\'s is not ended, the held one not changed
 /** A server that knows who is an admin, and an app that is signed in to it. */
 function adminServer() {
   const at = new Date().toISOString();
-  const s = { admin: true, status: 200, signedIn: true, now: 1_000_000, paths: [] as string[], hold: null as Promise<void> | null, link: null as DisplayLink | null };
+  const s = { admin: true, status: 200, account: 'x-ava' as string | null, now: 1_000_000, paths: [] as string[], hold: null as Promise<void> | null, link: null as DisplayLink | null };
   const everyone = new DisplayEveryone({
-    isSignedIn: () => s.signedIn, key: sessionKeys(), now: () => s.now, changed: () => s.link?.roleChanged(),
+    account: () => s.account, key: sessionKeys(), now: () => s.now, changed: () => s.link?.roleChanged(),
     get: async (path) => {
       s.paths.push(path);
       const { admin, status } = s;
@@ -617,7 +617,7 @@ test('the admin list: not there for a new display, only for the one it is switch
   assert.equal((await askAll(d)).status, 200);
   assert.equal(lists(), 1, 'asked again at once: from what is held');
   assert.equal((await askAll(other)).status, 403);
-  assert.match(fs.readFileSync(file, 'utf8'), /"everyone": true/);
+  assert.match(fs.readFileSync(file, 'utf8'), /"everyone": "[0-9a-f]{64}"/);
 
   link.setMay(id, 'everyone', false);
   assert.equal((await askAll(d)).status, 403);
@@ -672,8 +672,47 @@ test('the admin list: another account gets nothing of the last one, also not an 
   assert.deepEqual([[401, 403].includes(late.status), late.body], [true, undefined]);
   await everyone.look();
   assert.equal((await askAll(d)).status, 403);
-  s.signedIn = false;
+  s.account = null;
   assert.equal(link.state().admin, false);
+});
+
+test('the admin list: the switch belongs to the account that used it', async (t) => {
+  const { s, everyone, lists } = adminServer();
+  const { link, make, paired, file } = await setup(t, { everyone });
+  s.link = link;
+  const change = (to: string | null) => { s.account = to; everyone.forget(); link.accountChanged(); };
+  await everyone.look();
+  const { d } = await paired();
+  const id = link.state().displays[0].id;
+  link.setMay(id, 'acts', true);
+  link.setMay(id, 'everyone', true);
+  assert.equal((await askAll(d)).status, 200);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /x-ava/, 'the file names no account');
+
+  // signed out: nothing is shown; the same account again: as it was
+  change(null);
+  assert.equal(link.state().displays[0].everyone, false);
+  await until(() => !last(d, 'may').sees, 'the display to be told');
+  change('x-ava');
+  await everyone.look();
+  assert.equal((await askAll(d)).status, 200);
+
+  // another app start with another admin: not theirs, also when nobody told of the change
+  s.account = 'x-cy';
+  assert.equal(make().state().displays[0].everyone, false);
+  assert.equal(everyone.admin, false, 'the role was the last account\'s');
+
+  // another admin signs in: off, and the first one has to switch it on again
+  const before = lists();
+  change('x-cy');
+  await everyone.look();
+  assert.deepEqual([link.state().admin, link.state().displays[0].everyone, link.state().displays[0].acts], [true, false, true]);
+  assert.equal((await askAll(d)).status, 403);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8'))[0].everyone, undefined);
+  change('x-ava');
+  await everyone.look();
+  assert.equal((await askAll(d)).status, 403);
+  assert.equal(lists(), before, 'the server was not asked for the list');
 });
 
 test('a permission that could not be written as taken away does not take another one with it', async (t) => {

@@ -43,7 +43,7 @@ export function registerDisplays(): void {
       ...(f.events ? { events: cleanEvents(f.events, key, true) } : {}),
     };
   };
-  const everyone = new DisplayEveryone({ isSignedIn: () => getAuthStatus().isAuthenticated, get: pageForDisplays.get, key, changed: () => link.roleChanged() });
+  const everyone = new DisplayEveryone({ account: () => (getAuthStatus().isAuthenticated ? getAuthStatus().userId : null), get: pageForDisplays.get, key, changed: () => link.roleChanged() });
   const link: DisplayLink = new DisplayLink({
     store: new DisplayStore(path.join(app.getPath('userData'), 'displays.json')),
     answers, everyone,
@@ -59,6 +59,7 @@ export function registerDisplays(): void {
   pageForDisplays.onAccount(() => {
     answers.forget();
     everyone.forget(); // the next look (Settings, or a display that wants it) asks for the new account
+    link.accountChanged();
   });
 
   // told also while no telemetry comes in; changes close together are told as one

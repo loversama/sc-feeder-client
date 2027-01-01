@@ -10,7 +10,8 @@ import { cleanEveryone, type KeyOf } from '../../../shared/display/clean';
 import type { Answer } from './answers';
 
 export type EveryoneDeps = {
-  isSignedIn: () => boolean;
+  /** The signed-in account's id, null = nobody is signed in. */
+  account: () => string | null;
   /** GET an API path as the signed-in user. `null` = no answer. */
   get: (path: string) => Promise<{ status: number; body: any } | null>;
   key: KeyOf;
@@ -32,6 +33,8 @@ const REFUSED = [400, 401, 403];
 export class DisplayEveryone {
   #d: EveryoneDeps;
   #admin = false;
+  /** Whose role that is. */
+  #who: string | null = null;
   #askAt = 0;
   /** Another number = another account: what was asked before is thrown away. */
   #round = 0;
@@ -45,10 +48,14 @@ export class DisplayEveryone {
   }
 
   get admin(): boolean {
-    return this.#admin && this.#d.isSignedIn();
+    return this.#admin && this.#who !== null && this.#who === this.account;
+  }
+  get account(): string | null {
+    return this.#d.account();
   }
   #set(admin: boolean): void {
     if (!admin) this.#list = null;
+    this.#who = admin ? this.account : null;
     if (admin === this.#admin) return;
     this.#admin = admin;
     this.#d.changed?.();
@@ -63,7 +70,7 @@ export class DisplayEveryone {
 
   /** Asks the server for the role when its last word is old. */
   async look(): Promise<void> {
-    if (!this.#d.isSignedIn()) return this.#set(false);
+    if (!this.account) return this.#set(false);
     if (this.#now() < this.#askAt) return;
     this.#askAt = this.#now() + ROLE_MS;
     const round = this.#round;
@@ -74,7 +81,7 @@ export class DisplayEveryone {
   }
 
   async read(): Promise<Answer> {
-    if (!this.#d.isSignedIn()) return { status: 401 };
+    if (!this.account) return { status: 401 };
     void this.look();
     if (!this.admin) return { status: 403 };
     const round = this.#round;

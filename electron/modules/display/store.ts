@@ -2,12 +2,13 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 
-export type Paired = { id: string; name: string; hash: string; addedAt: number; /** the player lets it set the route and own markers */ acts?: true; /** and ask for the admin map list, while the account is an admin's */ everyone?: true };
+export type Paired = { id: string; name: string; hash: string; addedAt: number; /** the player lets it set the route and own markers */ acts?: true; /** and ask for the admin map list: for the account that switched it on alone, kept as a hash */ everyone?: string };
 /** What the player can switch on for one display. */
 export type Permission = 'acts' | 'everyone';
 export const MAX_DISPLAYS = 20;
 
 const hashOf = (key: string) => createHash('sha256').update(key).digest('hex');
+const accountHash = (display: string, account: string) => hashOf(`${display} ${account}`);
 const isPaired = (x: any): x is Paired => typeof x?.id === 'string' && typeof x.name === 'string' && /^[0-9a-f]{64}$/.test(x.hash) && Number.isFinite(x.addedAt);
 
 export class DisplayStore {
@@ -17,7 +18,7 @@ export class DisplayStore {
     this.#file = file;
     try {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.#list = (Array.isArray(raw) ? raw : []).filter(isPaired).slice(0, MAX_DISPLAYS).map(({ id, name, hash, addedAt, acts, everyone }) => ({ id, name, hash, addedAt, ...((acts as unknown) === true ? { acts: true as const } : {}), ...((everyone as unknown) === true ? { everyone: true as const } : {}) }));
+      this.#list = (Array.isArray(raw) ? raw : []).filter(isPaired).slice(0, MAX_DISPLAYS).map(({ id, name, hash, addedAt, acts, everyone }) => ({ id, name, hash, addedAt, ...((acts as unknown) === true ? { acts: true as const } : {}), ...(typeof everyone === 'string' && /^[0-9a-f]{64}$/.test(everyone) ? { everyone } : {}) }));
     } catch {
       this.#list = [];
     }
@@ -43,10 +44,19 @@ export class DisplayStore {
     this.#save(this.#list.filter((d) => d.id !== id));
   }
   /** Taken away holds at once, written or not: it goes into the file with whatever is saved next. */
-  setMay(id: string, what: Permission, on: boolean): void {
-    const next = this.#list.map(({ [what]: had, ...d }): Paired => ((d.id === id ? on : had) ? { ...d, [what]: true } : d));
+  setMay(id: string, what: Permission, on: boolean, account = ''): void {
+    const given = what === 'acts' ? true : accountHash(id, account);
+    const next = this.#list.map((d): Paired => {
+      if (d.id !== id) return d;
+      const { [what]: _had, ...rest } = d;
+      return on ? { ...rest, [what]: given } : rest;
+    });
     if (!on) this.#list = next;
     this.#save(next);
+  }
+  /** Whether this account switched the admin list on for that display. */
+  seesEveryone(id: string, account: string | null): boolean {
+    return !!account && this.#list.some((d) => d.id === id && d.everyone === accountHash(id, account));
   }
   #save(next: Paired[]): void {
     fs.writeFileSync(`${this.#file}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 });

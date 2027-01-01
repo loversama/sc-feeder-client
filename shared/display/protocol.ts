@@ -130,6 +130,6 @@ export type DisplayState = {
   waiting: { id: number; name: string; code: string }[];
   /** The server says this account is an admin: only then can `everyone` be switched on. */
   admin: boolean;
-  /** `acts`: may set the route and own markers. `everyone`: may ask for the admin map list. */
+  /** `acts`: may set the route and own markers. `everyone`: may ask for the admin map list, switched on by this account. */
   displays: { id: string; name: string; addedAt: number; connected: boolean; acts: boolean; everyone: boolean }[];
 };
