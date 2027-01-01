@@ -356,9 +356,10 @@ test('high over a planet the moons stand on the N, E, S, W strip, each over the 
   const state = compassState({ strip: 'nose', heading: marks[0]!.bearing }, high, point, [], 0, [], [], [], marks);
   assert.equal(state.strip, 'nose');
   assert.equal(state.markers.length, 6);
-  assert.equal(highUp('microtech', 31_000, false), true);
-  assert.equal(highUp('microtech', 29_000, false), false);
-  assert.equal(highUp('microtech', 29_000, true), true);
+  // its highest place lies 2.1 km up: the change is 30 km above that
+  assert.equal(highUp('microtech', 33_000, false), true);
+  assert.equal(highUp('microtech', 31_000, false), false);
+  assert.equal(highUp('microtech', 28_000, true), true);
   assert.equal(highUp('crusader', 100_000, false), false, 'Orison floats at 79 to 88 km');
   assert.equal(highUp('crusader', 125_000, false), true);
 });
