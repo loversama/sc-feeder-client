@@ -1,9 +1,10 @@
 import { isOwnPage, pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
-import { cancelBrowserSignIn, signInThroughBrowser } from './browser-sign-in';
+import { browserSignInUrl, cancelBrowserSignIn, openBrowserAgain, signInThroughBrowser } from './browser-sign-in';
 import { ownName } from '../../shared/own-name';
+import { reasonOf, reasonOfError, type SignInResult } from '../../shared/sign-in-words';
 import Store from './settings-store';
 import * as logger from './logger';
-import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor, shell } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
+import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor, shell, clipboard } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
 import os from 'node:os'; // Import os module for hostname
 import { v4 as uuidv4 } from 'uuid';
 import { connectToServer, disconnectFromServer } from './server-connection'; // Import connection functions
@@ -539,7 +540,7 @@ export function getCurrentAuthTokens(): { accessToken?: string; refreshToken?: u
 }
 
 /** The server's answer to a sign-in, by password or through the browser: keep it and connect. */
-async function completeLogin(data: any): Promise<{ success: boolean; error?: string }> {
+async function completeLogin(data: any): Promise<SignInResult> {
     logger.info(MODULE_NAME, 'Received login response data with the following structure:');
     logger.info(MODULE_NAME, `- access_token: ${data.access_token ? 'present' : 'missing'}`);
     logger.info(MODULE_NAME, `- refresh_token: ${data.refresh_token ? 'present' : 'missing'}`);
@@ -587,44 +588,46 @@ async function completeLogin(data: any): Promise<{ success: boolean; error?: str
         disconnectFromServer();
         connectToServer();
         broadcastAuthStatusChange();
-        return { success: true };
+        return { success: true, name: ownName(userProfile) };
     } else {
         logger.error(MODULE_NAME, 'Login response missing tokens or user info.');
-        return { success: false, error: 'Server login response incomplete.' };
+        return { success: false, reason: 'failed' };
     }
 }
 
-const OFFLINE_SIGN_IN = 'Offline mode is on. Switch it off to sign in.';
+/** How long the server gets to answer a sign-in. */
+const SIGN_IN_MS = 20_000;
 
 /** Sign in on the website, in the player's own browser; we get a one-use code back and swap it for a login. */
-export async function loginInBrowser(open: (url: string) => Promise<unknown>): Promise<{ success: boolean; error?: string; cancelled?: boolean }> {
-    if (getOfflineMode()) return { success: false, error: OFFLINE_SIGN_IN };
+export async function loginInBrowser(open: (url: string) => Promise<unknown>, notOpened?: () => void): Promise<SignInResult> {
+    if (getOfflineMode()) return { success: false, reason: 'offline' };
     try {
-        const answer = await signInThroughBrowser(siteUrl(), open);
+        const answer = await signInThroughBrowser(siteUrl(), open, undefined, notOpened);
         if (answer.kind !== 'code') {
             if (answer.kind === 'cancelled') return { success: false, cancelled: true };
-            return { success: false, error: answer.kind === 'timeout' ? 'That took too long. Please try again.' : 'Your browser could not be opened.' };
+            return { success: false, reason: answer.kind === 'timeout' ? 'too-long' : 'no-browser' };
         }
         const response = await fetch(`${SERVER_API_URL}/api/auth/app/token`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'User-Agent': getDetailedUserAgent() },
             body: JSON.stringify({ code: answer.code, verifier: answer.verifier }),
+            signal: AbortSignal.timeout(SIGN_IN_MS),
         });
         if (!response.ok) {
             logger.warn(MODULE_NAME, `Browser sign-in refused (${response.status})`);
-            return { success: false, error: 'Sign-in did not work. Please try again.' };
+            return { success: false, reason: reasonOf(response.status, false) };
         }
         const data = await response.json();
         if (!answer.wanted()) return { success: false, cancelled: true };
         return await completeLogin(data);
     } catch (error: any) {
         logger.warn(MODULE_NAME, `Browser sign-in failed: ${error?.message ?? error}`);
-        return { success: false, error: 'Sign-in did not work. Please check your connection.' };
+        return { success: false, reason: reasonOfError(error) };
     }
 }
 
-export async function login(identifier: string, password: string): Promise<{ success: boolean; error?: string }> {
-    if (getOfflineMode()) return { success: false, error: OFFLINE_SIGN_IN };
+export async function login(identifier: string, password: string): Promise<SignInResult> {
+    if (getOfflineMode()) return { success: false, reason: 'offline' };
     const hostname = os.hostname();
     const currentClientId = await getPersistedClientIdSecure();
     logger.info(MODULE_NAME, 'Attempting login.');
@@ -640,12 +643,13 @@ export async function login(identifier: string, password: string): Promise<{ suc
                 'User-Agent': getDetailedUserAgent(),
             },
             body: JSON.stringify({ identifier, password, hostname, clientId: currentClientId }),
+            signal: AbortSignal.timeout(SIGN_IN_MS),
         });
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({ message: 'Login failed with status: ' + response.status }));
             logger.error(MODULE_NAME, `Login API request failed (${response.status}):`, errorData.message || response.statusText);
-            return { success: false, error: errorData.message || `Login failed (${response.status})` };
+            return { success: false, reason: reasonOf(response.status, true) };
         }
 
         return await completeLogin(await response.json());
@@ -657,7 +661,7 @@ export async function login(identifier: string, password: string): Promise<{ suc
             stack: error?.stack || 'No stack trace',
             errorObject: error
         });
-        return { success: false, error: error?.message || 'Network or unexpected error during login.' };
+        return { success: false, reason: reasonOfError(error) };
     }
 }
 
@@ -827,15 +831,26 @@ export function registerAuthIpcHandlers(): void {
         // the sign-in window floats on top: out of the browser's way while the player is there
         const win = BrowserWindow.fromWebContents(event.sender);
         win?.setAlwaysOnTop(false);
-        const result = await loginInBrowser((url) => shell.openExternal(url));
+        const result = await loginInBrowser((url) => shell.openExternal(url), () => event.sender.isDestroyed() || event.sender.send('auth:browser-not-opened'));
         if (win && !win.isDestroyed()) {
+            if (result.success && win.isMinimized()) win.restore();
             win.setAlwaysOnTop(true);
-            if (result.success) win.focus();
+            if (result.success) {
+                win.show();
+                win.moveTop();
+                win.focus();
+            }
         }
         return result;
     });
 
     ipcMain.handle('auth:browser-login-cancel', () => cancelBrowserSignIn());
+    ipcMain.handle('auth:browser-login-again', () => openBrowserAgain());
+    ipcMain.handle('auth:browser-login-copy', () => {
+        const url = browserSignInUrl();
+        if (url) clipboard.writeText(url);
+        return !!url;
+    });
 
     ipcMain.handle('auth:login', async (_event, identifier, password) => {
         try {
@@ -847,7 +862,7 @@ export function registerAuthIpcHandlers(): void {
                 stack: error?.stack || 'No stack trace',
                 errorObject: error
             });
-            return { success: false, error: error?.message || 'Unexpected error during login' };
+            return { success: false, reason: 'failed' };
         }
     });
 

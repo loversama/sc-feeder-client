@@ -2034,221 +2034,115 @@ export function closeAuthenticatedWebContentWindow(): void {
   }
 }
 
+/** The monitor the player is looking at: the one with the app's window, else the main one. */
+function signInArea(): Electron.Rectangle {
+  const near = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? screen.getDisplayMatching(mainWindow.getBounds()) : screen.getPrimaryDisplay();
+  return near.workArea;
+}
+
 export function createLoginWindow(): BrowserWindow | null {
-  logger.info(MODULE_NAME, 'Creating login window...');
-  
-  if (loginWindow) {
-    logger.info(MODULE_NAME, 'Login window already exists, focusing...');
+  if (loginWindow && !loginWindow.isDestroyed()) {
+    if (loginWindow.isMinimized()) loginWindow.restore();
+    loginWindow.show();
     loginWindow.focus();
     return loginWindow;
   }
 
-  const appIconPath = getIconPath();
-  logger.debug(MODULE_NAME, `Using app icon path: ${appIconPath}`);
-  
-  // Get and log preload path
-  const preloadPath = getPreloadPath('preload.mjs');
-  logger.debug(MODULE_NAME, `LOGIN WINDOW - Using preload path: ${preloadPath}`);
-  
-  const loginWindowOptions: Electron.BrowserWindowConstructorOptions = {
-    width: 400,
-    height: 560,
-    minWidth: 350,
-    minHeight: 450,
-    resizable: true,
-    maximizable: true,
-    minimizable: true,
-    alwaysOnTop: true,
-    modal: false, // Changed from true - no longer modal
-    parent: undefined, // No parent window required
-    icon: appIconPath || undefined,
-    title: 'VOIDLOG.GG - Login',
-    webPreferences: {
-      preload: preloadPath,
-      nodeIntegration: false,
-      contextIsolation: true,
-      devTools: !app.isPackaged,
-      spellcheck: false
-    },
-    frame: false, // Remove native window frame completely
-    titleBarStyle: 'hidden', // Hide native titlebar
-    autoHideMenuBar: true, // Hide menu bar
-    backgroundColor: '#222',
-    show: false
-  };
-
+  const area = signInArea();
+  const width = Math.min(420, area.width);
+  const height = Math.min(600, area.height);
+  let win: BrowserWindow;
   try {
-    loginWindow = new BrowserWindow(loginWindowOptions);
-    keepGround(loginWindow, '#222');
-    logger.debug(MODULE_NAME, 'Login window BrowserWindow created successfully');
+    win = new BrowserWindow({
+      x: Math.round(area.x + (area.width - width) / 2),
+      y: Math.round(area.y + (area.height - height) / 2),
+      width,
+      height,
+      minWidth: Math.min(400, area.width),
+      minHeight: Math.min(500, area.height),
+      alwaysOnTop: true,
+      icon: getIconPath() || undefined,
+      title: 'Sign in - VOIDLOG.GG',
+      webPreferences: {
+        preload: getPreloadPath('preload.mjs'),
+        nodeIntegration: false,
+        contextIsolation: true,
+        devTools: !app.isPackaged,
+        spellcheck: false,
+      },
+      frame: false,
+      titleBarStyle: 'hidden',
+      autoHideMenuBar: true,
+      backgroundColor: '#0b0b0e',
+      show: false,
+    });
   } catch (error) {
-    logger.error(MODULE_NAME, 'Error creating login window BrowserWindow:', error);
+    logger.error(MODULE_NAME, 'Error creating the sign-in window:', error);
     return null;
   }
-  
-  // Force DevTools open for login window in development
-  setupDevToolsSecurity(loginWindow, 'login window');
-  
-  logger.debug(MODULE_NAME, 'Login window created, attaching custom titlebar...');
-  
+  loginWindow = win;
+  setupDevToolsSecurity(win, 'login window');
   try {
-    keepMinimumSize(loginWindow, { width: 400, height: 500 });
-    attachTitlebarToWindow(loginWindow);
-    logger.debug(MODULE_NAME, 'Custom titlebar attached successfully');
+    keepMinimumSize(win, { width: 400, height: 500 });
+    attachTitlebarToWindow(win);
   } catch (error) {
     logger.error(MODULE_NAME, 'Error attaching custom titlebar:', error);
   }
-  
-  logger.debug(MODULE_NAME, 'Login window created, loading content...');
 
-  // Listen for console messages from login window
-  loginWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
+  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
     logger.debug(MODULE_NAME, `Login window console [${level}]: ${message} (${sourceId}:${line})`);
   });
-
-  // Open DevTools for debugging in development
-  if (!app.isPackaged) {
-    loginWindow.webContents.openDevTools();
-  }
-
-  // Load login page
-  const devServerUrl = process.env['VITE_DEV_SERVER_URL'];
-  if (devServerUrl) {
-    loginWindow.loadURL(`${devServerUrl}/login.html`);
-  } else {
-    const loginUrl = url.format({
-      pathname: path.join(__dirname, '..', 'dist', 'login.html'),
-      protocol: 'file:',
-      slashes: true
-    });
-    loginWindow.loadURL(loginUrl);
-  }
-
-  loginWindow.once('ready-to-show', () => {
-    logger.info(MODULE_NAME, 'Login window ready to show');
-    if (loginWindow) {
-      // Get current bounds and display info for debugging
-      const bounds = loginWindow.getBounds();
-      const displays = screen.getAllDisplays();
-      const primaryDisplay = screen.getPrimaryDisplay();
-      
-      logger.debug(MODULE_NAME, `Login window bounds: x=${bounds.x}, y=${bounds.y}, width=${bounds.width}, height=${bounds.height}`);
-      logger.debug(MODULE_NAME, `Primary display bounds: x=${primaryDisplay.bounds.x}, y=${primaryDisplay.bounds.y}, width=${primaryDisplay.bounds.width}, height=${primaryDisplay.bounds.height}`);
-      logger.debug(MODULE_NAME, `Total displays: ${displays.length}`);
-      
-      // Force center the window on primary display
-      const centerX = Math.round(primaryDisplay.bounds.x + (primaryDisplay.bounds.width - bounds.width) / 2);
-      const centerY = Math.round(primaryDisplay.bounds.y + (primaryDisplay.bounds.height - bounds.height) / 2);
-      
-      loginWindow.setBounds({
-        x: centerX,
-        y: centerY,
-        width: bounds.width,
-        height: bounds.height
-      });
-      
-      logger.debug(MODULE_NAME, `Centered login window at: x=${centerX}, y=${centerY}`);
-      
-      loginWindow.show();
-      loginWindow.focus();
-      loginWindow.setAlwaysOnTop(true);
-      loginWindow.moveTop();
-      
-      logger.info(MODULE_NAME, 'Login window displayed and focused');
-      
-      injectTitlebarCSS(loginWindow);
-      
-      // Check visibility after CSS injection
-      setTimeout(() => {
-        if (loginWindow) {
-          logger.info(MODULE_NAME, `After CSS injection - isVisible: ${loginWindow.isVisible()}, isFocused: ${loginWindow.isFocused()}, isMinimized: ${loginWindow.isMinimized()}`);
-          
-          // Try force showing again if not visible
-          if (!loginWindow.isVisible()) {
-            logger.warn(MODULE_NAME, 'Login window not visible after CSS injection, attempting to force show');
-            loginWindow.show();
-            loginWindow.focus();
-            loginWindow.moveTop();
-          }
-        }
-      }, 500);
-      
-      logger.debug(MODULE_NAME, 'Login window shown and focused');
-    }
-  });
-
-  loginWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
     logger.error(MODULE_NAME, `Login window failed to load: ${errorCode} - ${errorDescription} for URL: ${validatedURL}`);
   });
 
-  loginWindow.webContents.on('did-finish-load', () => {
-    logger.debug(MODULE_NAME, 'Login window finished loading');
-    
-    // Check for console messages from login.ts
-    if (loginWindow) {
-        loginWindow.webContents.executeJavaScript(`
-          console.log('[WindowManager] Checking if login.ts is loaded...');
-          document.getElementById('login-app') ? 'login-app div found' : 'login-app div NOT found';
-        `).then(result => {
-          logger.debug(MODULE_NAME, `Login window DOM check: ${result}`);
-        });
-    }
-    
-    // Force show the window immediately after content loads
-    if (loginWindow) {
-      logger.debug(MODULE_NAME, 'Attempting to show login window after content load');
-      
-      // Get current bounds and display info for debugging
-      const bounds = loginWindow.getBounds();
-      const displays = screen.getAllDisplays();
-      const primaryDisplay = screen.getPrimaryDisplay();
-      
-      logger.info(MODULE_NAME, `Login window bounds: x=${bounds.x}, y=${bounds.y}, width=${bounds.width}, height=${bounds.height}`);
-      logger.info(MODULE_NAME, `Primary display bounds: x=${primaryDisplay.bounds.x}, y=${primaryDisplay.bounds.y}, width=${primaryDisplay.bounds.width}, height=${primaryDisplay.bounds.height}`);
-      
-      // Force center the window on primary display
-      const centerX = Math.round(primaryDisplay.bounds.x + (primaryDisplay.bounds.width - bounds.width) / 2);
-      const centerY = Math.round(primaryDisplay.bounds.y + (primaryDisplay.bounds.height - bounds.height) / 2);
-      
-      loginWindow.setBounds({
-        x: centerX,
-        y: centerY,
-        width: bounds.width,
-        height: bounds.height
-      });
-      
-      logger.debug(MODULE_NAME, `Centered login window at: x=${centerX}, y=${centerY}`);
-      
-      loginWindow.show();
-      loginWindow.focus();
-      loginWindow.setAlwaysOnTop(true);
-      loginWindow.moveTop();
-      
-      logger.debug(MODULE_NAME, `After show calls - isVisible: ${loginWindow.isVisible()}, isFocused: ${loginWindow.isFocused()}`);
-      
-      // Inject CSS after a brief delay
-      setTimeout(() => {
-        if (loginWindow) {
-          injectTitlebarCSS(loginWindow);
-          logger.info(MODULE_NAME, `After CSS injection - isVisible: ${loginWindow.isVisible()}`);
-        }
-      }, 100);
-    }
-  });
+  // Once, with the first picture; when that never comes (some Linux desktops), with the loaded page.
+  let shown = false;
+  const present = () => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
+    win.show();
+    win.moveTop();
+    win.focus();
+    logger.info(MODULE_NAME, 'Login window displayed');
+  };
+  win.once('ready-to-show', present);
+  win.webContents.once('did-finish-load', () => setTimeout(present, 500));
 
-  loginWindow.on('closed', () => {
+  win.on('closed', () => {
     logger.info(MODULE_NAME, 'Login window closed');
-    loginWindow = null;
+    if (loginWindow === win) loginWindow = null;
     cancelBrowserSignIn();
   });
 
-  return loginWindow;
+  const devServerUrl = process.env['VITE_DEV_SERVER_URL'];
+  if (devServerUrl) void win.loadURL(`${devServerUrl}/login.html`);
+  else void win.loadFile(path.join(app.getAppPath(), 'dist', 'login.html'));
+  return win;
 }
 
 export function closeLoginWindow(): void {
   if (loginWindow && !loginWindow.isDestroyed()) {
     loginWindow.close();
   }
+}
+
+let leaving: BrowserWindow | null = null;
+/** After a sign-in: who is signed in stays readable for a moment, then the window fades (where the system can) and closes. */
+export function closeLoginWindowSoftly(): void {
+  const win = loginWindow;
+  if (!win || win.isDestroyed() || leaving === win) return;
+  leaving = win;
+  setTimeout(() => {
+    let opacity = 1;
+    const fade = setInterval(() => {
+      opacity -= 0.12;
+      if (!win.isDestroyed() && opacity > 0) return win.setOpacity(opacity);
+      clearInterval(fade);
+      leaving = null;
+      if (!win.isDestroyed()) win.close();
+    }, 20);
+  }, 1100);
 }
 
 export function getLoginWindow(): BrowserWindow | null {
@@ -2527,34 +2421,3 @@ ipcMain.handle('get-preload-path', (_event, filename: string) => {
   }
 });
 
-// Add IPC Handler for resizing login window
-ipcMain.handle('auth:resize-login-window', (_event, newHeight: number) => {
-  try {
-    if (loginWindow && !loginWindow.isDestroyed()) {
-      const currentBounds = loginWindow.getBounds();
-      const newBounds = {
-        x: currentBounds.x,
-        y: currentBounds.y,
-        width: currentBounds.width,
-        height: newHeight
-      };
-      
-      // Center window vertically if it goes off screen
-      const primaryDisplay = screen.getPrimaryDisplay();
-      const maxY = primaryDisplay.bounds.y + primaryDisplay.bounds.height - newHeight;
-      if (newBounds.y < primaryDisplay.bounds.y) {
-        newBounds.y = primaryDisplay.bounds.y;
-      } else if (newBounds.y > maxY) {
-        newBounds.y = maxY;
-      }
-      
-      loginWindow.setBounds(newBounds);
-      logger.info(MODULE_NAME, `Login window resized to height: ${newHeight}`);
-      return true;
-    }
-    return false;
-  } catch (error) {
-    logger.error(MODULE_NAME, 'Failed to resize login window:', error);
-    return false;
-  }
-});

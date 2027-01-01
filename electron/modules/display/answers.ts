@@ -3,7 +3,7 @@
  * reads). The sign-in stays here. Several widgets on one screen ask the same things: the server is asked once.
  */
 import { cleanBoard, cleanGear, cleanCams, cleanOrg, cleanOrgs, cleanPeople, type KeyOf } from '../../../shared/display/clean';
-import type { Ask } from '../../../shared/display/protocol';
+import type { Ask, GatedAsk } from '../../../shared/display/protocol';
 import type { DisplayFigure } from './figure';
 import { PARTY_BOARD } from '../telemetry/page-party-board';
 
@@ -22,7 +22,7 @@ export type AnswerDeps = {
 };
 
 /** How long an answer is good for everybody who asks. */
-type Asked = Exclude<Ask, 'figure' | 'gear'>;
+type Asked = Exclude<Ask, 'figure' | 'gear' | GatedAsk>;
 const KEEP_MS: Record<Asked, number> = { orgs: 60_000, 'cams-on': 60_000, org: 5000, board: 4500, party: 4500, cams: 4500, cam: 4500, people: 4500 };
 const REFUSED_MS = 5000;
 const BACKOFF_MS = 60_000;
@@ -55,7 +55,7 @@ export class DisplayAnswers {
     this.#d.figure?.forget();
   }
 
-  async ask(what: Ask, tag: string, who: string, file = ''): Promise<Answer> {
+  async ask(what: Exclude<Ask, GatedAsk>, tag: string, who: string, file = ''): Promise<Answer> {
     if (what === 'figure' || what === 'gear') return this.#figure(what, who, file);
     if (!this.#d.isSignedIn()) return { status: 401 };
     const at = this.#now();

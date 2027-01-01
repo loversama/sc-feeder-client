@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const PAGE = path.join(process.env.PAGES || path.join(__dirname, '.out'), 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIZES = process.env.SIZES?.split(',') ?? ['1806x1241', '1280x842', '1366x768', '1078x645', '1078x1225', '1913x714', '420x600'];
-const SETS = process.env.SETS?.split(',') ?? ['f1s', 'f1f', 'f1n', 'f1c', 'f1j', 'f2', 'f2n', 'f2s', 'f2l', 'f2c', 'f2h', 'o2n', 'f3', 'f3n', 'f3l', 'f3c', 'f4'];
+const SETS = process.env.SETS?.split(',') ?? ['f1s', 'f1f', 'f1n', 'f1c', 'f1j', 'f2', 'f2n', 'f2s', 'f2l', 'f2c', 'f2h', 'o2n', 'f3', 'f3n', 'f3l', 'f3c', 'f4', 'f1i'];
 let failures = 0, windows = 0;
 // real figures need WebGL: drawn by the processor, the graphics card stays untouched
 if (process.env.MODELS) for (const [k, v] of [['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader']]) app.commandLine.appendSwitch(k, v);

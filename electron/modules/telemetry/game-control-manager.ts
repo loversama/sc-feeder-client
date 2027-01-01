@@ -236,10 +236,10 @@ export function initGameControl(): void {
       const r = await enableKeyInCfgFiles(grant.targets, TRIGGER_CFG_KEY);
       await refreshCfgStatus();
       broadcastState();
-      return { ok: true, changed: r.changed };
+      return { ok: true, changed: r.changed, byHand: r.results.filter((x) => x.byHand).map((x) => ({ channel: x.channel, path: x.path, why: x.why! })) };
     } catch (err) {
       logger.error(MODULE_NAME, `enable game control in user.cfg failed: ${err}`);
-      return { ok: false, error: (err as Error).message };
+      return { ok: false, error: 'user.cfg was not changed.' };
     }
   });
 }

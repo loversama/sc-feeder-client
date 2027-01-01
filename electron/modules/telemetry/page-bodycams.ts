@@ -295,7 +295,7 @@ export class BodycamWall {
     set({ userId, status: 'connecting', image: null, lastFrameAt: null, message: '' });
     s.emit('bodycam_live_watch', { tag: p.org, userId }, (ack: any) => {
       if (v.token !== token || this.#viewers.get(id) !== v) {
-        if (ack?.ok) s.emit('bodycam_live_unwatch', { userId }); // stopped before the answer: never leave a watch behind
+        if (ack?.ok && !this.#watched(userId)) s.emit('bodycam_live_unwatch', { userId }); // stopped before the answer: never leave a watch behind
         return;
       }
       if (!ack?.ok) return this.#end(id, '', false, liveError(ack?.error), 'error');
@@ -318,11 +318,16 @@ export class BodycamWall {
     v.token = ++this.#seq;
     if (v.beat) this.#d.clearTimer(v.beat);
     v.beat = null;
-    if (was.status === 'connecting' || was.status === 'live') this.#bound?.emit('bodycam_live_unwatch', { userId: was.userId });
     v.live = null;
+    // another window on the same person keeps the stream: the server is told when the last one stops
+    if ((was.status === 'connecting' || was.status === 'live') && !this.#watched(was.userId)) this.#bound?.emit('bodycam_live_unwatch', { userId: was.userId });
     v.org = null;
     v.sendLive(null);
     if (![...this.#viewers.values()].some((x) => x.live)) this.#unbind();
+  }
+
+  #watched(userId: string): boolean {
+    return [...this.#viewers.values()].some((v) => v.live?.userId === userId && (v.live.status === 'connecting' || v.live.status === 'live'));
   }
 
   /** End a page's live view with a reason the player reads; `tell` = also ask the server to stop. */

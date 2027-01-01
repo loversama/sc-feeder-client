@@ -5,9 +5,10 @@ defineProps<{ section: WebSection }>();
 </script>
 
 <template>
-  <div class="sk" aria-hidden="true">
-    <template v-if="section === 'map'"><div class="b grow" /></template>
-    <template v-else-if="section === 'leaderboard' || section === 'events'">
+  <!-- The map: nothing but its own dark sky, edge to edge. The line under the header says it is on its way. -->
+  <div v-if="section === 'map'" class="sky" aria-hidden="true" />
+  <div v-else class="sk" aria-hidden="true">
+    <template v-if="section === 'leaderboard' || section === 'events'">
       <div class="row"><div class="b t" /><div class="b p" /></div>
       <div class="list grow"><div v-for="i in 14" :key="i" class="b" :style="{ opacity: 1 - i * 0.06 }" /></div>
     </template>
@@ -21,6 +22,7 @@ defineProps<{ section: WebSection }>();
 </template>
 
 <style scoped>
+.sky { position: absolute; inset: 0; background: #0b0b0e; }
 .sk { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; padding: 28px clamp(16px, 5vw, 96px); overflow: hidden; }
 .b { background: var(--th-raise, #212124); animation: sk 1.6s ease-in-out infinite; }
 .row { display: flex; gap: 16px; align-items: center; }

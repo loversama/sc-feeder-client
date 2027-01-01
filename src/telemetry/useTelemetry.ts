@@ -299,7 +299,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const eyes = Symbol();
   watch(looking, (on) => beatSeen(eyes, on), { immediate: true });
   onBeforeUnmount(() => beatSeen(eyes, true));
-  watch(looking, (on) => person.value && void api?.watch(on ? { ...person.value } : null));
+  watch(looking, (on) => person.value && void (on ? api?.watch({ ...person.value }) : api?.watch(null, true)));
 
   const offs: Array<(() => void) | undefined> = [];
   let clock: ReturnType<typeof setInterval> | undefined;
@@ -317,7 +317,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     offs.forEach((f) => f?.());
     clearInterval(clock);
     api?.unsubscribe();
-    if (person.value) void api?.watch(null);
+    if (person.value) void api?.watch(null, true);
   });
 
   // your own page with the game closed: the gear as it was last seen

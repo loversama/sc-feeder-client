@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CfgByHand from '../components/CfgByHand.vue';
 /**
  * Game Controls: trigger Star Citizen actions on the player's own game through the local
  * telemetry API (TriggerGameAction). Local only; nothing here is sent to VOIDLOG.GG.
@@ -167,7 +168,7 @@ async function openCfgDialog() {
   try {
     cfgPreview.value = await api.userCfgPreview();
   } catch (err) {
-    pushToast({ ok: false, code: 'ERROR', action: 'user.cfg', label: 'user.cfg', message: `Could not read user.cfg: ${(err as Error)?.message ?? err}`, sent: false, at: Date.now() });
+    pushToast({ ok: false, code: 'ERROR', action: 'user.cfg', label: 'user.cfg', message: 'Could not read user.cfg.', sent: false, at: Date.now() });
   }
 }
 
@@ -178,12 +179,24 @@ async function pickGameFolder() {
   if (!r.ok && !r.canceled) pushToast({ ok: false, code: 'ERROR', action: 'user.cfg', label: 'Star Citizen folder', message: r.error ?? 'Not a Star Citizen folder', sent: false, at: Date.now() });
 }
 
+/** The instructions for doing it by hand: because the player asked, or because the file was not written. */
+const cfgByHand = ref<{ paths: string[]; why?: 'read-only' | 'refused' } | null>(null);
+async function cfgFound() {
+  if (api) applyState(await api.getState());
+}
+function byHandFromPreview() {
+  const paths = cfgPreview.value?.files.filter((f) => !f.alreadyEnabled).map((f) => f.path) ?? [];
+  cfgPreview.value = null;
+  cfgByHand.value = paths.length ? { paths } : null;
+}
+
 async function enableCfg() {
   if (!api || !cfgPreview.value) return;
   const token = cfgPreview.value.token;
   cfgPreview.value = null;
   const r = await api.enableTriggerInUserCfg(token);
-  pushToast({ ok: r.ok, code: r.ok ? 'OK' : 'ERROR', action: 'user.cfg', label: 'user.cfg', message: r.ok ? 'Game control enabled in user.cfg. Restart Star Citizen to apply.' : `Could not update user.cfg: ${r.error}`, sent: false, at: Date.now() });
+  cfgByHand.value = r.byHand?.length ? { paths: r.byHand.map((f) => f.path), why: r.byHand.some((f) => f.why === 'refused') ? 'refused' : 'read-only' } : null;
+  if (!cfgByHand.value) pushToast({ ok: r.ok, code: r.ok ? 'OK' : 'ERROR', action: 'user.cfg', label: 'user.cfg', message: r.ok ? 'Game control enabled in user.cfg. Restart Star Citizen to apply.' : `Could not update user.cfg: ${r.error}`, sent: false, at: Date.now() });
   applyState(await api.getState());
 }
 
@@ -314,6 +327,8 @@ const ago = (t: number) => {
         <button class="btn-small" @click="openCfgDialog">Add to user.cfg...</button>
       </div>
 
+      <CfgByHand class="cp-by-hand" v-if="cfgByHand" :key="`${cfgByHand.why}${cfgByHand.paths}`" control :paths="cfgByHand.paths" :why="cfgByHand.why" @changed="cfgFound" @close="cfgByHand = null" />
+
       <div class="cp-tools">
         <input v-model="search" class="search" placeholder="Search actions (e.g. gear, quantum, shields)" />
         <span class="hint">Red buttons: hold to confirm · Hold radar ping to charge</span>
@@ -418,7 +433,7 @@ const ago = (t: number) => {
     <div v-if="cfgPreview" class="modal-back" @click.self="cfgPreview = null">
       <div class="modal modal-wide">
         <h3>Enable game control in user.cfg</h3>
-        <p class="muted">This line will be added (or an existing value changed to 1). A dated <code>.bak</code> copy of each existing file is saved first. Restart Star Citizen afterwards.</p>
+        <p class="muted">This line will be added (or an existing value changed to 1). A dated <code>.bak</code> copy of each existing file is saved first. A write-protected file is not changed here. Restart Star Citizen afterwards.</p>
         <pre class="cfg-line">{{ cfgPreview.line }}</pre>
         <div class="cfg-root" :class="{ warn: cfgPreview.source === 'default' }">
           <span v-if="cfgPreview.source === 'default'">No Star Citizen folder is configured yet, so this is the default install path. Pick your folder if the game is elsewhere.</span>
@@ -434,6 +449,7 @@ const ago = (t: number) => {
         </ul>
         <div class="modal-actions">
           <button class="btn-ghost" @click="cfgPreview = null">Cancel</button>
+          <button class="btn-ghost" :disabled="cfgPreview.files.every((f) => f.alreadyEnabled)" @click="byHandFromPreview">Set it up by hand</button>
           <button class="btn-primary" :disabled="cfgPreview.files.every((f) => f.alreadyEnabled)" @click="enableCfg">Write to user.cfg</button>
         </div>
       </div>
@@ -555,4 +571,5 @@ h2 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacin
 .toast.ok { border-left-color: #4ade80; }
 .toast.warn { border-left-color: #fbbf24; }
 .toast.err { border-left-color: #f87171; }
+.cp-by-hand { flex: none; margin: 10px 0 14px; }
 </style>

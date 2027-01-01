@@ -6,7 +6,7 @@
  * write without a pause for seconds, so a figure fed from it would lag.
  */
 import fs from 'node:fs/promises';
-import { currentInjuries, InjuryReader, type Injuries } from '../../shared/telemetry/injuries';
+import { InjuryReader, type Injuries } from '../../shared/telemetry/injuries';
 import { KitReader, kitView, type KitView } from '../../shared/telemetry/kit';
 
 /** What the page is given: the gear, and the injuries the game reported lately. */
@@ -19,7 +19,7 @@ const HEAD = 96; // the first line carries the time the log was started
 
 export class KitStore {
   private readonly reader = new KitReader();
-  private readonly hurt = new InjuryReader();
+  private readonly hurt: InjuryReader;
   private path = '';
   private followed = '';
   private offset = 0;
@@ -35,7 +35,8 @@ export class KitStore {
   private sent: string;
   private readonly listeners = new Set<(kit: LiveKit) => void>();
 
-  constructor(private readonly nameOf: (cls: string) => string, private readonly pollMs = POLL_MS) {
+  constructor(private readonly nameOf: (cls: string) => string, private readonly pollMs = POLL_MS, private readonly note: (line: string) => void = () => {}, now: () => number = Date.now) {
+    this.hurt = new InjuryReader(now);
     this.current = this.view();
     this.sent = JSON.stringify(this.current);
   }
@@ -52,6 +53,18 @@ export class KitStore {
 
   get kit(): LiveKit {
     return this.current;
+  }
+
+  /** The player's own maximum health, from each telemetry report that has it (shared/telemetry/injuries.ts). */
+  health(max: number): void {
+    const was = this.hurt.hurt;
+    if (this.hurt.health(max) || was !== this.hurt.hurt) this.publish();
+    this.tell();
+  }
+
+  private tell(): void {
+    const line = this.hurt.unexplained();
+    if (line && this.path) this.note(line); // without a log being read there is nothing to miss
   }
 
   onChange(cb: (kit: LiveKit) => void): () => void {
@@ -146,10 +159,11 @@ export class KitStore {
   }
 
   private view(): LiveKit {
-    return { ...kitView(this.reader.kit, this.nameOf), injuries: currentInjuries(this.hurt.injuries, Date.now()) };
+    return { ...kitView(this.reader.kit, this.nameOf), injuries: this.hurt.current() };
   }
 
   private publish(): void {
+    this.tell();
     const next = this.view();
     const text = JSON.stringify(next);
     if (text === this.sent) return;

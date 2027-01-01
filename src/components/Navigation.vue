@@ -328,7 +328,7 @@ const closeMenu = () => {
             class="avatar-line text-[11px] font-medium tracking-widest uppercase"
             :class="isAuthenticated ? 'text-[rgb(99,99,247)]' : (isAuthLoading ? 'text-[#999]' : 'text-[#737373]')"
           >
-            {{ isAuthLoading ? 'LOADING...' : (isAuthenticated ? (rsiMoniker || rsiHandle ? `@${rsiMoniker || rsiHandle}` : 'SIGNED IN') : 'GUEST MODE') }}
+            {{ isAuthLoading ? 'LOADING...' : (isAuthenticated ? (rsiMoniker || rsiHandle ? `@${rsiMoniker || rsiHandle}` : 'SIGNED IN') : 'NOT SIGNED IN') }}
           </span>
         </div>
         <!-- Chevron indicator -->
@@ -487,7 +487,7 @@ const closeMenu = () => {
                   @click="handleCommand('login')"
                   class="action-button login-button"
                 >
-                  Login
+                  Sign in
                 </button>
                 <button 
                   @click="handleRegister"
@@ -503,7 +503,7 @@ const closeMenu = () => {
                 @click="handleCommand('logout')"
                 class="action-button logout-button"
               >
-                Logout
+                Sign out
               </button>
               
               <!-- Close button -->

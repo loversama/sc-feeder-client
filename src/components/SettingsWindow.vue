@@ -430,32 +430,28 @@ onUnmounted(() => {
 // Account Methods - redirect to main app for authentication
 const handleLoginRedirect = async () => {
   try {
-    setStatus('Opening login window...');
     await window.logMonitorApi.authShowLogin();
-    setStatus('Login window opened. Please complete authentication in the popup.');
   } catch (error) {
     console.error('Failed to open login window:', error);
-    setStatus('Error opening login window. Please try using the main application window.');
+    setStatus('The sign-in window did not open.');
   }
 };
 
 const handleLogout = async () => {
      if (!window.logMonitorApi?.authLogout) {
-        setStatus('Logout error: API bridge missing.');
+        setStatus('Signing out did not work.');
         return;
      }
      try {
-        setStatus('Logging out...');
         const success = await window.logMonitorApi.authLogout();
         if (success) {
            await updateAuthStatus();
-           setStatus('Logged out successfully.');
         } else {
-           setStatus('Logout failed.');
+           setStatus('Signing out did not work.');
         }
      } catch (err: any) {
          console.error('Logout IPC error:', err);
-         setStatus('Logout error.');
+         setStatus('Signing out did not work.');
      }
 };
 
@@ -824,16 +820,16 @@ const toggleLaunchOnStartup = async () => {
             <SettingsCard v-else-if="userState.isAuthenticated" title="Signed in" tone="success" anchor="account">
               <template #description>Signed in as <b class="s-strong">{{ userState.displayName || userState.username || 'Unknown' }}</b>. Every VOIDLOG window shares this sign-in.</template>
               <SettingRow label="Sign out" help="Signs out of VOIDLOG.GG in every window.">
-                <el-button type="danger" @click="handleLogout">Log out</el-button>
+                <el-button type="danger" @click="handleLogout">Sign out</el-button>
               </SettingRow>
             </SettingsCard>
 
-            <SettingsCard v-else title="Guest mode" tone="warning" description="You are using VOIDLOG without an account. Sign in to share with your org and see your stats on voidlog.gg." anchor="account">
+            <SettingsCard v-else title="Not signed in" tone="warning" description="You are using VOIDLOG without an account. Sign in to share with your org and see your stats on voidlog.gg." anchor="account">
               <template #action>
                 <el-button type="primary" @click="handleLoginRedirect">Sign in</el-button>
               </template>
-              <SettingRow label="Last known user">
-                <span class="s-mono">{{ userState.lastLoggedInUser || 'None' }}</span>
+              <SettingRow v-if="userState.lastLoggedInUser" label="Last known user">
+                <span class="s-mono">{{ userState.lastLoggedInUser }}</span>
               </SettingRow>
             </SettingsCard>
           </template>

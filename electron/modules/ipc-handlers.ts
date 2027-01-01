@@ -21,6 +21,7 @@ import {
     getSettingsStatus, // Added
     getWebContentStatus, // Added
     closeLoginWindow,
+    closeLoginWindowSoftly,
     createLoginWindow, // Added
     createExternalWebWindow, // Added for external website authentication
     createAuthenticatedWebContentWindow, // Added for WebContentsView authentication
@@ -788,7 +789,9 @@ try {
     });
 
     ipcMain.handle('auth:closeLoginWindow', () => {
-      closeLoginWindow();
+      // signed in: its last words can be read first
+      if (getAuthStatus().isAuthenticated) closeLoginWindowSoftly();
+      else closeLoginWindow();
       return { success: true };
     });
 

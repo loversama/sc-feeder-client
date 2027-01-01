@@ -14,6 +14,9 @@ import * as logger from '../logger';
 import { senderIsOwnPage } from '../site-guard';
 import { pageForDisplays } from '../telemetry/page-ipc';
 import { wornTheme } from '../theme';
+import { changeMarker, listMarkers } from '../location/own-markers';
+import { routeForDisplay, setRouteFromDisplay } from '../location/route-manager';
+import { DisplayActs } from './acts';
 import { DisplayAnswers } from './answers';
 import { DisplayFigure } from './figure';
 import { sessionKeys } from './keys';
@@ -42,6 +45,7 @@ export function registerDisplays(): void {
   const link = new DisplayLink({
     store: new DisplayStore(path.join(app.getPath('userData'), 'displays.json')),
     answers,
+    acts: new DisplayActs({ isSignedIn: () => getAuthStatus().isAuthenticated, route: routeForDisplay, setRoute: setRouteFromDisplay, markers: listMarkers, change: changeMarker }),
     whole: () => {
       const f = pageForDisplays.whole();
       return f && frame(f);
@@ -85,6 +89,11 @@ export function registerDisplays(): void {
   });
   handle('displays:allow', (id) => {
     if (typeof id === 'number') link.allow(id);
+    return link.state();
+  });
+  handle('displays:acts', (to) => {
+    const { id, on } = (to ?? {}) as { id?: unknown; on?: unknown };
+    if (typeof id === 'string') link.setActs(id, on === true);
     return link.state();
   });
   handle('displays:remove', async (id) => {

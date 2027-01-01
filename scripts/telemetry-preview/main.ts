@@ -59,6 +59,8 @@ const PREVIEW_GEAR: LiveGear = {
     undersuit: 'cds_undersuit_01_02_02', backpack: 'cds_combat_medium_backpack_02_01_01', primary1: 'behr_rifle_ballistic_01', sidearm: 'klwe_pistol_energy_01',
   },
 };
+// &mix: armour of all three weights, for the weight tags (the undersuit has none)
+if (q.has('mix')) Object.assign(PREVIEW_GEAR.slots, { helmet: 'basl_combat_heavy_helmet_01_01_01', core: 'cds_combat_medium_core_01_02_01', arms: 'kap_combat_light_arms_01_01_01', legs: 'basl_combat_heavy_legs_01_01_01', backpack: 'cds_combat_light_backpack_01_01_01' });
 // &lastship: a ship you left, on the On foot page (with &kit); &mate: a friend is still in it and shares it
 const LEFT = { class_name: 'RSI_Constellation_Andromeda', name: 'Constellation', health: 0.82, shields: { level: 0.6, faces: [1, 0.7, 0.15, 0.55] }, flight: { state: { is_landed: true }, instruments: {} } };
 const withLast = <T extends { local?: any } | null>(f: T): T =>
@@ -166,10 +168,15 @@ if (q.get('mates')) {
   })));
 }
 const me: Who = { name: 'Me_Test', ...(q.get('aboard') ? { ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'ENGINEER', hp: 100, o2: 100, hull: 0.82, faces: [1, 0.7, 0.15, 0.55] } : { hp: 100, o2: 100 }), orgs: [0, 1, 2] };
+// &hurt=1 the usual two, &hurt=legL,legR these parts (tier 2)
+function hurtParts(): Record<string, number> {
+  const list = q.get('hurt') ?? '1';
+  return list === '1' ? { armL: 1, torso: 2 } : Object.fromEntries(list.split(',').map((p) => [p, 2]));
+}
 // &sheet=cards: one card for every state of the Org and Party tabs (needs &view=org&rich=1)
 function cardSheet(): Who[] {
   const guns = PREVIEW_GEAR;
-  const hurt: LiveGear = { ...PREVIEW_GEAR, injuries: { armL: 2, legR: 1 } };
+  const hurt: LiveGear = { ...PREVIEW_GEAR, injuries: q.get('hurt') ? hurtParts() : { armL: 2, legR: 1 } };
   const vit = { hp: 100, o2: 98, orgs: [0] };
   const ship = (key: string, cls: string, names: string[], cam: boolean): Who[] =>
     names.map((name, i): Who => ({ ...vit, name, ship: cls, key, role: ['PILOT', 'COPILOT', 'TURRET', 'TURRET', 'ENGINEER', 'TURRET'][i], hp: i === 1 ? 46 : 100 - i, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], cam: cam && !i, ...(key === 's3' && !i ? { job: 'Made-up bounty' } : {}) }));
@@ -192,7 +199,7 @@ function cardSheet(): Who[] {
   ];
 }
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const everyone = made ?? (q.get('sheet') === 'cards' ? cardSheet() : [me, ...CREW]);
+const everyone = made ?? (q.get('sheet') === 'cards' ? cardSheet().filter((w) => !q.get('only') || w.name === q.get('only')) : [me, ...CREW]);
 const board = (i: number) => {
   // i < 0: the party's
   const here = rosterMode === 'empty' ? [] : everyone.filter((w) => (i < 0 ? !w.noParty : w.orgs!.some((o) => o % ORGS.length === i)));
@@ -200,7 +207,7 @@ const board = (i: number) => {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', // three guns, the pistol drawn; one gun without a model; armour only
       ...(w.name === 'Me_Test' && !bodies ? { gear: { ...PREVIEW_GEAR, hand: 'sidearm', slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } } : {}),
-      ...(w.name === 'Test_Bo' && !bodies ? { gear: { ...PREVIEW_GEAR, injuries: { armL: 2, legR: 1 }, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
+      ...(w.name === 'Test_Bo' && !bodies ? { gear: { ...PREVIEW_GEAR, injuries: q.get('hurt') ? hurtParts() : { armL: 2, legR: 1 }, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
       ...(w.name === 'Test_Fen' && !q.get('sheet') ? { gear: { slots: { ...PREVIEW_GEAR.slots, primary1: undefined, sidearm: undefined } } } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.gear ? { gear: w.gear } : {}), ...(w.job ? { contract: { name: w.job, objective: 'Made-up objective' } } : {}), ...(w.left ? { lastShip: { shipKey: 'gone', name: w.left, className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       // ?little=1: one shares only the camera, and one ship has no shields
       snapshot: w.silent || (q.get('little') && w.name === 'Test_Ivy') ? {} : {
@@ -281,7 +288,7 @@ function friendJumps() {
     // &end=interrupted|arrived: the jump has just ended
     const end = q.get('end') as 'interrupted' | 'arrived' | null;
     const trip = { stage: end ?? ('travelling' as const), origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };
-    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip });
+    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip, ...(q.has('mix') ? { kit: kitFromGear(PREVIEW_GEAR, previewName) } : {}) });
   };
   setTimeout(send, 50);
   setInterval(send, 1000);
@@ -421,7 +428,7 @@ window.voidlogTelemetry = {
   },
   onPerson: (cb) => ((onPerson = cb), () => {}),
   // ?kit: made-up gear, so that the On foot page takes its own layout
-  kit: async () => (q.get('kit') === 'real' ? longNames(kitFromGear({ ...PREVIEW_GEAR, ...(q.has('hurt') ? { injuries: { armL: 1, torso: 2 } } : {}), ...(q.has('full') ? { slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } : {}), ...(q.get('hand') ? { hand: q.get('hand') as any } : {}) }, previewName)!) : q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
+  kit: async () => (q.get('kit') === 'real' ? longNames(kitFromGear({ ...PREVIEW_GEAR, ...(q.has('hurt') ? { injuries: hurtParts() } : {}), ...(q.has('full') ? { slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } : {}), ...(q.get('hand') ? { hand: q.get('hand') as any } : {}) }, previewName)!) : q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
   // &full: two primaries, as for &kit=real
   lastWorn: async () => (q.has('lastworn') ? { at: Date.now() - 3 * 3600_000, kit: kitFromGear(q.has('full') ? { slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } : PREVIEW_GEAR, previewName)! } : null),
   gear: async (classes: string[]) => {
@@ -437,9 +444,19 @@ window.voidlogTelemetry = {
   setOnTop: async (on) => on,
   onPopoutChanged: () => () => {},
 };
-(window as any).logMonitorApi = { invoke: async () => ({ ok: true }) };
+// user.cfg set by hand (&scene=cfgoff, then the button): write-protected, &cfg=refused, or &cfg=found
+const CFG_FILES = ['LIVE', 'PTU'].map((channel) => ({ channel, active: channel === 'LIVE', path: `C:\\Program Files\\Roberts Space Industries\\StarCitizen\\${channel}\\user.cfg`, exists: channel === 'LIVE' || q.get('cfg') === 'found', readOnly: channel === 'LIVE', enabled: q.get('cfg') === 'found', triggerEnabled: false }));
+(window as any).logMonitorApi = {
+  invoke: async (ch: string) => {
+    if (ch === 'telemetry:cfg-manual') return CFG_FILES;
+    if (ch === 'telemetry:enable-user-cfg') return { ok: true, results: CFG_FILES.map((f) => ({ ...f, changed: false, byHand: 'server.game.telemetry.enabled=1', why: q.get('cfg') ?? 'read-only' })) };
+    return { ok: true };
+  },
+};
 (window as any).__feed = feed;
 
+// &flat=1: 2D, as on a PC that has not switched 3D on
+if (q.has('flat')) (window as any).voidlogLocal3d = { state: async () => ({ on: false }), onState: () => () => {} };
 const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPage.vue');
 // &tile=320x170: the Vitals panel alone in a box of that size, as a small widget.
 const tile = q.get('tile')?.split('x').map(Number);

@@ -441,6 +441,12 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
     out.location = (placed.find((e) => !isJurisdiction(e.location)) ?? placed[0])?.location ?? out.location;
     if (rank(first) === 1) out.playerHandle = first.playerHandle;
   }
+  // The server found the place this PC's log only carried on to be out of date: its word (a planet, a system or none) counts.
+  const settled: any = [incoming, existing].find((e: any) => e.data?.placeSettled);
+  if (settled) {
+    out.location = settled.location;
+    out.data = settled.data;
+  }
   const s1 = existing.metadata?.source;
   const s2 = incoming.metadata?.source;
   out.id = existing.id;

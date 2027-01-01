@@ -2,7 +2,7 @@
 import { app, webContents, type WebContents } from 'electron';
 import * as logger from './logger';
 import { CHECK_MS, createInputWatch, createMemoryGuard, restartWindow, tabName } from './memory-guard';
-import { getTelemetryPopout, openTelemetryPopout } from './telemetry/page-ipc';
+import { getTelemetryPopouts, openTelemetryPopout } from './telemetry/page-ipc';
 
 const MODULE_NAME = 'Memory';
 /** A page stuck in a loop answers nothing. */
@@ -60,8 +60,8 @@ export function startMemoryWatch(): void {
   const guard = createMemoryGuard({
     processes: () => app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, kb: m.memory.workingSetSize, cpu: m.cpu.percentCPUUsage })),
     pages: () => {
-      const popout = getTelemetryPopout()?.webContents.id;
-      return live().map((wc) => ({ pid: wc.getOSProcessId(), page: pageOf(wc), popout: wc.id === popout }));
+      const popouts = getTelemetryPopouts();
+      return live().map((wc) => ({ pid: wc.getOSProcessId(), page: pageOf(wc), window: popouts.find((p) => p.win.webContents.id === wc.id)?.slot ?? 0 }));
     },
     about,
     drawing: () => {
@@ -69,13 +69,13 @@ export function startMemoryWatch(): void {
       return `compositing ${g.gpu_compositing}, rasterization ${g.rasterization}, webgl ${g.webgl}`;
     },
     log: (line) => logger.warn(MODULE_NAME, line),
-    busy: () => {
-      const wc = getTelemetryPopout()?.webContents;
+    busy: (window) => {
+      const wc = getTelemetryPopouts().find((p) => p.slot === window)?.win.webContents;
       return !!wc && !!inputs.get(wc)?.busy();
     },
     // the page keeps its tab and person (they are stored), the window its place
-    restart: async (shared) => {
-      const win = getTelemetryPopout();
+    restart: async (window, shared) => {
+      const win = getTelemetryPopouts().find((p) => p.slot === window)?.win;
       if (!win) return;
       const wc = win.webContents;
       await restartWindow(
@@ -92,7 +92,7 @@ export function startMemoryWatch(): void {
           loaded: (ms) => within(wc, 'did-finish-load', ms),
           reopen: () => {
             win.destroy();
-            openTelemetryPopout();
+            openTelemetryPopout({ slot: window });
           },
         },
         shared,

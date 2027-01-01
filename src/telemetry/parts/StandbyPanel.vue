@@ -2,6 +2,7 @@
 /** What the page shows when there is nothing live: why, and the one thing to do about it. */
 import { computed, ref } from 'vue';
 import ShipScope from './ShipScope.vue';
+import CfgByHand from '../../components/CfgByHand.vue';
 import { agoText, clockTime, eventView, IC, isNoiseEvent } from '../../../shared/telemetry/live-model';
 import { useTelemetry } from '../useTelemetry';
 import { PASSPHRASE_WAITING } from '../../../shared/telemetry/page-types';
@@ -21,10 +22,20 @@ const run = async (fn: () => unknown) => {
   }
 };
 const invoke = (ch: string, ...a: unknown[]) => window.logMonitorApi.invoke(ch, ...a) as Promise<any>;
+/** The instructions for doing it by hand: because the player asked, or because the file was not written. */
+const byHand = ref<{ paths?: string[]; why?: 'read-only' | 'refused' } | null>(null);
 const enableCfg = () =>
   run(async () => {
     const r = await invoke('telemetry:enable-user-cfg');
-    note.value = r?.ok ? 'Done. Now start the game.' : `Could not write the game's settings file: ${r?.error ?? 'unknown error'}`;
+    const not = (r?.results ?? []).filter((x: any) => x.byHand);
+    if (r?.ok && !not.length) note.value = 'Done. Now start the game.';
+    else byHand.value = { paths: r?.ok ? not.map((x: any) => x.path) : undefined, why: !r?.ok || not.some((x: any) => x.why === 'refused') ? 'refused' : 'read-only' };
+  });
+const openByHand = () =>
+  run(async () => {
+    // our own switch: without it the line in the file would change nothing here
+    await invoke('telemetry:set-settings', { telemetryEnabled: true });
+    byHand.value = {};
   });
 /** Game closed: our switch and the game's, in one press. */
 const turnBothOn = async () => {
@@ -93,7 +104,10 @@ const recent = computed(() => events.value.filter((e) => !isNoiseEvent(e) && !/t
 
 <template>
   <div class="sb th-frame" :class="{ quiet: state === 'loading' }">
-    <div class="c">
+    <div v-if="byHand && !person" class="hand">
+      <CfgByHand :key="`${byHand.why}${byHand.paths}`" :paths="byHand.paths" :why="byHand.why" @close="byHand = null" />
+    </div>
+    <div v-else class="c">
       <div class="dial"><ShipScope :hull="null" :shields="null" /><svg class="tl-ic" viewBox="0 0 24 24"><path :d="person ? IC.user : IC.ship" /></svg></div>
       <div class="t">
         <h2 class="th-heading">{{ info.title }}</h2>
@@ -101,6 +115,7 @@ const recent = computed(() => events.value.filter((e) => !isNoiseEvent(e) && !/t
         <p v-if="note" class="note" role="status">{{ note }}</p>
         <p v-if="info.shares" class="who">Your sharing settings stay as they are.</p>
         <button v-if="info.action" type="button" class="go" :disabled="busy" @click="info.action.run()">{{ info.action.label }}</button>
+        <button v-if="!person && frame?.setup.cfgEnabled === false" type="button" class="by" :disabled="busy" @click="openByHand">Set it up by hand</button>
         <div v-if="!person && recent.length" class="last">
           <span class="tl-k">Last session</span>
           <div v-for="e in recent" :key="e.key" :class="e.severity"><time>{{ clockTime(e.at) }}</time><span>{{ e.text }}</span><em>{{ agoText(now, e.at) }} ago</em></div>
@@ -121,6 +136,9 @@ p { margin-top: 8px !important; color: var(--tl-dim); font-size: clamp(13.5px, 1
 .note { color: var(--tl-strong); }
 .who { font-size: 12.5px; }
 .go { display: inline-block; margin-top: 18px !important; padding: 9px 20px !important; background: var(--tl-acc) !important; color: var(--tl-on-acc) !important; font-weight: 700 !important; font-size: 14px !important; }
+.by { display: inline-block; margin: 18px 0 0 12px !important; color: var(--tl-dim) !important; font-size: 13px !important; text-decoration: underline; text-underline-offset: 3px; }
+.by:hover { color: var(--tl-strong) !important; }
+.hand { min-height: 100%; display: grid; grid-template-columns: minmax(0, 76ch); justify-content: center; align-content: center; padding: 16px; }
 .go:hover { background: var(--tl-acc-hi) !important; }
 .go:disabled { opacity: 0.5; cursor: default; }
 .last { margin-top: 28px; border-top: 1px solid var(--tl-line); padding-top: 12px; font-size: 12.5px; }
