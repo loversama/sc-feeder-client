@@ -44,15 +44,21 @@ export function unreadable(data: Uint8Array): boolean {
   return high - low <= ONE_COLOUR || low > WASHED;
 }
 
+/** koffi takes a type's name only once. */
+const named = new WeakSet<object>();
+
 /** `inFront`: the test's own window in its place (a build machine does not let a new window come to the front). */
 export function loadGrab(koffi: any, inFront?: () => number) {
   const user32 = koffi.load('user32.dll'), gdi32 = koffi.load('gdi32.dll');
-  koffi.struct('HUD_RECT', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' });
-  koffi.struct('HUD_POINT', { x: 'int32_t', y: 'int32_t' });
-  koffi.struct('HUD_BITMAPINFOHEADER', {
-    biSize: 'uint32_t', biWidth: 'int32_t', biHeight: 'int32_t', biPlanes: 'uint16_t', biBitCount: 'uint16_t', biCompression: 'uint32_t',
-    biSizeImage: 'uint32_t', biXPelsPerMeter: 'int32_t', biYPelsPerMeter: 'int32_t', biClrUsed: 'uint32_t', biClrImportant: 'uint32_t',
-  });
+  if (!named.has(koffi)) {
+    named.add(koffi);
+    koffi.struct('HUD_RECT', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' });
+    koffi.struct('HUD_POINT', { x: 'int32_t', y: 'int32_t' });
+    koffi.struct('HUD_BITMAPINFOHEADER', {
+      biSize: 'uint32_t', biWidth: 'int32_t', biHeight: 'int32_t', biPlanes: 'uint16_t', biBitCount: 'uint16_t', biCompression: 'uint32_t',
+      biSizeImage: 'uint32_t', biXPelsPerMeter: 'int32_t', biYPelsPerMeter: 'int32_t', biClrUsed: 'uint32_t', biClrImportant: 'uint32_t',
+    });
+  }
 
   const GetForegroundWindow = user32.func('uintptr_t __stdcall GetForegroundWindow()');
   const GetClientRect = user32.func('int __stdcall GetClientRect(uintptr_t hWnd, _Out_ HUD_RECT *rect)');
