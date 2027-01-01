@@ -120,6 +120,7 @@ async function fly(c: Case, seed: number) {
         else reason = 'read well, check waits or refuses';
         reason += ` [${l.kind}]`;
       }
+      if (process.env.ROWS && l && !reason.startsWith('no look')) console.log(`-- ${reason} sure ${l.hud.sure}\n${l.hud.lines.filter((x) => /[0-9?](km|m) /.test(x)).join('\n')}\ntruth ${JSON.stringify(l.root)}`);
       why.set(reason, (why.get(reason) ?? 0) + 1);
     }
   }

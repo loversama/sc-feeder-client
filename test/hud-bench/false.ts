@@ -43,6 +43,7 @@ function disturb(pic: Picture, how: number, rnd: () => number): void {
 let looks = 0, taken = 0, wrong = 0, wrongRead = 0, most = 0;
 const check = new HudCheck();
 for (let run = 0; looks < LOOKS; run++) {
+  if (run % 250 === 0 && run) console.log(`shard ${SHARD} so far: ${looks} looks, ${taken} taken, wrong ${wrong}, wrong rows read ${wrongRead}`);
   const rnd = random(7_000_000 + SHARD * 1_000_000 + run);
   const advance = [6.6, 7.5, 7.5, 11.25][run % 4]!;
   const kind = BACKGROUNDS[(rnd() * BACKGROUNDS.length) | 0]!;
