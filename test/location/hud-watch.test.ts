@@ -368,7 +368,7 @@ test('after a miss the next look is a second later, mostly at the known rows alo
   shown = picture;
   asked.length = 0;
   await go(3000);
-  assert.ok(asked.slice(1).every((a) => !a.only), 'read again: nothing stays limited');
+  assert.ok(asked.slice(3).every((a) => !a.only), 'read again: nothing stays limited');
 });
 
 test('a timer a few ms early still looks once a second', async () => {

@@ -39,6 +39,9 @@ export const LOOK_AGAIN_FOR_MS = 10 * 60_000;
  */
 export const HUD_AGAIN_FOR_MS = 60_000;
 export const HUD_SLOWER_MS = 3000;
+/** The first few looks after a miss come this soon: the ground behind the text has moved on by then. */
+export const HUD_SOON_MS = 500;
+const SOON_LOOKS = 6;
 export const HUD_SLOWER_FOR_MS = 3 * 60_000;
 /** The game's settings file switches the text on and it was not read yet (a bright sky behind it, say): looked for this often. */
 export const HUD_NAMED_MS = 5000;
@@ -209,7 +212,7 @@ export class HudWatch {
       const why = this.#check.why;
       this.#count(now, why === 'one row' || why === 'no row' ? 'row missing' : why === 'first' ? 'waiting for a second' : why === 'too far' ? 'too far from the last' : why);
       // the row is there and could not be read: the same as a miss, looked at again soon
-      if (why === 'one row') this.#misses++;
+      if (why === 'one row' && ++this.#misses <= SOON_LOOKS) this.#nextAt = now + HUD_SOON_MS;
       return;
     }
     this.#count(now, null);
@@ -234,7 +237,7 @@ export class HudWatch {
   #missed(now: number): void {
     this.#misses++;
     const since = this.#textAt === null ? Infinity : now - this.#textAt;
-    if (since < HUD_AGAIN_FOR_MS) return void (this.#nextAt = now + HUD_EVERY_MS);
+    if (since < HUD_AGAIN_FOR_MS) return void (this.#nextAt = now + (this.#misses <= SOON_LOOKS ? HUD_SOON_MS : HUD_EVERY_MS));
     if (since < HUD_SLOWER_FOR_MS) return void (this.#nextAt = now + HUD_SLOWER_MS);
     this.#known = this.#textAt = null;
     this.#searchSince ??= now;

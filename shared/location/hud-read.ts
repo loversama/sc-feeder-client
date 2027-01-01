@@ -11,8 +11,10 @@ export type Picture = { width: number; height: number; data: Uint8Array };
 /** Height of a capital and the step from one character to the next, pixels. */
 export type Cells = { cap: number; advance: number };
 /** What was found last time: the size, and the rows that held what is needed (read straight, without searching). */
+/** What a known row held: the system's position or a planet's. */
+export type Holds = 'system' | 'planet';
 export type Known = Cells & {
-  tops?: [top: number, bottom: number, right: number][];
+  tops?: [top: number, bottom: number, right: number, holds?: Holds][];
   /** From one row to the next, pixels. */
   pitch?: number;
   /** Only the known rows are read: nothing is searched for (processor, while the text can not be read for a moment). */
@@ -470,21 +472,32 @@ function system(rows: string[]): { root: Vec | null; sure: boolean; tail: Loose[
   return { root, sure: !differ && (one ? same : !!joined) && alone <= ONE_SIDED, tail: { text, alone, differ } };
 }
 
-export function parseHud(lines: string[]): Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir' | 'loose'> {
+/** The numbers of a row whose label did not come out: they begin after its colon. Without one, no start is to be had. */
+function tailOf(line: string): string {
+  const at = /[:;] (?=-?[0-9O?]+\.[0-9O?]{2})(?!.*[:;] )/.exec(line);
+  // two blanks in front: completed from the right end if at all, never read as it stands
+  return at ? line.slice(at.index + 1) : `  ${line}`;
+}
+
+/** `holds`: what each row is known to hold from the reading before, whether or not its label comes out this time. */
+export function parseHud(lines: string[], holds: (Holds | undefined)[] = []): Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir' | 'loose'> {
   const out: Pick<Hud, 'root' | 'sure' | 'zones' | 'camDir'> = { root: null, sure: false, zones: [], camDir: null };
   /** Other places whose numbers did not come out. */
   const unread: string[] = [];
   const rows: string[] = [];
-  for (const line of lines) {
+  const place = (tail: string) => {
+    const p = triple(tail);
+    if (p) out.zones.push(p);
+    else unread.push(tail);
+  };
+  for (const [i, line] of lines.entries()) {
     const z = ZONE.exec(line), d = CAM_DIR.exec(line);
-    if (z) {
-      if (SYSTEM.test(z[1])) rows.push(z[2]);
-      else if (!OTHER_FRAME.test(z[1])) {
-        const p = triple(z[2]);
-        if (p) out.zones.push(p);
-        else unread.push(z[2]);
-      }
-    }
+    if (z && SYSTEM.test(z[1])) rows.push(z[2]);
+    else if (z) {
+      if (!OTHER_FRAME.test(z[1])) place(z[2]);
+    // the label did not come out, the row is where it was
+    } else if (holds[i] === 'system' && /[0-9][km]/.test(line)) rows.push(tailOf(line));
+    else if (holds[i] === 'planet' && /[0-9][km]/.test(line)) place(tailOf(line));
     if (d) out.camDir = [number(d[1]), number(d[2]), number(d[3])];
   }
   const { root, sure, tail } = system(rows);
@@ -516,7 +529,8 @@ function straight(pic: Picture, known: Known, shift = 0): Hud | null {
     seen.set(key, { pixels: pixels.slice(), text });
     return text;
   });
-  return { ...parseHud(lines), lines, cells: known };
+  // moved by whole rows, what each held says nothing
+  return { ...parseHud(lines, shift ? [] : known.tops.map((t) => t[3])), lines, cells: known };
 }
 
 /** Everything searched: the rows by `ink`, then each read. `known`: the size, when already measured. */
@@ -525,19 +539,20 @@ function search(pic: Picture, ink: Uint8Array, known: Known | null): Hud | null 
   if (!rows.length) return null;
   const cells = known ?? measure(pic, ink, rows);
   if (!cells) return null;
-  const lines: string[] = [], tops: [number, number, number][] = [];
+  const lines: string[] = [], tops: NonNullable<Known['tops']> = [];
   /** Where the system's rows are. */
-  const own: [number, number, number][] = [];
+  const own: NonNullable<Known['tops']> = [];
   for (const band of rows) {
     const text = readRow(pic, band, cells);
     if (!text) continue;
     lines.push(text);
     // the rows with a position or the camera's direction are all the next reading looks at (processor)
     const z = ZONE.exec(text), p = z && triple(z[2]);
-    if (z && SYSTEM.test(z[1])) own.push([band.top, band.bottom, band.right]);
+    const holds: Holds | undefined = z && SYSTEM.test(z[1]) ? 'system' : p && Math.hypot(p.x, p.y, p.z) > 50_000 && !OTHER_FRAME.test(z![1]) ? 'planet' : undefined;
+    if (holds === 'system') own.push([band.top, band.bottom, band.right, holds]);
     // of the places only the large ones: a planet's row is tens of kilometres from its centre or more
     // and those whose numbers did not come out this time: the next look may read them
-    if (CAM_DIR.test(text) || (z && (SYSTEM.test(z[1]) || !p || Math.hypot(p.x, p.y, p.z) > 50_000))) tops.push([band.top, band.bottom, band.right]);
+    if (CAM_DIR.test(text) || (z && (SYSTEM.test(z[1]) || !p || Math.hypot(p.x, p.y, p.z) > 50_000))) tops.push([band.top, band.bottom, band.right, holds]);
   }
   const steps = rows.slice(1).map((r, i) => r.top - rows[i].top).filter((d) => d > cells.cap && d < cells.cap * 3).sort((a, b) => a - b);
   const pitch = steps[steps.length >> 1] ?? known?.pitch;
@@ -564,7 +579,7 @@ export function readHud(pic: Picture, known: Known | null = null): Hud {
       for (const n of [1, -1, 2, -2]) {
         const moved = straight(pic, known, n * known.pitch);
         if (moved?.root) {
-          const tops = known.tops!.map(([t, b, r]): [number, number, number] => [t + n * known.pitch!, b + n * known.pitch!, r]);
+          const tops = known.tops!.map(([t, b, r, h]): NonNullable<Known['tops']>[number] => [t + n * known.pitch!, b + n * known.pitch!, r, h]);
           return { ...moved, cells: { ...known, only: false, tops } };
         }
       }
