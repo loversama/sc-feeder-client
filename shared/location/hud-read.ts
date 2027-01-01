@@ -459,17 +459,17 @@ function overlay(rows: string[]): { text: string; alone: number; differ: boolean
  */
 function system(rows: string[]): { root: Vec | null; sure: boolean; tail: Loose['root'] } {
   const whole = rows.map(triple).filter((p) => !!p);
-  if (rows.length < 2) return { root: whole[0] ?? null, sure: false, tail: rows.length ? { text: rows[0]!, alone: Infinity, differ: false } : null };
+  if (rows.length < 2) return { root: whole[0] ?? null, sure: false, tail: rows.length ? { text: rows[0]!, alone: Infinity, differ: false, rows: [] } : null };
   const [one, two] = whole;
   if (two) {
     const same = one!.x === two.x && one!.y === two.y && one!.z === two.z;
-    return { root: same ? one! : null, sure: same, tail: same ? null : overlay(rows) };
+    return { root: same ? one! : null, sure: same, tail: same ? null : { ...overlay(rows), rows } };
   }
   const { text, alone, differ } = overlay(rows);
   const joined = triple(text);
   const same = !!one && !!joined && joined.x === one.x && joined.y === one.y && joined.z === one.z;
   const root = one ?? joined;
-  return { root, sure: !differ && (one ? same : !!joined) && alone <= ONE_SIDED, tail: { text, alone, differ } };
+  return { root, sure: !differ && (one ? same : !!joined) && alone <= ONE_SIDED, tail: { text, alone, differ, rows } };
 }
 
 /** The numbers of a row whose label did not come out: they begin after its colon. Without one, no start is to be had. */

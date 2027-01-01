@@ -6,7 +6,8 @@
 import type { Vec } from './geo';
 
 /** Rows as read: characters after `Pos:`, `?` where one could not be made out. */
-export type Loose = { root: { text: string; alone: number; differ: boolean } | null };
+/** `text`: the two printings laid over each other; `rows`: each as it came out; `alone`: digits only one gave. */
+export type Loose = { root: { text: string; alone: number; differ: boolean; rows: string[] } | null };
 
 /** A digit worth this many metres or less is taken as 5 when it is unreadable. */
 const SMALL_M = 1;
@@ -33,7 +34,8 @@ function one(read: string, was: number, reach: number): { value: number; filled:
   for (let i = 0; i < like.length - unit; i++) {
     const want = like[i]!, got = read[i]!;
     if (!isDigit(want)) {
-      if (got !== want && got !== '?') return null;
+      // the sign stands alone before the digits: something else read there is scenery, not another number
+      if (got !== want && got !== '?' && !(want === '-' && isDigit(got))) return null;
       continue;
     }
     all++;
@@ -76,7 +78,8 @@ export function fill(text: string, was: Vec, reach: number): { p: Vec; filled: b
     filled ||= got.filled;
     end -= length;
     // one cell between two numbers
-    if (axis !== 'x' && text[end - 1] !== ' ' && text[end - 1] !== '?') return null;
+    const between = text[end - 1] ?? '';
+    if (axis !== 'x' && between !== ' ' && between !== '?' && !isDigit(between)) return null;
     end--;
   }
   return { p, filled };

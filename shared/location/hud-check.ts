@@ -120,12 +120,14 @@ export class HudCheck {
             const r = Math.hypot(was.x, was.y, was.z);
             was = pointOf(body, { lat: deg(Math.asin(was.z / r)), lon: deg(Math.atan2(was.y, was.x)), height: r - body.radius }, at);
           }
-          const got = fill(text.text, was, on.reach);
-          // alone it decides (no planet's row) only when both printings vouch for it
-          if (got && (!root || distance(got.p, root) < 1)) {
+          // the two laid over each other, and each by itself (junk of one does not spoil the other): all must agree
+          const found = [text.text, ...text.rows].map((t) => fill(t, was, on.reach)).filter((f) => !!f);
+          const got = found[0];
+          // alone it decides (no planet's row) only when the two printings nowhere say different digits
+          if (got && found.every((f) => distance(f.p, got.p) < 1) && (!root || distance(got.p, root) < 1)) {
             root = got.p;
-            if (got.filled) within = FILLED_M;
-            sure = !text.differ && text.alone <= 2;
+            if (found.every((f) => f.filled)) within = FILLED_M;
+            sure = !text.differ;
           }
         }
       }

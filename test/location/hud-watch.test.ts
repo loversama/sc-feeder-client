@@ -436,7 +436,7 @@ test('with nothing carried only rows that agree digit for digit count', () => {
   const c = new HudCheck();
   const space = (x: number, sure: boolean) => ({ root: { x, y: 9e11, z: 0 }, sure, zones: [] });
   for (const ms of [0, 1000, 2000]) assert.equal(c.accept(space(1000, false), ms, 100, body.system), null);
-  assert.equal(c.accept({ ...space(1000, true), loose: { root: { text: '', alone: 1, differ: false } } }, 3000, 100, body.system), null, 'made up of two');
+  assert.equal(c.accept({ ...space(1000, true), loose: { root: { text: '', alone: 1, differ: false, rows: [] } } }, 3000, 100, body.system), null, 'made up of two');
   assert.equal(c.accept(space(1000, true), 4000, 100, body.system), null);
   assert.ok(c.accept(space(1050, true), 5000, 100, body.system));
   c.forget();
