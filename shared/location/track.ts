@@ -105,7 +105,7 @@ export function fitWay(fixes: TrackFix[], speed: number): Way | null | undefined
       const b = times(f.c[1]!, 1 / arc), long = size(b);
       // a metre flown moves the ship at most a metre; much less, and it did not go one way (of two readings alone
       // nothing else shows a bend, so they must agree better)
-      if (long < ((globalThis as any).P?.[order === 2 ? 'lmin' : 'qmin'] ?? 0.6) || long > 1.35) continue;
+      if (long < (n === 2 ? 0.9 : 0.6) || long > 1.35) continue;
       const own = (Math.max(noise, f.rms) ** 2 * f.inv[1]![1]!) / arc ** 2;
       // a straight line takes a bend for its direction at the middle of the stretch
       const missed = order === 2 ? ((bend * arc) / 2) ** 2 : ((bend * arc) / 6) ** 2;
