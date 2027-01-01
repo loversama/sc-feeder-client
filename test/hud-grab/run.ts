@@ -101,6 +101,15 @@ async function main() {
   over.showInactive();
   over.moveTop();
   await new Promise((r) => setTimeout(r, 500));
+  // the build machine's own windows above ours, also those nothing is seen of: put away, only there
+  const next = desk.func('uintptr_t __stdcall GetWindow(uintptr_t hWnd, uint32_t which)');
+  const overAt = Number(over.getNativeWindowHandle().readBigUInt64LE());
+  for (let w = Number(next(own, 3)), i = 0; process.env.CI && w && i < 1000; i++) {
+    const up = Number(next(w, 3));
+    if (w !== overAt) show(w, 0);
+    w = up;
+  }
+  await new Promise((r) => setTimeout(r, 500));
   if (visible) {
     const free = behind.grab(own);
     check(typeof free === 'object' && !!free, 'not in front, another window clear of the corner: copied', String(typeof free === 'object' ? '' : free));
