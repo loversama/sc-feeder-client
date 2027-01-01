@@ -383,15 +383,15 @@ onUnmounted(() => clearInterval(timer));
       <SettingRow v-if="settings.compassOverlay" label="Show mission goals on the compass">
         <el-switch :model-value="settings.missionGoals" aria-label="Show mission goals on the compass" @change="(v: boolean) => save({ missionGoals: v })" />
       </SettingRow>
-      <SettingRow v-if="settings.compassOverlay" label="Show your map markers on the compass">
+      <SettingRow v-if="settings.compassOverlay" label="Show your map markers on the compass" help="Yours and those shared with you: on a planet or moon those there, in space those left in space.">
         <el-switch :model-value="settings.compassMarkers" aria-label="Show your map markers on the compass" @change="(v: boolean) => save({ compassMarkers: v })" />
       </SettingRow>
-      <SettingRow v-if="settings.compassOverlay" label="Places on the compass" help="The nearest ones on your planet or moon.">
+      <SettingRow v-if="settings.compassOverlay" label="Places on the compass" help="The nearest ones on your planet or moon, and in space the nearest stations. Out in space planets, moons and jump gates are always there.">
         <el-select :model-value="settings.compassPlaces" aria-label="Places on the compass" style="width: 140px" @change="(v: number) => save({ compassPlaces: v })">
           <el-option v-for="n in [0, 1, 3, 5]" :key="n" :label="n ? String(n) : 'None'" :value="n" />
         </el-select>
       </SettingRow>
-      <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
+      <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass" help="The nearest five in your system who share their position with the org.">
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
       </SettingRow>
       <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>

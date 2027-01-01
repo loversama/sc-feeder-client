@@ -13,8 +13,8 @@ export type CompassMarker = {
   bearing: number;
   /** Metres. */
   distance: number;
-  /** `route` and `marker` are not on the strip yet: room for the map's own markers. */
-  kind: 'party' | 'org' | 'mission' | 'place' | 'route' | 'marker';
+  /** `planet`, `moon` and `gate` are the background: what is in the sky. */
+  kind: 'party' | 'org' | 'mission' | 'place' | 'route' | 'marker' | 'planet' | 'moon' | 'gate';
   /** One of the two positions is an estimate. */
   approx?: boolean;
   /** No news for a while: drawn grey. */
@@ -49,19 +49,23 @@ export type CompassState = { strip: StripKind; heading: number; markers: Compass
   /** In open space: which way the numbers run, and where the star is seen (`bearing` as a mark's). */
   scale?: Scale;
   sun?: { bearing: number; el: number } | null;
+  /** So near that its rounded position says no way there: how far, and nothing about where. */
+  here?: { key: string; label: string; kind: CompassMarker['kind']; distance: number }[];
 };
 
 export const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const cardinal = (deg: number) => CARDINALS[Math.round(mod(deg, 360) / 45) % 8];
 
-/** At most this many people at once. */
-export const PEOPLE_MAX = 6;
-/** And in the list. */
-export const LIST_MAX = 4;
+/** Everybody of the party has a mark; of the org and of your map markers at most the nearest this many. */
+export const ORG_MAX = 5;
+export const OWN_MAX = 5;
+/** Rows of the list that stands where there is no strip. */
+export const LIST_MAX = 7;
 /** Mission goals at once, nearest first; people and the route's target come before them. */
 export const GOALS_MAX = 3;
 /** Who gets room first. */
-export const KIND_RANK: Record<CompassMarker['kind'], number> = { route: 0, party: 1, org: 2, mission: 3, marker: 4, place: 5 };
+export const KIND_RANK: Record<CompassMarker['kind'], number> = { route: 0, party: 1, org: 2, mission: 3, marker: 4, planet: 5, moon: 5, gate: 5, place: 6 };
+export const isBackground = (kind: CompassMarker['kind']) => kind === 'planet' || kind === 'moon' || kind === 'gate';
 
 export type Tick = { deg: number; x: number; label: string; major: boolean };
 /**
@@ -127,7 +131,7 @@ const x = (heading: number, bearing: number, view: number) => {
   return { x: off === 0 ? 0.5 + d / view : off < 0 ? 0 : 1, off };
 };
 
-const countsWith = (m: CompassMarker, on: CompassMarker) => m.kind !== 'place' && (m.kind === 'mission') === (on.kind === 'mission');
+const countsWith = (m: CompassMarker, on: CompassMarker) => m.kind !== 'place' && (m.kind === 'mission') === (on.kind === 'mission') && isBackground(m.kind) === isBackground(on.kind);
 
 /**
  * Markers that would lie on each other (also the ones waiting at the same edge) become one: the first in rank and
@@ -158,7 +162,7 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
   const out: Placed[] = [];
   /** The room for a mark's words: the whole name if there is room for it, else shorter ones. */
   const words = (m: Placed, label: string): boolean => {
-    const person = m.kind !== 'place';
+    const person = m.kind !== 'place' && !isBackground(m.kind);
     const short = person ? cutName(label, NAME_MAX) : shortName(label);
     for (const cut of [...(label.length <= (m.kind === 'mission' ? GOAL_NAME_MAX : WHOLE_NAME_MAX) ? [label] : []), short, ...(person ? [cutName(label, NAME_MIN)] : [])]) {
       const name = markerName(m, cut);
@@ -176,6 +180,8 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
   };
   // joined markers come in rank order: that is the order they get room in
   for (const marker of joinMarkers(heading, markers, view)) {
+    // the background waits for the view to turn to it: no arrow at an edge
+    if (isBackground(marker.kind) && x(heading, marker.bearing, view).off) continue;
     const m: Placed = { ...marker, ...x(heading, marker.bearing, view), text: markerFar(marker), name: markerName(marker), row: -1 };
     if (words(m, marker.label)) {
       out.push(m);

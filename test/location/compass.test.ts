@@ -120,14 +120,14 @@ const nose = (heading: number): Direction => ({ strip: 'nose', heading });
 const none: Direction = { strip: 'none', heading: 0 };
 
 test('near a planet: a strip, with 0, 1, 6 and 12 people', () => {
-  for (const [n, shown, more] of [[0, 0, 0], [1, 1, 0], [6, 6, 0], [12, 6, 6]]) {
+  for (const [n, shown, more] of [[0, 0, 0], [1, 1, 0], [6, 6, 0], [12, 12, 0]]) {
     const s = compassState(nose(90), me(), null, many(n), NOW);
     assert.deepEqual([s.strip, s.heading, s.markers.length, s.more], ['nose', 90, shown, more], `${n} people`);
   }
 });
 
 test('with no direction the strip rests and a list says where, by compass direction on a planet', () => {
-  for (const [n, shown, more] of [[0, 0, 0], [1, 1, 0], [6, 4, 2], [12, 4, 8]]) {
+  for (const [n, shown, more] of [[0, 0, 0], [1, 1, 0], [6, 6, 0], [12, 7, 5]]) {
     const s = compassState(none, me(), null, many(n), NOW);
     assert.deepEqual([s.strip, s.heading, s.markers.length, s.more], ['none', 0, shown, more]);
   }
@@ -168,7 +168,7 @@ test('before your own position is known the strip stands without marks', () => {
 test('the nearest place takes a mark only when one is free', () => {
   const near = me({ near: { id: 'x', name: 'Test Outpost', distance: 5000, bearing: 10 } });
   assert.deepEqual(compassState(nose(0), near, null, many(1), NOW).markers.map((m) => m.kind), ['party', 'place']);
-  assert.equal(compassState(nose(0), near, null, many(6), NOW).markers.length, 6);
+  assert.equal(compassState(nose(0), near, null, many(6), NOW).markers.length, 7, 'everybody of the party, and the place');
 });
 
 const moonR = bodyById('daymar')!.radius;
@@ -269,7 +269,7 @@ test('out of the seat of a ship under way: no walked direction while aboard it',
   assert.equal(foot(31_000, 80, false), 'walked', 'off the ship');
 });
 
-test('mission goals: the three nearest on your own body, after the people, only where there is room', () => {
+test('mission goals: the three nearest on your own body, after the people', () => {
   const goal = (key: string, north: number, bodyId = 'daymar', more = 0) => ({ key, name: `Goal ${key}`, action: null, system: 'stanton', bodyId, ...step({ lat: 0, lon: 0 }, 0, north, moonR), height: 0, more });
   const goals = [goal('far', 4000), goal('near', 500, 'daymar', 2), goal('mid', 1000), goal('farthest', 9000), goal('other', 10, 'cellin')];
   const on = me({ bodyId: 'daymar', lat: 0, lon: 0, height: 0, near: null });
@@ -278,8 +278,7 @@ test('mission goals: the three nearest on your own body, after the people, only 
   assert.equal(marks[0].approx, false);
   assert.equal(compassState(nose(0), { ...on, error: 16_000 }, null, [], NOW, goals).markers[0].approx, true, 'your own position is not sure');
   const full = compassState(nose(0), on, null, many(6), NOW, goals);
-  assert.deepEqual([full.markers.filter((m) => m.kind === 'mission').length, full.more], [0, 0], 'people come first');
-  assert.equal(compassState(nose(0), on, null, many(4), NOW, goals).markers.filter((m) => m.kind === 'mission').length, 2);
+  assert.deepEqual([full.markers.map((m) => m.kind).join(), full.more], ['party,party,party,party,party,party,mission,mission,mission', 0], 'people come first');
 });
 
 test('a goal under a person is not counted as one more person', () => {
@@ -377,7 +376,7 @@ test('the camera\'s direction, read off the screen: on foot and where the ship g
   assert.ok(next.heading > 80 && next.heading < 120, 'glides between two looks');
 });
 
-test('own markers: placed from the account list, within a million miles, three at most, after goals', () => {
+test('own markers: placed from the account list, those of the planet one is on, five at most, after goals', () => {
   const body = bodyById('daymar')!;
   const spot = (lat: number, lon: number) => ({ system: body.system, body: 'daymar', lat, lon });
   const list = ownMarkers({
@@ -392,7 +391,7 @@ test('own markers: placed from the account list, within a million miles, three a
   assert.deepEqual(list.map((m) => m.name), ['Your ship', 'Spot 1', 'Spot 2', 'Spot 3', 'Spot 4', 'Far away', 'Elsewhere']);
   const me = { system: body.system, bodyId: 'daymar', lat: 0, lon: 0, height: 0, error: 0, estimate: false } as LivePosition;
   const marks = ownMarks(me, null, list, 1000);
-  assert.deepEqual(marks.map((m) => [m.label, m.kind]), [['Your ship', 'marker'], ['Spot 1', 'marker'], ['Spot 2', 'marker']]);
+  assert.deepEqual(marks.map((m) => [m.label, m.kind]), [['Your ship', 'marker'], ...[1, 2, 3, 4].map((n) => [`Spot ${n}`, 'marker'])], 'the one out in space is not on this moon');
   assert.equal(Math.round(marks[1].bearing), 90);
   const state = compassState({ strip: 'nose', heading: 90 }, me, null, [], 1000, [], list);
   assert.deepEqual(state.markers.slice(0, 3).map((m) => m.label), ['Your ship', 'Spot 1', 'Spot 2']);
@@ -485,9 +484,9 @@ test('places take the room that is left, and the nearest always has a spot', () 
   const places = [at('a', 500), at('b', 900), at('c', 1500)];
   const kinds = (n: number, list = places) => compassState(way, me, null, people.slice(0, n), 1000, [], [], list).markers.map((m) => m.kind[1] === 'a' ? 'P' : 'L').join('');
   assert.equal(kinds(2), 'PPLLL');
-  assert.equal(kinds(7), 'PPPPPL');
-  assert.equal(kinds(7, []), 'PPPPPP');
-  assert.equal(compassState(way, me, null, people, 1000, [], [], places).more, 2);
+  assert.equal(kinds(7), 'PPPPPPPLLL');
+  assert.equal(kinds(7, []), 'PPPPPPP');
+  assert.equal(compassState(way, me, null, people, 1000, [], [], places).more, 0);
 });
 
 test('of two places close together the nearer one has the first row for its name, and names never cover each other', () => {

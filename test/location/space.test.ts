@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { basisOf, basisOfCourse, elText, planeBearing, say, scaleOf, seenFrom, toward } from '../../shared/location/space';
 import { forwardOf } from '../../shared/location/hud-view';
-import { inSpace, markerFar, ticks } from '../../shared/location/compass';
-import { courseOf, EASE_MS, SpaceMarks, SpaceView } from '../../electron/modules/location/compass-space';
-import { StripGate, compassFrame } from '../../electron/modules/location/compass-state';
-import { placesFrom, spacePlaces } from '../../shared/location/space-places';
+import { inSpace, markerFar, place, ticks, type CompassMarker } from '../../shared/location/compass';
+import { courseOf, EASE_MS, skyMarks, SpaceMarks, SpaceView } from '../../electron/modules/location/compass-space';
+import { StripGate, compassFrame, compassState, type OtherPosition } from '../../electron/modules/location/compass-state';
+import { defaultPlaces, highUp, nearPlanet, placesFrom, planetOf, planetReach, spacePlaces, GATE_NEAR_M, type SpacePlace } from '../../shared/location/space-places';
 import type { LivePosition } from '../../shared/location/carry';
-import { wrap180, type Vec } from '../../shared/location/geo';
+import { bearing as bearing2, bodyById, pointOf, spotOn, wrap180, type Vec } from '../../shared/location/geo';
 
 const AT: Vec = { x: 0, y: -1_000_000, z: 0 };
 const from = (x: number, y: number, z: number): Vec => ({ x: AT.x + x, y: AT.y + y, z: AT.z + z });
@@ -174,12 +174,14 @@ test('the window shows the strip in space as it does with a ship\'s heading, and
   const look = (now: number, draw = () => state) => compassFrame(gate, { on: true, now, seen: { moment, aboard: true, heading: null, quantum: false, screen: true, draw } });
   assert.equal(look(0), null);
   assert.equal(look(2500)!.strip, 'space', 'no ship\'s heading is needed for it');
-  const none = () => ({ strip: 'none' as const, heading: 0, markers: [{ key: 'x', label: 'x', kind: 'party' as const, bearing: 0, distance: 1 }], more: 0 });
+  const still = (key: string) => () => ({ strip: 'none' as const, heading: 0, markers: [{ key, label: key, kind: 'party' as const, bearing: 0, distance: 1 }], more: 0 });
+  const none = still('Test_Ava');
   look(3000, none);
   const held = look(9000, none)!;
   assert.equal(held.strip, 'space');
   assert.equal(held.markers[0]!.label, 'Test_Ava', 'the marks stay where they were seen');
   assert.equal(held.held, true);
+  assert.deepEqual(look(9500, still('Test_Bo'))!.markers, [], 'somebody who stops sharing is gone at once, held or not');
 });
 
 // its class names are the strip's too: one unscoped `.tick` moved the plain strip's scale 20 px to the left
@@ -201,18 +203,18 @@ test('places in space: planets, moons, stations and gateways, nearest first, one
   const tressler = all.find((p) => p.name === 'Port Tressler')!, micro = all.find((p) => p.name === 'microTech')!;
   near(Math.hypot(tressler.at.x - micro.at.x, tressler.at.y - micro.at.y, tressler.at.z - micro.at.z) / 1000, 1126);
   assert.ok(!names.some((n) => /-L\d$/.test(n)), 'a bare Lagrange point is no station');
-  const ahead = (id: string, metres: number, off = 0, rough = false) => ({ id, name: id, at: from(Math.sin(off * Math.PI / 180) * metres, Math.cos(off * Math.PI / 180) * metres, 0), rough });
+  const ahead = (id: string, metres: number, off = 0, rough = false) => ({ id, name: id, kind: 'station' as const, at: from(Math.sin(off * Math.PI / 180) * metres, Math.cos(off * Math.PI / 180) * metres, 0), rough, blur: rough ? 1e8 : 2000 });
   const seen = placesFrom(AT, [ahead('far', 9e9, 2), ahead('near', 1e9), ahead('aside', 5e9, 40), ahead('here', 900), ahead('close rough', 5e7, 90, true)]);
   assert.deepEqual(seen.map((p) => p.id), ['near', 'aside']);
 });
 
 test('with no direction the names and distances are a list, after the people, and a kept spot for a place', () => {
   const marks = new SpaceMarks();
-  const people = ['Test_Ava', 'Test_Bo', 'Test_Cy', 'Test_Dee', 'Test_Eli'].map((n, i) => friend(n, from((i + 1) * 1000, 0, 0)));
-  const state = marks.next(null, me, AT, people, [], [], 0, [{ id: 'p', name: 'Test Station', at: from(0, 5e9, 0) }]);
+  const people = ['Test_Ava', 'Test_Bo', 'Test_Cy', 'Test_Dee', 'Test_Eli', 'Test_Fay', 'Test_Gus', 'Test_Hal'].map((n, i) => friend(n, from((i + 1) * 1000, 0, 0)));
+  const state = marks.next(null, me, AT, people, [], [], 0, [{ id: 'p', name: 'Test Station', kind: 'station', at: from(0, 5e9, 0), blur: 2000 }]);
   assert.equal(state.list, true);
   assert.equal(state.strip, 'none');
-  assert.deepEqual(state.markers.map((m) => m.label), ['Test_Ava', 'Test_Bo', 'Test_Cy', 'Test Station']);
+  assert.deepEqual(state.markers.map((m) => m.label), ['Test_Ava', 'Test_Bo', 'Test_Cy', 'Test_Dee', 'Test_Eli', 'Test_Fay', 'Test Station']);
   assert.equal(state.more, 2);
   assert.ok(state.markers.every((m) => m.bearing === 0 && m.el === undefined && !m.behind));
 });
@@ -228,4 +230,143 @@ test('the list comes after a short wait, stays until the strip is there, and goe
   assert.equal(gate.look(list, 6000)!.strip, 'space', 'the strip is held first');
   assert.equal(gate.look(list, 30_000)!.list, true);
   assert.equal(gate.look({ strip: 'none', heading: 0, markers: [], more: 0 }, 31_000, true, true, true), null);
+});
+
+const apart = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const person = (name: string, x: Partial<OtherPosition>): OtherPosition => ({ key: name, name, kind: 'party', system: 'stanton', bodyId: null, lat: 0, lon: 0, height: 0, estimate: false, stale: false, ...x });
+const mark = (name: string, x: { bodyId?: string; space?: Vec; system?: string }) => ({ key: name, name, system: 'stanton', bodyId: null, lat: 0, lon: 0, height: 0, ...x });
+const labels = (list: { name: string }[] | { label: string }[]) => (list as { name?: string; label?: string }[]).map((p) => p.name ?? p.label).sort();
+const named = (ms: CompassMarker[], kind: CompassMarker['kind']) => ms.filter((m) => m.kind === kind).map((m) => m.label);
+const ahead = new SpaceView().next([0, 0, 0], null, AT, 0)!;
+
+const out = new SpaceView().next([0, 0, 0], null, AT, 0)!;
+const station = (system: string, id: string) => spacePlaces(system, 0).find((p) => p.id === id)!;
+
+test('the party anywhere in the system, on a body, at a station or out there, always with its distance', () => {
+  const moon = bodyById('daymar')!;
+  const tressler = station('stanton', 'port-tressler').at;
+  const party = [person('Test_Moon', { bodyId: 'daymar', lat: 10, lon: 20 }), person('Test_Dock', { space: tressler }), person('Test_Space', { space: from(5e6, 0, 0) }), person('Test_Gone', { system: 'pyro', space: AT })];
+  const state = new SpaceMarks().next(out, me, AT, party, [], [], 0);
+  assert.deepEqual(labels(state.markers), ['Test_Dock', 'Test_Moon', 'Test_Space']);
+  near(state.markers.find((m) => m.label === 'Test_Moon')!.distance / 1000, apart(AT, pointOf(moon, { lat: 10, lon: 20, height: 0 }, 0)) / 1000);
+  // and from another planet
+  const on: LivePosition = { ...me, bodyId: 'hurston', height: 100 };
+  const here = pointOf(bodyById('hurston')!, on, 0);
+  const ground = compassState({ strip: 'nose', heading: 0 }, on, here, party, 0);
+  assert.deepEqual(labels(ground.markers), ['Test_Dock', 'Test_Moon', 'Test_Space']);
+  near(ground.markers.find((m) => m.label === 'Test_Space')!.distance / 1e6, apart(here, from(5e6, 0, 0)) / 1e6);
+});
+
+const crowd = () => [
+  ...[1, 2, 3, 4].map((n) => person(`Test_P${n}`, { space: from(n * 1e6, 3e6, 0) })),
+  ...Array.from({ length: 12 }, (_, i) => person(`Test_O${i + 1}`, { kind: 'org', space: from(-(i + 1) * 1e6, 3e6, 0) })),
+];
+const eight = () => Array.from({ length: 8 }, (_, i) => mark(`Mark ${i + 1}`, { space: from((i + 1) * 1e7, 1e7, 0) }));
+
+test('crowded: all of the party, the nearest five of the org, the nearest five markers', () => {
+  const state = new SpaceMarks().next(out, me, AT, crowd().reverse(), [], eight().reverse(), 0);
+  assert.deepEqual(named(state.markers, 'party'), ['Test_P1', 'Test_P2', 'Test_P3', 'Test_P4']);
+  assert.deepEqual(named(state.markers, 'org'), ['Test_O1', 'Test_O2', 'Test_O3', 'Test_O4', 'Test_O5']);
+  assert.deepEqual(named(state.markers, 'marker'), ['Mark 1', 'Mark 2', 'Mark 3', 'Mark 4', 'Mark 5']);
+  assert.equal(state.more, 7);
+});
+
+test('markers out in space: those left out there, anywhere in the system, nearest first, the automatic ones too', () => {
+  const own = [mark('Far wreck', { space: from(3e10, 0, 0) }), mark('Your ship', { space: from(1e6, 0, 0) }), mark('Camp', { bodyId: 'daymar' }), mark('Other system', { system: 'pyro', space: AT })];
+  const state = new SpaceMarks().next(out, me, AT, [], [], own, 0);
+  assert.deepEqual(state.markers.map((m) => m.label), ['Your ship', 'Far wreck']);
+});
+
+test('far from any planet: the planets and the jump gates; a station and no moon', () => {
+  const list = (system: string) => defaultPlaces(spacePlaces(system, 0), null);
+  assert.deepEqual(labels(list('stanton')), ['ArcCorp', 'Crusader', 'Hurston', 'Nyx Gateway', 'Pyro Gateway', 'Terra Gateway', 'microTech']);
+  assert.deepEqual(labels(list('pyro')), ['Bloom', 'Monox', 'Nyx Gateway', 'Pyro I', 'Pyro V', 'Stanton Gateway', 'Terminus']);
+  assert.deepEqual(labels(list('nyx')), ['Nyx I', 'Nyx II', 'Nyx III', 'Pyro Gateway', 'Stanton Gateway']);
+  // a planet the route goes to stays also where the others drop out
+  assert.ok(labels(defaultPlaces(spacePlaces('stanton', 0), 'hurston', null, 'microTech')).includes('microTech'));
+});
+
+test('near a planet or one of its moons: it, all its moons and the gates', () => {
+  const near = (system: string, at: Vec) => {
+    const places = spacePlaces(system, 0);
+    const planet = nearPlanet(places, at, null);
+    return [planet, labels(defaultPlaces(places, planet).filter((p) => p.kind !== 'gate'))];
+  };
+  const beside = (id: string, metres: number): Vec => ({ ...bodyById(id)!.centre, z: metres });
+  assert.deepEqual(near('stanton', beside('hurston', 5e6)), ['hurston', ['Aberdeen', 'Arial', 'Hurston', 'Ita', 'Magda']]);
+  assert.deepEqual(near('stanton', beside('arial', 1e6)), ['hurston', ['Aberdeen', 'Arial', 'Hurston', 'Ita', 'Magda']]);
+  assert.deepEqual(near('stanton', beside('wala', 1e6)), ['arccorp', ['ArcCorp', 'Lyria', 'Wala']]);
+  assert.deepEqual(near('stanton', beside('yela', 1e6)), ['crusader', ['Cellin', 'Crusader', 'Daymar', 'Yela']]);
+  assert.deepEqual(near('stanton', beside('clio', 1e6)), ['microtech', ['Calliope', 'Clio', 'Euterpe', 'microTech']]);
+  assert.deepEqual(near('pyro', beside('pyro-iv', 1e6)), ['pyro-v', ['Adir', 'Fairo', 'Fuego', 'Ignis', 'Pyro IV', 'Pyro V', 'Vatra', 'Vuur']]);
+  assert.deepEqual(near('nyx', beside('nyx-i', 5e6)), ['nyx-i', ['Nyx I']], 'no moons, none made up');
+  assert.equal(nearPlanet(spacePlaces('stanton', 0), AT, null), null);
+});
+
+test('near a planet is entered at twice the farthest moon and left a quarter farther out', () => {
+  const places = spacePlaces('stanton', 0);
+  const hurston = places.find((p) => p.id === 'hurston')!;
+  const reach = planetReach(places, hurston);
+  assert.equal(Math.round(reach / 1e6), 233);
+  const at = (k: number) => ({ ...hurston.at, z: k * reach });
+  assert.equal(nearPlanet(places, at(0.99), null), 'hurston');
+  assert.equal(nearPlanet(places, at(1.01), null), null);
+  assert.equal(nearPlanet(places, at(1.24), 'hurston'), 'hurston');
+  assert.equal(nearPlanet(places, at(1.26), 'hurston'), null);
+  assert.equal(planetOf('arial'), 'hurston');
+});
+
+test('a gate: its position to 100 km agrees with the map\'s, and almost at it only the distance is said', () => {
+  // the map's own rounded bearing, less Pyro's turn
+  for (const [system, id, a] of [['stanton', 'stanton-pyro-gateway', -83.3], ['stanton', 'stanton-nyx-gateway', 159.4], ['pyro', 'pyro-stanton-gateway', 135.1 - 85.2], ['pyro', 'pyro-nyx-gateway', -49.2 - 85.2], ['nyx', 'nyx-pyro-gateway', 120]] as const) {
+    const g = station(system, id);
+    assert.equal(g.kind, 'gate');
+    assert.ok(Math.abs(wrap180(Math.atan2(g.at.y, g.at.x) * 180 / Math.PI - a)) < 0.15, `${id}`);
+  }
+  const gate = station('nyx', 'nyx-pyro-gateway');
+  const pilot: LivePosition = { ...me, system: 'nyx' };
+  const look = (metres: number, d: typeof out | null = out) => new SpaceMarks().next(d, pilot, { ...gate.at, y: gate.at.y - metres }, [], [], [], 0, [], [gate]);
+  const far = look(GATE_NEAR_M * 5);
+  assert.equal(far.markers[0]!.kind, 'gate');
+  assert.equal(markerFar(far.markers[0]!), '~5.0 Mm');
+  const close = look(600_000);
+  assert.deepEqual([close.markers, close.here], [[], [{ key: 'place:nyx-pyro-gateway', label: 'Pyro Gateway', kind: 'gate', distance: 600_000 }]]);
+  assert.equal(look(600_000, null).markers.length, 1, 'the list has no directions anyway');
+});
+
+test('high over a planet the moons stand on the N, E, S, W strip, each over the ground under it', () => {
+  const body = bodyById('microtech')!;
+  const high: LivePosition = { ...me, bodyId: 'microtech', lat: 10, lon: 20, height: 60_000 };
+  const point = pointOf(body, high, 0);
+  const at = (id: string, lat: number, lon: number): SpacePlace => ({ id, name: id, kind: 'moon', at: pointOf(body, { lat, lon, height: 5e7 }, 0), blur: 2000 });
+  const [north, south, above] = skyMarks(high, point, [at('n', 70, 20), at('s', -60, 20), at('up', 10, 20)], 0);
+  near(wrap180(north!.bearing), 0);
+  near(south!.bearing, 180);
+  assert.equal(above!.el, 90);
+  assert.ok(south!.el! < -15, 'under the horizon');
+  const places = spacePlaces('stanton', 0);
+  const sky = defaultPlaces(places, planetOf('microtech'), 'microtech');
+  assert.deepEqual(labels(sky), ['Calliope', 'Clio', 'Euterpe', 'Nyx Gateway', 'Pyro Gateway', 'Terra Gateway']);
+  const marks = skyMarks(high, point, sky, 0);
+  for (const m of marks) {
+    const p = sky.find((x) => `place:${x.id}` === m.key)!;
+    near(m.distance / 1e6, apart(point, p.at) / 1e6, m.label);
+    near(m.bearing, bearing2(high, spotOn(body, p.at, 0)), m.label);
+  }
+  const state = compassState({ strip: 'nose', heading: marks[0]!.bearing }, high, point, [], 0, [], [], [], marks);
+  assert.equal(state.strip, 'nose');
+  assert.equal(state.markers.length, 6);
+  assert.equal(highUp('microtech', 31_000, false), true);
+  assert.equal(highUp('microtech', 29_000, false), false);
+  assert.equal(highUp('microtech', 29_000, true), true);
+  assert.equal(highUp('crusader', 100_000, false), false, 'Orison floats at 79 to 88 km');
+  assert.equal(highUp('crusader', 125_000, false), true);
+});
+
+test('the background is the last to get words, is not counted with people, and waits in view', () => {
+  const m = (key: string, kind: CompassMarker['kind'], bearing: number, distance: number): CompassMarker => ({ key, label: key, kind, bearing, distance });
+  const placed = place(0, [m('Hurston', 'planet', 0, 10), m('Test_Ava', 'party', 0, 20), m('Crusader', 'planet', 170, 5)]);
+  assert.deepEqual(placed.map((p) => [p.name, p.more]), [['Test_Ava', undefined]]);
+  const two = place(0, [m('Hurston', 'planet', 30, 10), m('Arial', 'moon', 30, 20)]);
+  assert.deepEqual(two.map((p) => p.name), ['Hurston +1']);
 });

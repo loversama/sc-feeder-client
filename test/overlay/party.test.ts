@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PartyOverlayFeed, PARTY_HOLD_MS, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
-import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit, runCompassOffMigration, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
+import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit, runCompassOffMigration, runCompassOrgDefault, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { createLogParty, type LogParty } from '../../shared/overlay/log-party';
 import { partyView, NOTICE_MS } from '../../shared/overlay/party-view';
 import { partyNames } from '../../shared/overlay/party-names';
@@ -552,4 +552,17 @@ test('overlays off means the compass off too, once, and a compass switch used si
     assert.equal(runCompassOffMigration(k), false);
     assert.notEqual(k.m.get('compassOverlay'), false);
   }
+});
+
+test('org members on the compass are on by default, once for those from before; a switch used since is left alone', () => {
+  // the file holds the old default for everybody who never touched it
+  const old = store({ compassOrg: false });
+  assert.equal(runCompassOrgDefault(old), true);
+  assert.equal(old.m.get('compassOrg'), true);
+  old.m.set('compassOrg', false);
+  assert.equal(runCompassOrgDefault(old), false, 'once');
+  assert.equal(old.m.get('compassOrg'), false);
+  const chosen = store({ compassOrg: false, compassOrgTouched: true });
+  assert.equal(runCompassOrgDefault(chosen), false);
+  assert.equal(chosen.m.get('compassOrg'), false);
 });

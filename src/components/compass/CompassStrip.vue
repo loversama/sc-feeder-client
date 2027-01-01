@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { cardinal, headingText, inSpace, place, ticks, VIEW_DEG, type CompassState } from '../../../shared/location/compass';
+import { cardinal, headingText, inSpace, markerFar, place, ticks, VIEW_DEG, type CompassState } from '../../../shared/location/compass';
 import { wrap180 } from '../../../shared/location/geo';
 
 const props = defineProps<{ state: CompassState }>();
@@ -44,6 +44,10 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
       <template v-else><svg class="walker" viewBox="0 0 12 14"><circle cx="7" cy="2" r="1.7" /><path d="M7 4.5L5.5 8.5l2 2V13.5M5.5 8.5L3.5 13M6.5 5.5L3.5 7v2M7 5.5l1.5 2 2 1" /></svg>Walking {{ cardinal(state.heading) }}</template>
     </div>
     <div v-if="state.more && state.strip !== 'none'" class="rest">+{{ state.more }}</div>
+    <!-- almost at a gate: how far, and nothing about where -->
+    <div v-if="state.here?.length && state.strip !== 'none'" class="here">
+      <span v-for="h in state.here" :key="h.key"><b class="sign" :class="h.kind" /><span class="name">{{ h.label }}</span> <span class="far">{{ markerFar({ ...h, bearing: 0, approx: true }) }}</span></span>
+    </div>
     <!-- a mark that changes sides is a new one: it must not slide across the strip -->
     <template v-for="m in placed" :key="`${m.key}:${m.off}`">
       <b class="pin" :class="[m.kind, { left: m.off < 0, right: m.off > 0, stale: m.stale }]" :style="{ left: pct(m.x) }" />
@@ -226,6 +230,76 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   border-color: #ececf1;
   /* white on a bright sky is lost without it */
   filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+}
+/* the background: planets, moons and gates, each its own small sign */
+.pin.planet,
+.sign.planet {
+  width: 5px;
+  height: 5px;
+  transform: none;
+  border: 2px solid #9fb0c8;
+  border-radius: 50%;
+  background: rgba(11, 11, 14, 0.85);
+}
+.pin.planet {
+  margin-left: -4.5px;
+}
+.pin.moon,
+.sign.moon {
+  width: 8px;
+  height: 8px;
+  transform: none;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset -3px 1px 0 0 #9fb0c8;
+  filter: drop-shadow(0 0 1px #000);
+}
+.pin.moon {
+  margin-left: -4px;
+}
+.pin.gate,
+.sign.gate {
+  width: 5px;
+  height: 9px;
+  transform: none;
+  border: solid #9fb0c8;
+  border-width: 0 2px;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 0 1px #000);
+}
+.pin.gate {
+  margin: -1px 0 0 -4.5px;
+}
+.words.planet,
+.words.moon,
+.words.gate {
+  font-size: 10px;
+  background: rgba(11, 11, 14, 0.7);
+}
+.words.planet .name,
+.words.moon .name,
+.words.gate .name {
+  font-weight: 500;
+  color: #aab4c6;
+}
+.here {
+  position: absolute;
+  top: 116px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  padding: 0 7px;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 15px;
+  background: rgba(11, 11, 14, 0.82);
+}
+.sign {
+  display: inline-block;
+  margin-right: 5px;
+  box-sizing: content-box;
 }
 .words.stale .name {
   color: #a1a1ae;

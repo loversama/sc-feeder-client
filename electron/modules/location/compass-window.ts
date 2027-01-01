@@ -25,9 +25,9 @@ import { getCamera, getCarried, getLivePosition, getViewDirection, keysLine, wat
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
 import { getRouteView, routeAim } from './route-manager';
-import { aimBox, courseOf, LIST_FRESH_MS, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
+import { aimBox, courseOf, LIST_FRESH_MS, skyMarks, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
 import type { Said } from '../../../shared/location/space';
-import { placesFrom, spacePlaces } from '../../../shared/location/space-places';
+import { defaultPlaces, highUp, nearPlanet, placesFrom, planetOf, spacePlaces, type SpacePlace } from '../../../shared/location/space-places';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
 
@@ -52,6 +52,9 @@ const nearby = new NearPlaces();
 const spaceView = new SpaceView();
 const spaceMarks = new SpaceMarks();
 const spaceNear = new NearPlaces();
+/** The planet one is near out in space, and whether one is high over a planet or moon: both held a little. */
+let planetNear: string | null = null;
+let high = false;
 /** The view of this look in open space, and what was last said of the route's next step. */
 let spaceNow: { d: SpaceDirection; point: Vec } | null = null;
 let aimed: Said | undefined;
@@ -151,9 +154,9 @@ function ownFor(now: number, routed: string | undefined): OwnMarker[] {
   return myMarkers(now).filter((m) => m.name.toLowerCase() !== routed?.toLowerCase());
 }
 
-/** The nearest stations, gateways, planets and moons, as many as the player's choice says; not the route's own. */
-function spaceList(point: Vec, system: string, routed: string | undefined, now: number) {
-  const all = placesFrom(point, spacePlaces(system, now)).filter((p) => p.name.toLowerCase() !== routed?.toLowerCase());
+/** The nearest stations, as many as the player's choice says; not the route's own. */
+function stationList(point: Vec, places: SpacePlace[], routed: string | undefined) {
+  const all = placesFrom(point, places.filter((p) => p.kind === 'station')).filter((p) => p.name.toLowerCase() !== routed?.toLowerCase());
   // the same rule that keeps two of about one distance from taking turns on a planet
   const kept = spaceNear.next(all.map((p) => ({ id: p.id, name: p.name, distance: p.distance, bearing: 0 })), getTelemetrySettings().compassPlaces);
   return kept.flatMap((k) => all.find((p) => p.id === k.id) ?? []);
@@ -169,7 +172,18 @@ function spaceState(me: LivePosition, speed: number | null, routed: string | und
   const d = spaceView.next(getCamera(), courseOf(c, speed, now), c.point, now);
   if (d) spaceNow = { d, point: c.point };
   else if (c.readAt === null || now - c.readAt > LIST_FRESH_MS) return null;
-  return spaceMarks.next(d, me, c.point, people(now), missionGoals(), ownFor(now, routed), now, spaceList(c.point, me.system, routed, now));
+  const places = spacePlaces(me.system, now);
+  planetNear = nearPlanet(places, c.point, planetNear);
+  return spaceMarks.next(d, me, c.point, people(now), missionGoals(), ownFor(now, routed), now, stationList(c.point, places, routed), defaultPlaces(places, planetNear, null, routed));
+}
+
+/** High over a planet or moon: its moons and the gates, and the nearest stations, in place of what is on the ground. */
+function skyFor(me: LivePosition | null, point: Vec | null, routed: string | undefined, now: number) {
+  high = !!me?.bodyId && highUp(me.bodyId, me.height, high);
+  if (!high || !point) return null;
+  const places = spacePlaces(me!.system, now);
+  const sky = defaultPlaces(places, planetOf(me!.bodyId!), me!.bodyId, routed);
+  return skyMarks(me!, point, [...sky, ...stationList(point, places, routed)], now);
 }
 
 /** The route's box in open space. */
@@ -230,7 +244,9 @@ function tick(): void {
           openSpace = !!me && !me.bodyId && !motion.quantum;
           const inOpen = openSpace ? spaceState(me!, motion.speed, view?.target, now) : null;
           if (inOpen) return calm.next(inOpen, now);
-          const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
+          const point = getCarried()?.point ?? null;
+          const sky = skyFor(me, point, view?.target, now);
+          const state = compassState(way, me, point, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), sky ? [] : placesFor(me), sky ?? []);
           return calm.next(way.seen ? { ...state, seen: true } : state, now);
         },
       };
