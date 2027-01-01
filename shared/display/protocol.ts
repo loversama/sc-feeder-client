@@ -10,6 +10,10 @@
  * `cams` without `tag`: the party's. `people`: everybody who shares their place with this player (party and orgs), by place
  * of the map; never where exactly.
  *
+ * `everyone` is not among `asks`: everybody playing now, for an admin's own display. It is there only while `sees` names it:
+ * the server says this account is an admin, and it is switched on for this display in Settings. The server checks the role
+ * again for every answer. Else 403.
+ *
  *   display -> app   hello { key? }           its key, or none: it wants to be let in
  *                    show { on }              on screen or hidden; hidden gets nothing
  *                    ask { id, what, tag?, who?, file? }    `route` and `markers`: 403 unless it may act
@@ -21,9 +25,9 @@
  *                                              marker. Another `rev` of the held route is refused: new route, new id
  *   app -> display   code { code }            shown on both screens while the player decides
  *                    key { key }              let in; the display keeps it, the app keeps only its hash
- *                    ok { app, asks, acts }   `asks`: what this app answers; from here on data may flow; `acts`: what this
- *                                             display may do now
- *                    may { acts }             the player has changed that
+ *                    ok { app, asks, acts, sees? }   `asks`: what this app answers; from here on data may flow; `acts`: what
+ *                                             this display may do now; `sees`: what else it may ask, not there = nothing
+ *                    may { acts, sees? }      that has changed
  *                    no { why }               and the link is closed
  *                    me { ... }               your own telemetry (OwnFrame), at most five a second
  *                    re { id, status, body? } the answer to `ask`; status as in HTTP, 0 = the server did not answer
@@ -42,7 +46,11 @@ export type Ask = (typeof ASKS)[number];
 /** Asks that hold what only a display that may act gets to see. */
 export const GATED = ['route', 'markers'] as const;
 export type GatedAsk = (typeof GATED)[number];
-export const isGated = (what: Ask): what is GatedAsk => (GATED as readonly Ask[]).includes(what);
+export const isGated = (what: Ask | See): what is GatedAsk => (GATED as readonly string[]).includes(what);
+/** Asks that only an admin's display gets, and only while it is told so. */
+export const SEES = ['everyone'] as const;
+export type See = (typeof SEES)[number];
+export const isSee = (what: Ask | See): what is See => (SEES as readonly string[]).includes(what);
 export const ACTS = ['route', 'marker', 'unmark'] as const;
 export type Act = (typeof ACTS)[number];
 /** The longest text before the key, and after it (a route is up to 32 KB). */
@@ -77,13 +85,13 @@ export type OwnFrame = {
 export type ToDisplay =
   | { t: 'code'; code: string }
   | { t: 'key'; key: string }
-  | { t: 'ok'; app: string; asks: readonly Ask[]; acts: readonly Act[] }
-  | { t: 'may'; acts: readonly Act[] }
+  | { t: 'ok'; app: string; asks: readonly Ask[]; acts: readonly Act[]; sees?: readonly See[] }
+  | { t: 'may'; acts: readonly Act[]; sees?: readonly See[] }
   | { t: 'no'; why: NoWhy }
   | OwnFrame
   | { t: 're'; id: number; status: number; body?: unknown };
 
-export type FromDisplay = { t: 'hello'; key: string; name: string } | { t: 'show'; on: boolean } | { t: 'ask'; id: number; what: Ask; tag: string; who: string; file: string } | { t: 'do'; id: number; what: Act; value: unknown };
+export type FromDisplay = { t: 'hello'; key: string; name: string } | { t: 'show'; on: boolean } | { t: 'ask'; id: number; what: Ask | See; tag: string; who: string; file: string } | { t: 'do'; id: number; what: Act; value: unknown };
 
 /** A message from a display, or null for anything that is not exactly one of these. */
 export function readMessage(text: string): FromDisplay | null {
@@ -107,8 +115,8 @@ export function readMessage(text: string): FromDisplay | null {
     const tag = word(m.tag, /^[A-Za-z0-9_-]{1,32}$/);
     const who = word(m.who, /^p[a-z0-9]{16}$/);
     const file = word(m.file, /^[a-z0-9_-]{1,100}(\.[a-z0-9_-]{1,32}){1,3}$/);
-    if (tag === null || who === null || file === null || !isId(m.id) || !ASKS.includes(m.what as Ask)) return null;
-    return { t: 'ask', id: m.id, what: m.what as Ask, tag, who, file };
+    if (tag === null || who === null || file === null || !isId(m.id) || ![...ASKS, ...SEES].includes(m.what as Ask)) return null;
+    return { t: 'ask', id: m.id, what: m.what as Ask | See, tag, who, file };
   }
   return null;
 }
@@ -120,6 +128,8 @@ export type DisplayState = {
   problem: string;
   pairing: boolean;
   waiting: { id: number; name: string; code: string }[];
-  /** `acts`: may set the route and own markers. */
-  displays: { id: string; name: string; addedAt: number; connected: boolean; acts: boolean }[];
+  /** The server says this account is an admin: only then can `everyone` be switched on. */
+  admin: boolean;
+  /** `acts`: may set the route and own markers. `everyone`: may ask for the admin map list, switched on by this account. */
+  displays: { id: string; name: string; addedAt: number; connected: boolean; acts: boolean; everyone: boolean }[];
 };

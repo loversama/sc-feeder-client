@@ -41,7 +41,8 @@ const day = (at: number) => new Date(at).toLocaleDateString();
     <template v-if="s.on">
       <p v-if="s.problem" class="s-bad">{{ s.problem }}</p>
       <SettingRow v-for="d in s.displays" :key="d.id" :label="d.name" :help="`${d.connected ? 'Connected' : 'Not connected'} · added ${day(d.addedAt)}`">
-        <label class="acts"><span>Route and markers</span><el-switch size="small" :model-value="d.acts" :aria-label="`${d.name} may see and set your route and markers`" @change="(on: boolean) => press('displays:acts', { id: d.id, on })" /></label>
+        <label class="acts"><span>Route and markers</span><el-switch size="small" :model-value="d.acts" :aria-label="`${d.name} may see and set your route and markers`" @change="(on: boolean) => press('displays:may', { id: d.id, what: 'acts', on })" /></label>
+        <label v-if="s.admin" class="acts"><span>Everyone (admin)</span><el-switch size="small" :model-value="d.everyone" :aria-label="`${d.name} may show the admin map list`" @change="(on: boolean) => press('displays:may', { id: d.id, what: 'everyone', on })" /></label>
         <el-button size="small" @click="press('displays:remove', d.id)">Remove</el-button>
       </SettingRow>
       <SettingRow v-for="w in s.waiting" :key="w.id" :label="`${w.name} shows ${w.code}`">

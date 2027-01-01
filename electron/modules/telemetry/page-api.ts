@@ -25,7 +25,13 @@ export const routeOf = (path: string): string =>
 
 type Heard = (path: string, data: unknown) => void;
 const listeners = new Set<Heard>();
-/** Told of every good answer to the app's own reads, of whichever window asked: nothing is asked for a listener. */
+/**
+ * The admin map list names everybody, not the people this player shares something with. It is for whoever asked and for
+ * nobody else: a listener may keep what it hears.
+ */
+export const isAdminList = (path: string): boolean => new URL(path, 'http://app').searchParams.getAll('scope').includes('admin');
+
+/** Told of every good answer to the app's own reads, of whichever window asked, but never of an admin list: nothing is asked for a listener. */
 export function onPageAnswer(listener: Heard): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
@@ -65,7 +71,7 @@ export function createPageApi(d: PageApiDeps) {
     try {
       const data = await read(res);
       note(path, 'ok');
-      for (const heard of listeners) {
+      for (const heard of isAdminList(path) ? [] : listeners) {
         try {
           heard(path, data);
         } catch {

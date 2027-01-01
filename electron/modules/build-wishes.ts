@@ -10,6 +10,7 @@ import path from 'node:path';
 import { getPlace, placePath, resolvePlace } from '../../shared/places';
 import { nothingKnown, type Situation } from '../../shared/local3d-order';
 import { pieceOf } from './gear-build';
+import { isAdminList } from './telemetry/page-api';
 
 /** Forgotten after this long. */
 export const KEPT_MS = 24 * 3_600_000;
@@ -121,6 +122,8 @@ export function buildWishes(d: {
   return {
     /** An answer to one of the app's own requests. */
     answer(route: string, data: unknown): void {
+      // everybody's places are not this player's to remember (page-api.ts does not pass them on either)
+      if (isAdminList(route)) return;
       const url = new URL(route, 'http://app');
       const body = data as { players?: unknown; people?: unknown };
       const party = url.pathname === '/telemetry/board/party' || url.searchParams.get('scope') === 'party';

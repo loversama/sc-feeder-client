@@ -12,6 +12,7 @@ import { RouteHolder } from '../../shared/location/route';
 import { DisplayActs, type ActDeps } from '../../electron/modules/display/acts';
 import { DisplayAnswers, STILL_MAX } from '../../electron/modules/display/answers';
 import { sessionKeys } from '../../electron/modules/display/keys';
+import { DisplayEveryone, EVERYONE_PATH, OPTIONS_PATH, ROLE_MS } from '../../electron/modules/display/everyone';
 import { DisplayFigure, GEAR_FILE_MAX } from '../../electron/modules/display/figure';
 import { DisplayLink, MAX_ASKS, MAX_STRANGERS, MAX_WAITING } from '../../electron/modules/display/link';
 import { DisplayStore } from '../../electron/modules/display/store';
@@ -21,14 +22,14 @@ const freePort = () => new Promise<number>((done) => { const s = createServer();
 const until = async (ok: () => unknown, what = 'it') => { for (let i = 0; i < 200; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`waited for ${what}`); };
 const me = (more: Partial<OwnFrame> = {}): OwnFrame => ({ t: 'me', at: 1, status: 'streaming', cfg: true, channel: 'LIVE', fps: 10, lastFrameAt: 1, name: 'Test_Ava', account: '', look: 'default', figure: '', snapshot: {}, local: null, ...more });
 
-async function setup(t: TestContext, o: { pairMs?: number; answers?: DisplayAnswers; acts?: DisplayActs } = {}) {
+async function setup(t: TestContext, o: { pairMs?: number; answers?: DisplayAnswers; acts?: DisplayActs; everyone?: DisplayEveryone } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'displays-'));
   const file = path.join(dir, 'displays.json');
   const port = await freePort();
   const follows: boolean[] = [];
   const asked: string[] = [];
   const make = () => new DisplayLink({
-    store: new DisplayStore(file), appVersion: '9.9.9', port, pairMs: o.pairMs, acts: o.acts, whole: () => me({ events: [] }), follow: (on) => follows.push(on),
+    store: new DisplayStore(file), appVersion: '9.9.9', port, pairMs: o.pairMs, acts: o.acts, everyone: o.everyone, whole: () => me({ events: [] }), follow: (on) => follows.push(on),
     answers: o.answers ?? { ask: async (what, tag) => (asked.push(`${what} ${tag}`), { status: 200, body: { what } }) },
   });
   const link = make();
@@ -442,7 +443,7 @@ test('a new display only reads: route and markers are refused until the player a
 
   const [one] = link.state().displays;
   assert.equal(one.acts, false);
-  link.setActs(one.id, true);
+  link.setMay(one.id, 'acts', true);
   await until(() => d.heard.some((m) => m.t === 'may'));
   assert.deepEqual(d.heard.at(-1), { t: 'may', acts: [...ACTS] });
   for (const m of all) assert.equal((await say(d, m)).status, 200);
@@ -459,7 +460,7 @@ test('a new display only reads: route and markers are refused until the player a
   const rename = fs.renameSync;
   t.after(() => { fs.renameSync = rename; });
   fs.renameSync = () => { throw new Error('in use'); };
-  link.setActs(one.id, false);
+  link.setMay(one.id, 'acts', false);
   fs.renameSync = rename;
   assert.deepEqual([link.state().displays[0].acts, /could not be saved/.test(link.state().problem)], [false, true]);
   for (const m of all) assert.equal((await say(back, m)).status, 403);
@@ -470,7 +471,7 @@ test('acting before the key ends the connection; a long text only after it', asy
   const { acts, did } = actsWith();
   const { link, display, paired } = await setup(t, { acts });
   const { d } = await paired();
-  link.setActs(link.state().displays[0].id, true);
+  link.setMay(link.state().displays[0].id, 'acts', true);
   const early = display();
   await early.ready;
   early.say({ t: 'do', id: 1, what: 'route', value: null });
@@ -524,14 +525,14 @@ test('a permission taken away that could not be written goes into the file with 
   await paired();
   await paired();
   const [one, two] = link.state().displays;
-  link.setActs(one.id, true);
+  link.setMay(one.id, 'acts', true);
   const rename = fs.renameSync;
   t.after(() => { fs.renameSync = rename; });
   fs.renameSync = () => { throw new Error('in use'); };
-  link.setActs(one.id, false);
+  link.setMay(one.id, 'acts', false);
   assert.match(link.state().problem, /could not be saved/);
   fs.renameSync = rename;
-  link.setActs(two.id, true);
+  link.setMay(two.id, 'acts', true);
   assert.equal(link.state().problem, '');
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).map((x: any) => x.acts), [undefined, true]);
 });
@@ -543,7 +544,7 @@ test('off or gone: what a display asked for before is not done any more', async 
   const { acts } = actsWith({ change: async (id, _m, may) => { await held; if (!may()) return 403; done.push(id); return 200; } });
   const { link, paired } = await setup(t, { acts });
   const { d } = await paired();
-  link.setActs(link.state().displays[0].id, true);
+  link.setMay(link.state().displays[0].id, 'acts', true);
   d.say({ t: 'do', id: 1, what: 'unmark', value: MARKER.id });
   await new Promise((r) => setTimeout(r, 50));
   await link.setOn(false);
@@ -570,4 +571,166 @@ test('a route from a display: a person\'s is not ended, the held one not changed
   for (let i = 0; i < 11; i++) got.push((await acts.act('route', route(`display-1${i}`), () => true)).status);
   assert.deepEqual(got, [...Array(10).fill(200), 429]);
   assert.equal((await acts.act('route', null, () => true)).status, 200, 'ending one always goes');
+});
+
+/** A server that knows who is an admin, and an app that is signed in to it. */
+function adminServer() {
+  const at = new Date().toISOString();
+  const s = { admin: true, status: 200, account: 'x-ava' as string | null, now: 1_000_000, paths: [] as string[], hold: null as Promise<void> | null, link: null as DisplayLink | null };
+  const everyone = new DisplayEveryone({
+    account: () => s.account, key: sessionKeys(), now: () => s.now, changed: () => s.link?.roleChanged(),
+    get: async (path) => {
+      s.paths.push(path);
+      const { admin, status } = s;
+      if (path === OPTIONS_PATH) return { status: 200, body: { orgs: [], ...(admin ? { admin: true } : {}) } };
+      await s.hold;
+      return admin ? { status, body: { generatedAt: at, total: 1, people: [{ id: 'x1', name: 'Test_Bo', via: ['admin'], position: null, signal: 'live' }] } } : { status: 400, body: null };
+    },
+  });
+  return { s, everyone, lists: () => s.paths.filter((p) => p === EVERYONE_PATH).length };
+}
+const last = (d: { heard: any[] }, t: string) => d.heard.filter((m) => m.t === t).at(-1);
+let asks = 100;
+const askAll = async (d: { heard: any[]; say: (m: unknown) => void }) => { const id = ++asks; d.say({ t: 'ask', id, what: 'everyone' }); await until(() => d.heard.some((m) => m.t === 're' && m.id === id)); return d.heard.find((m) => m.t === 're' && m.id === id); };
+
+test('the admin list: not there for a new display, only for the one it is switched on for, and gone when switched off', async (t) => {
+  const { s, everyone, lists } = adminServer();
+  const { link, paired, file } = await setup(t, { everyone });
+  s.link = link;
+  await everyone.look();
+  const { d } = await paired();
+  const { d: other } = await paired();
+  const id = link.state().displays[0].id;
+  assert.equal(link.state().admin, true);
+  assert.deepEqual([last(d, 'ok').sees, last(d, 'ok').asks.includes('everyone')], [undefined, false]);
+  assert.equal((await askAll(d)).status, 403);
+  // the switch for route and markers is another one
+  link.setMay(id, 'acts', true);
+  assert.equal((await askAll(d)).status, 403);
+  assert.equal(lists(), 0, 'the server was not even asked');
+
+  link.setMay(id, 'everyone', true);
+  await until(() => last(d, 'may').sees);
+  assert.deepEqual(last(d, 'may').sees, ['everyone']);
+  const got = await askAll(d);
+  assert.deepEqual([got.status, got.body.total, got.body.people[0].name], [200, 1, 'Test_Bo']);
+  assert.equal((await askAll(d)).status, 200);
+  assert.equal(lists(), 1, 'asked again at once: from what is held');
+  assert.equal((await askAll(other)).status, 403);
+  assert.match(fs.readFileSync(file, 'utf8'), /"everyone": "[0-9a-f]{64}"/);
+
+  link.setMay(id, 'everyone', false);
+  assert.equal((await askAll(d)).status, 403);
+  assert.deepEqual([last(d, 'may').sees, last(d, 'may').acts.length > 0], [undefined, false]);
+  assert.equal(link.state().displays[0].acts, true, 'the other switch is as it was');
+});
+
+test('the admin list: only the server says who is an admin', async (t) => {
+  const { s, everyone, lists } = adminServer();
+  const { link, paired } = await setup(t, { everyone });
+  s.link = link;
+  s.admin = false;
+  await everyone.look();
+  const { d } = await paired();
+  const id = link.state().displays[0].id;
+  assert.equal(link.state().admin, false);
+  link.setMay(id, 'everyone', true);
+  assert.equal(link.state().displays[0].everyone, false, 'cannot be switched on');
+
+  s.admin = true;
+  s.now += ROLE_MS;
+  await everyone.look();
+  link.setMay(id, 'everyone', true);
+  assert.equal((await askAll(d)).status, 200);
+  // the role is taken away: the server's refusal ends it here too, before the role is asked for again
+  s.admin = false;
+  s.now += 10_000;
+  assert.equal((await askAll(d)).status, 403);
+  assert.equal(link.state().admin, false);
+  await until(() => last(d, 'may') && !last(d, 'may').sees);
+  const before = lists();
+  assert.equal((await askAll(d)).status, 403);
+  assert.equal(lists(), before);
+});
+
+test('the admin list: another account gets nothing of the last one, also not an answer on its way', async (t) => {
+  const { s, everyone } = adminServer();
+  const { link, paired } = await setup(t, { everyone });
+  s.link = link;
+  await everyone.look();
+  const { d } = await paired();
+  link.setMay(link.state().displays[0].id, 'everyone', true);
+  let go = () => {};
+  s.hold = new Promise((done) => (go = done));
+  d.say({ t: 'ask', id: 7, what: 'everyone' });
+  await until(() => s.paths.includes(EVERYONE_PATH));
+  s.admin = false;
+  everyone.forget();
+  go();
+  await until(() => d.heard.some((m) => m.t === 're' && m.id === 7));
+  const late = d.heard.find((m) => m.t === 're' && m.id === 7);
+  assert.deepEqual([[401, 403].includes(late.status), late.body], [true, undefined]);
+  await everyone.look();
+  assert.equal((await askAll(d)).status, 403);
+  s.account = null;
+  assert.equal(link.state().admin, false);
+});
+
+test('the admin list: the switch belongs to the account that used it', async (t) => {
+  const { s, everyone, lists } = adminServer();
+  const { link, make, paired, file } = await setup(t, { everyone });
+  s.link = link;
+  const change = (to: string | null) => { s.account = to; everyone.forget(); link.accountChanged(); };
+  await everyone.look();
+  const { d } = await paired();
+  const id = link.state().displays[0].id;
+  link.setMay(id, 'acts', true);
+  link.setMay(id, 'everyone', true);
+  assert.equal((await askAll(d)).status, 200);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /x-ava/, 'the file names no account');
+
+  // signed out: nothing is shown; the same account again: as it was
+  change(null);
+  assert.equal(link.state().displays[0].everyone, false);
+  await until(() => !last(d, 'may').sees, 'the display to be told');
+  change('x-ava');
+  await everyone.look();
+  assert.equal((await askAll(d)).status, 200);
+
+  // another app start with another admin: not theirs, also when nobody told of the change
+  s.account = 'x-cy';
+  assert.equal(make().state().displays[0].everyone, false);
+  assert.equal(everyone.admin, false, 'the role was the last account\'s');
+
+  // another admin signs in: off, and the first one has to switch it on again
+  const before = lists();
+  change('x-cy');
+  await everyone.look();
+  assert.deepEqual([link.state().admin, link.state().displays[0].everyone, link.state().displays[0].acts], [true, false, true]);
+  assert.equal((await askAll(d)).status, 403);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8'))[0].everyone, undefined);
+  change('x-ava');
+  await everyone.look();
+  assert.equal((await askAll(d)).status, 403);
+  assert.equal(lists(), before, 'the server was not asked for the list');
+});
+
+test('a permission that could not be written as taken away does not take another one with it', async (t) => {
+  const { s, everyone } = adminServer();
+  const { link, paired, file } = await setup(t, { everyone });
+  s.link = link;
+  await everyone.look();
+  await paired();
+  const id = link.state().displays[0].id;
+  link.setMay(id, 'acts', true);
+  link.setMay(id, 'everyone', true);
+  const rename = fs.renameSync;
+  t.after(() => { fs.renameSync = rename; });
+  fs.renameSync = () => { throw Object.assign(new Error('in use'), { code: 'EBUSY' }); };
+  link.setMay(id, 'everyone', false);
+  assert.equal(link.state().displays[0].everyone, false, 'holds at once');
+  fs.renameSync = rename;
+  await link.setOn(false); // written now
+  const [kept] = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual([kept.acts, kept.everyone], [true, undefined]);
 });

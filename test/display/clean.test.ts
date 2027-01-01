@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanBoard, cleanCams, cleanEvents, cleanLocal, cleanOrg, cleanPeople, cleanPlace, cleanSnapshot } from '../../shared/display/clean';
+import { cleanBoard, cleanCams, cleanEveryone, cleanEvents, cleanLocal, cleanOrg, cleanPeople, cleanPlace, cleanSnapshot } from '../../shared/display/clean';
 import { readMessage } from '../../shared/display/protocol';
 import { sessionKeys } from '../../electron/modules/display/keys';
 import { buildRow, eventText, type Live } from '../../shared/telemetry/live-model';
@@ -147,4 +147,19 @@ test('people on the map: who, why and which place; no ids of the server, no exac
   assert.equal(p.position.place.id, cleanPlace({ id: 'microtech', name: '' })!.id);
   assert.deepEqual([p.position.trip.to.id, p.position.trip.remainingM, p.position.trip.etaSeconds, 'exact' in p.position], [cleanPlace({ id: 'hurston' })!.id, 40, 9, false]);
   assert.deepEqual(cleanPeople(null, key).people, []);
+});
+
+test('the admin list: a place and never where exactly; who has none, and an app that is not signed in, are there too', () => {
+  const position = { source: 'telemetry', place: { id: 'microtech_22462085_37185745', name: 'microTech' }, seenAt: at, exact: { body: 'microtech', lat: 22462085.5, space: { x: 22462085 } } };
+  const base = { id: 'user-0001', name: 'Test_Ava', via: ['VOID', 'admin'], position, crew: 'client-9', signal: 'live', signalAt: at, trouble: ['dead'], live: { status: 'ship', ship: 'Galaxy', vessel: { className: SECRET } }, newField: SECRET };
+  const out = cleanEveryone({ generatedAt: at, total: 700, secret: SECRET, people: [base, { ...base, id: 'user-0002', name: 'Unknown', via: ['guest'], guest: true, signal: 'none' }, { ...base, id: 'x3', via: ['admin'], position: null, signal: SECRET }, { name: SECRET }] }, key);
+  clear(out);
+  const [a, b, c] = out.people;
+  assert.deepEqual([out.total, out.people.length], [700, 3]);
+  assert.deepEqual([a.via, a.signal, a.live, 'exact' in a.position, 'guest' in a], [['VOID'], 'live', { status: 'ship', ship: 'Galaxy' }, false, false]);
+  assert.deepEqual([b.guest, b.via, b.signal], [true, [], 'none']);
+  assert.deepEqual([c.position, c.via, c.signal], [null, [], 'none']);
+  assert.equal(a.id, cleanPeople({ people: [base] }, key).people[0].id, 'the same person as in `people`');
+  assert.deepEqual(cleanEveryone(null, key), { generatedAt: '', total: 0, people: [] });
+  assert.equal(readMessage('{"t":"ask","id":1,"what":"everyone"}')?.t, 'ask');
 });

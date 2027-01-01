@@ -6,6 +6,9 @@ import { test } from 'node:test';
 import { firstColours, gearRank, nothingKnown, placeRank, planetRank, RANK, settlementOrder, shapeFamily, type Situation } from '../../shared/local3d-order';
 import { buildWishes, gearKeys, KEPT_MS, placeIds, SETTLE_MS } from '../../electron/modules/build-wishes';
 import { BACKOFF_MS, EVERY_MS, MIN_GAP_MS, partyReader } from '../../electron/modules/party-read';
+import { createPageApi, onPageAnswer } from '../../electron/modules/telemetry/page-api';
+import { shareParty } from '../../electron/modules/telemetry/page-party-board';
+import { EVERYONE_PATH } from '../../electron/modules/display/everyone';
 import { getPlace } from '../../shared/places';
 
 const HELMET = 'aaa_armor_heavy_helmet_01_01_01';
@@ -201,4 +204,38 @@ test('settlements: where the player is, then the party, then the rest from the p
   const s: Situation = { ...nothingKnown(), here: new Set(['here']), party: { gear: new Set(), places: new Set(['party']) } };
   assert.deepEqual(settlementOrder(list, s), ['4', '2', '3', '1']);
   assert.deepEqual(settlementOrder(list, nothingKnown()), [], 'nobody is anywhere known: the painter\'s own order');
+});
+
+test('the admin map list is never remembered: no listener hears of it, and the build order would not take it', async () => {
+  const r = rig();
+  const heard: string[] = [];
+  const stop = onPageAnswer((route, data) => { heard.push(route); r.wishes.answer(route, data); });
+  const body = (place: string) => ({ people: [{ id: 'x1', name: 'Test_Bo', position: { place: { id: place }, trip: { to: { id: PYRO } } } }] });
+  const api = createPageApi({ base: 'http://test.invalid', token: async () => 'test-token', warn: () => undefined, fetch: (async (url: string) => Response.json(body(url.includes('scope=admin') ? TRESSLER : EVERUS))) as typeof fetch });
+  try {
+    const got = await api.get(EVERYONE_PATH);
+    assert.equal(got?.body.people[0].position.place.id, TRESSLER, 'whoever asked gets it');
+    await r.wishes.flush();
+    assert.deepEqual([heard, existsSync(r.file)], [[], false]);
+    r.wishes.answer(EVERYONE_PATH, body(TRESSLER));
+    assert.deepEqual([...r.wishes.situation().others.places], []);
+
+    // the lists this player shares in are heard as before
+    await api.get('/starmap/people?scope=shared');
+    await r.wishes.flush();
+    assert.deepEqual(heard, ['/starmap/people?scope=shared']);
+    const kept = readFileSync(r.file, 'utf8');
+    assert.match(kept, /everus-harbor/);
+    assert.doesNotMatch(kept, /port-tressler/);
+  } finally {
+    stop();
+  }
+});
+
+test('the admin map list is not held with the boards the windows share', async () => {
+  const asked: string[] = [];
+  const shared = shareParty(async (path) => (asked.push(path), { status: 200, body: {} }), () => 1000);
+  for (const path of [EVERYONE_PATH, EVERYONE_PATH, '/starmap/people?scope=shared', '/starmap/people?scope=shared']) await shared(path);
+  assert.deepEqual(asked, [EVERYONE_PATH, EVERYONE_PATH, '/starmap/people?scope=shared']);
+  assert.deepEqual(shared.kept(), ['/starmap/people?scope=shared']);
 });
