@@ -6,6 +6,7 @@
  * nothing at all on foot. So every carried position says how far off it may be, and it ends when that is too loose.
  */
 import { advance } from './advance';
+import { fitWay, wayAt, type TrackFix, type V3, type Way } from './track';
 import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, straightDistance, mod, wrap180, type NearPlace, type Site, type Vec } from './geo';
 
 /** A reading is this exact: metres. */
@@ -109,9 +110,8 @@ export type Carry = {
   heading: number | null;
   steadyS: number;
   /** Where the reading was, and whether the nose has been still and the ship coupled ever since. */
-  from: { lat: number; lon: number; height: number; steady: boolean; speed: number | null; /** The nose at the first frame after it. */ nose?: number | null };
-  /** Since the reading: has the speed stayed, and has the ship been decoupled all the way? */
-  even: boolean;
+  from: { lat: number; lon: number; height: number; steady: boolean; speed: number | null; /** The nose at the first frame after it. */ nose?: number | null; /** `flown` at the reading. */ flown: number };
+  /** Since the reading: has the ship been decoupled all the way? */
   off: boolean;
   /** Since the reading the game has said no heading at all (high up): only readings can tell the way. */
   blind: boolean;
@@ -122,10 +122,17 @@ export type Carry = {
   /** The reading's own point. */
   fixPoint: Vec;
   /**
-   * The way two readings showed, held while the speed stays: a velocity (m/s, system frame) in open space, a course
-   * for a decoupled ship at a body, which telemetry says nothing about.
+   * The way the ship is carried on besides its nose: what the readings show (`way`, refreshed here every frame), or
+   * the course it had, held while decoupled or above the heights the game reports. A velocity (m/s, system frame) in
+   * open space, a course at a body.
    */
-  straight: { speed: number; v?: Vec; course?: number; /** m/s upwards between the two readings */ up?: number; held?: boolean; /** kept from above the heights telemetry says */ lost?: boolean } | null;
+  straight: { speed: number; v?: Vec; course?: number; /** m/s upwards */ up?: number; held?: boolean; /** kept from above the heights telemetry says */ lost?: boolean } | null;
+  /** The way the readings show (track.ts): in the system's axes, or east, north, up where `body` is set. */
+  way: (Way & { /** `flown` at its newest reading */ s0: number; body: string | null }) | null;
+  /** Metres flown by telemetry's speed since the first reading. */
+  flown: number;
+  /** Stood, hovered or was on foot since the last reading: it tells nothing about the way any more. */
+  stopped?: boolean;
   /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
   track: { offset: number; heading: number } | null;
   /** The readings before this one that may still tell the way, oldest first. */
@@ -143,8 +150,8 @@ export type Carry = {
   ended: Ended | null;
 };
 
-/** A reading, and what the ship did from it to the next one: its speed, whether that stayed, decoupled all the way. */
-export type Seen = { system: string; bodyId: string | null; at: number; lat: number; lon: number; height: number; point: Vec; speed: number | null; even: boolean; off: boolean; blind?: boolean };
+/** An earlier reading and how far the ship had flown by then. */
+export type Seen = { system: string; bodyId: string | null; at: number; lat: number; lon: number; height: number; point: Vec; /** `Carry.flown` then */ s: number };
 
 export function startCarry(p: Vec, at: number, system?: string | null): Carry {
   const body = bodyAt(p, system);
@@ -152,7 +159,7 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
   return {
     system: body?.system ?? system ?? '', bodyId: body?.id ?? null, point: p, lat: s.lat, lon: s.lon, height: s.height,
     fixAt: at, at, error: FIX_ERROR, altitude0: null, height0: s.height, speed: 0, calm: false, ended: null,
-    readAt: at, even: true, off: true, blind: true, noClimb: true, fixPoint: p, straight: null, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, height: s.height, steady: true, speed: null }, track: null, tight: null, checked: false, climb: 0,
+    readAt: at, off: true, blind: true, noClimb: true, fixPoint: p, straight: null, way: null, flown: 0, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, height: s.height, steady: true, speed: null, flown: 0 }, track: null, tight: null, checked: false, climb: 0,
   };
 }
 
@@ -160,7 +167,7 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
 export function siteCarry(site: Site, at: number, readAt: number | null): Carry {
   const s = { lat: site.lat, lon: site.lon, height: site.height };
   const c = startCarry(pointOf(site.body, s, at), at, site.body.system);
-  return { ...c, ...s, bodyId: site.body.id, height0: s.height, site: s.height, error: SITE_M, readAt, even: false, from: { ...c.from, steady: false } };
+  return { ...c, ...s, bodyId: site.body.id, height0: s.height, site: s.height, error: SITE_M, readAt, from: { ...c.from, steady: false } };
 }
 
 /** The direction of travel, from the reading before and the one that follows it, when the nose was still all along. */
@@ -173,96 +180,87 @@ export function trackFrom(before: Carry, after: Carry): Carry['track'] {
 
 const sane = (n: number | null): n is number => n !== null && Number.isFinite(n) && Math.abs(n) < 1e9;
 
+/** Metres added to the ± per metre flown on a way from readings: less the surer it is, never more than flying blind. */
+export const wayDrift = (w: Way) => Math.min(BLIND_PER_METRE, DRIFT_BASE + DRIFT_PER_SIGMA * w.sigma);
+const DRIFT_BASE = 1, DRIFT_PER_SIGMA = 4;
+
 /** One telemetry frame at time `now`. Returns a new state. */
-/** Two readings tell the way only when they are this close together in time, ms, and the ship this fast, m/s. */
-export const STRAIGHT_APART_MS: [number, number] = [3000, 90_000];
-export const STRAIGHT_SPEED = 50;
-/** And the way is held no longer than this after the second one. */
+/** A way the readings showed is held this long after the last of them. */
 export const STRAIGHT_MS = 5 * 60_000;
-/**
- * Readings are kept this long to compare with: read once a second, the one just before is too near to tell the way.
- * The one just before is compared whatever its age (up to STRAIGHT_APART_MS).
- */
-export const SEEN_MS = 20_000;
+/** Readings are kept this long to fit a way to, and a few of them however old up to `STRAIGHT_MS`. */
+export const SEEN_MS = 120_000;
+const SEEN_MOST = 40, SEEN_KEEP = 5;
+/** A way from readings is not carried on slower than this: the ship strafes and hovers. */
+export const STRAIGHT_SPEED = 30;
 
-/** The readings to compare a new one with, oldest first. */
+/** The readings to fit a way to besides the newest, oldest first. */
 function seenBy(before: Carry, after: Carry): Seen[] {
-  if (before.ended || before.readAt === null) return [];
-  const own: Seen = {
-    system: before.system, bodyId: before.bodyId, at: before.readAt, lat: before.from.lat, lon: before.from.lon, height: before.from.height,
-    point: before.fixPoint, speed: before.from.speed, even: before.even, off: before.off, blind: before.blind,
-  };
-  return [...(before.seen ?? []).filter((r) => after.fixAt - r.at <= SEEN_MS), own].filter((r) => r.system === after.system && r.bodyId === after.bodyId);
+  if (before.ended || before.readAt === null || before.stopped) return [];
+  const own: Seen = { system: before.system, bodyId: before.bodyId, at: before.readAt, lat: before.from.lat, lon: before.from.lon, height: before.from.height, point: before.fixPoint, s: before.from.flown };
+  const all = [...(before.seen ?? []), own].filter((r) => r.system === after.system && after.fixAt > r.at && after.fixAt - r.at <= STRAIGHT_MS);
+  return all.filter((r, i) => i >= all.length - SEEN_KEEP || after.fixAt - r.at <= SEEN_MS).slice(-SEEN_MOST);
 }
 
-/**
- * The way the ship goes, from two readings at least 3 s apart, the nearest that fit. Only when the speed stayed all the
- * way between them and the straight line between them is as long as that speed flies in the time: a turn makes it shorter.
- */
-export function straightFrom(before: Carry, after: Carry): Carry['straight'] {
-  const seen = seenBy(before, after), speed = seen[seen.length - 1]?.speed ?? null;
-  if (speed === null || speed < STRAIGHT_SPEED) return null;
+/** East, north and up (metres) of a reading from another, over a body. */
+function local(a: { lat: number; lon: number; height: number }, from: { lat: number; lon: number; height: number }, radius: number): V3 {
+  const m = (radius + from.height) * (Math.PI / 180);
+  return [wrap180(a.lon - from.lon) * m * Math.cos((from.lat * Math.PI) / 180), (a.lat - from.lat) * m, a.height - from.height];
+}
+
+/** The way at the newest reading; `undefined` when the readings are too few to say anything. */
+function wayFrom(seen: Seen[], after: Carry, speed: number): Carry['way'] | undefined {
   const body = after.bodyId ? bodyById(after.bodyId) : null;
-  for (let i = seen.length - 1; i >= 0; i--) {
-    const r = seen[i]!;
-    // one stretch that was not straight ends what can be compared; at a body only a decoupled ship needs it, or one
-    // the game says no heading of: coupled, the nose says where it goes
-    if (!r.even || (body && !r.off && !r.blind) || r.speed === null || !sameSpeed(r.speed, speed)) return null;
-    const ms = after.fixAt - r.at;
-    if (ms < STRAIGHT_APART_MS[0]) continue;
-    if (ms > STRAIGHT_APART_MS[1]) return null;
-    const s = ms / 1000;
-    const fits = (metres: number) => Math.abs(metres / s - speed) <= Math.max(10, 0.05 * speed);
-    if (!body) {
-      const d = { x: after.fixPoint.x - r.point.x, y: after.fixPoint.y - r.point.y, z: after.fixPoint.z - r.point.z };
-      if (fits(Math.hypot(d.x, d.y, d.z))) return { speed, v: { x: d.x / s, y: d.y / s, z: d.z / s } };
-    } else {
-      const rise = after.from.height - r.height, long = Math.hypot(groundDistance(r, after, body.radius), rise);
-      if (fits(long)) return { speed, course: bearing(r, after), up: (speed * rise) / long };
-    }
-  }
-  return null;
+  const fixes: TrackFix[] = seen.map((r) => {
+    if (!body) return { s: r.s, p: [r.point.x - after.fixPoint.x, r.point.y - after.fixPoint.y, r.point.z - after.fixPoint.z] };
+    // (a reading taken outside the body's zone: where that was on the body at its own time)
+    return { s: r.s, p: local(r.bodyId === body.id ? r : spotOn(body, r.point, r.at), after.from, body.radius) };
+  });
+  fixes.push({ s: after.flown, p: [0, 0, 0] });
+  const way = fitWay(fixes, speed);
+  return way && { ...way, s0: after.flown, body: after.bodyId };
 }
 
-/** What a new reading keeps of the carry before it: the direction of travel, and whether that is where the nose is. */
+/** What a new reading keeps of the carry before it: the way the readings show, and where that is against the nose. */
 export function learnFrom(before: Carry, after: Carry): Carry {
-  const track = trackFrom(before, after);
+  const same = !before.ended && before.system === after.system;
+  // (the little flown between the last frame and the reading)
+  const flown = before.flown + (same && after.fixAt - before.at <= QUIET_MS ? (before.speed * Math.max(0, after.fixAt - before.at)) / 1000 : 0);
+  const next: Carry = { ...after, flown, from: { ...after.from, flown } };
+  const track = trackFrom(before, next);
   const tight = track && Math.abs(track.offset) <= NOSE_DEG ? { heading: track.heading, speed: before.speed } : null;
-  const straight = straightFrom(before, after) ?? keptWay(before, after);
-  return { ...after, ...goingOn(before, after, straight), seen: seenBy(before, after), track, tight, straight };
+  const seen = same ? seenBy(before, next) : [];
+  const fitted = wayFrom(seen, next, before.speed);
+  // too little flown to say: what was known stands, in the same frame
+  const way = fitted !== undefined ? fitted : same && !before.stopped && before.way?.body === next.bodyId ? before.way : null;
+  return { ...next, ...goingOn(before, next, way), seen, track, tight, way };
 }
 
 /**
  * A reading says where the ship is, not that it has stopped sinking or lost its way: what the last frame said of the
  * flight stands until the next one is worked in, so that nothing sent in between says level or without a course.
  */
-function goingOn(before: Carry, after: Carry, straight: Carry['straight']): Partial<Carry> {
-  if (before.ended || before.system !== after.system || before.bodyId !== after.bodyId || after.at - before.at > QUIET_MS) return {};
-  const { speed, drift } = before, way = after.bodyId ? straight?.course : undefined;
+function goingOn(before: Carry, after: Carry, way: Carry['way']): Partial<Carry> {
+  if (before.ended || before.system !== after.system) return {};
+  // the course a ship keeps whatever its nose does is not the reading's to change
+  const held = before.straight?.held && before.bodyId === after.bodyId ? before.straight : null;
+  if (before.bodyId !== after.bodyId || after.at - before.at > QUIET_MS) return { straight: held };
+  const { speed, drift } = before;
+  const now = way && speed >= STRAIGHT_SPEED ? along(way, 0, speed, after.bodyId) : null;
+  // the readings' own course stands in where the nose says none or the ship does not follow it
+  const take = now && (!after.bodyId || before.blind || before.off);
   // without a heading the readings' own climb is the newest there is
-  const up = before.blind ? straight?.up : undefined;
-  return { speed, climb: up ?? before.climb, climbed: up ?? before.climbed, noClimb: up === undefined && before.noClimb, course: way ?? before.course, drift: way === undefined ? drift : BLIND_PER_METRE };
+  const up = before.blind ? now?.up : undefined;
+  return {
+    speed, climb: up ?? before.climb, climbed: up ?? before.climbed, noClimb: up === undefined && before.noClimb,
+    course: take ? now.course : before.course, drift: take && after.bodyId ? BLIND_PER_METRE : drift,
+    straight: take ? now : held,
+  };
 }
 
-/**
- * Decoupled, a reading says where the ship is, not that it now goes another way: the direction is kept. Two readings at
- * least 3 s apart with the ship decoupled all the way between them give a newer one, even when the speed changed.
- */
-function keptWay(before: Carry, after: Carry): Carry['straight'] {
-  const s = before.straight;
-  if (!s || before.ended || before.system !== after.system || before.bodyId !== after.bodyId) return null;
-  const body = after.bodyId ? bodyById(after.bodyId) : null;
-  // a way that is not held yet is only the ship's own while it has stayed decoupled
-  if (!s.held && !(body && (before.off || before.blind))) return null;
-  if (!body) return s;
-  const seen = seenBy(before, after);
-  for (let i = seen.length - 1; i >= 0 && (seen[i]!.off || seen[i]!.blind); i--) {
-    const r = seen[i]!;
-    if (after.fixAt - r.at < STRAIGHT_APART_MS[0]) continue;
-    const ground = groundDistance(r, after, body.radius), rise = after.from.height - r.height;
-    return ground > 200 ? { ...s, course: bearing(r, after), up: (s.speed * rise) / Math.hypot(ground, rise) } : s;
-  }
-  return s;
+/** The way `flown` metres after its newest reading, at `speed`, as it is sent and carried on. */
+function along(way: NonNullable<Carry['way']>, flown: number, speed: number, bodyId: string | null): NonNullable<Carry['straight']> {
+  const d = wayAt(way, flown, speed);
+  return bodyId ? { speed, course: mod((Math.atan2(d[0], d[1]) * 180) / Math.PI, 360), up: speed * d[2] } : { speed, v: { x: speed * d[0], y: speed * d[1], z: speed * d[2] } };
 }
 
 const sameSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, SAME_SPEED * b);
@@ -278,8 +276,8 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   }
   n.calm = true;
   if (!m.aboard) {
-    n.straight = null;
-    n.even = false;
+    n.straight = n.way = null;
+    n.stopped = true;
     n.speed = n.climb = 0;
     n.noClimb = false;
     n.course = n.drift = undefined;
@@ -303,23 +301,25 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   n.from = { ...c.from, speed: speed0, nose: c.from.nose ?? m.heading };
   // a slow turn is a turn: the straight line between its two ends is not where the nose pointed
   if (m.heading !== null && n.from.nose != null && Math.abs(wrap180(m.heading - n.from.nose)) > TRACK_HOLD_DEG) n.from.steady = false;
-  if (!sameSpeed(n.speed, speed0) || m.landed) n.even = false;
   if (m.coupled !== false) n.off = false;
   if (m.heading !== null) n.blind = false;
-  const s = n.straight;
   // decoupled and still moving: the ship goes on the way it had, whatever the nose does
   const drifting = !coupled && !m.landed && n.speed >= HOVER_SPEED;
   // high up the game says neither heading nor altitude any more, while the ship flies on
   const unsaid = m.heading === null && m.altitude === null && !m.landed && n.speed >= HOVER_SPEED;
-  if (s) {
-    // (coupled, the nose says the way; high up there is none to say it)
-    if (coupled && m.heading !== null && (s.course !== undefined || s.held)) n.straight = null;
-    else if (s.held) {
-      if (!drifting && !(s.lost && unsaid)) n.straight = null;
-    } else if (!n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS) n.straight = drifting ? { ...s, held: true } : null;
-  } else if (drifting && c.course !== undefined) n.straight = { speed: c.speed, course: c.course, held: true };
+  if (m.landed || n.speed < HOVER_SPEED) (n.way = null), (n.stopped = true);
+  else if (n.way && now - c.fixAt > STRAIGHT_MS) n.way = null;
+  n.flown = c.flown + (m.landed ? 0 : ((c.speed && n.calm ? (c.speed + n.speed) / 2 : n.speed) * dt));
+  // what the readings show counts where the nose says nothing: in open space, decoupled, above the heights reported
+  const shown = n.way && n.way.body === c.bodyId && n.speed >= STRAIGHT_SPEED && (!c.bodyId || !coupled || m.heading === null)
+    ? along(n.way, n.flown - n.way.s0, n.speed, c.bodyId) : null;
+  const held = c.straight?.held ? c.straight : null;
+  if (shown) n.straight = shown;
+  else if (held && (drifting || (held.lost && unsaid))) n.straight = held;
+  else if (c.bodyId && drifting && c.course !== undefined) n.straight = { speed: c.speed, course: c.course, held: true };
   // on its way up past them: it goes on the way and as steeply as it last said, with the wide ± of not knowing
-  if (unsaid && !n.straight && c.bodyId && c.course !== undefined && c.speed >= HOVER_SPEED && (c.climbed ?? c.climb) > 0) n.straight = { speed: c.speed, course: c.course, up: c.climbed ?? c.climb, held: true, lost: true };
+  else if (c.bodyId && unsaid && c.course !== undefined && c.speed >= HOVER_SPEED && (c.climbed ?? c.climb) > 0) n.straight = { speed: c.speed, course: c.course, up: c.climbed ?? c.climb, held: true, lost: true };
+  else n.straight = null;
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   n.course = n.drift = undefined;
@@ -361,11 +361,9 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     n.height += climb * stepS;
     const v = !body ? n.straight?.v : undefined;
     if (v) {
-      // kept through a change of speed: the same direction, at the speed flown now
-      const t = n.straight!.held ? (stepS * n.speed) / n.straight!.speed : stepS;
-      n.point = { x: n.point.x + v.x * t, y: n.point.y + v.y * t, z: n.point.z + v.z * t };
-      // the same upper bound as with a course: the ship may have turned where nothing shows it
-      n.error += n.speed * stepS * (BLIND_PER_METRE - 1);
+      n.point = { x: n.point.x + v.x * stepS, y: n.point.y + v.y * stepS, z: n.point.z + v.z * stepS };
+      // (`advance` has added the distance flown once already)
+      n.error += n.speed * stepS * (wayDrift(n.way!) - 1);
     }
   }
   // The game's own altitude beats adding up the climb: its change since the reading is added to the reading's height.
