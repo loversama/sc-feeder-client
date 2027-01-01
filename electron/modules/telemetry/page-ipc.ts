@@ -1,10 +1,10 @@
 /**
  * Electron side of the native Telemetry page: IPC, the pop-out window and the player list.
- * The page lives in the main content window (web-content.html) and in the pop-out (telemetry.html);
- * only those two, showing our own files, are answered.
+ * The page lives in the main content window (web-content.html) and in up to four separate windows
+ * (telemetry.html); only those, showing our own files, are answered.
  */
 import { gameFolderFound } from '../channel-manager';
-import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, net, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
@@ -22,7 +22,9 @@ import { siteUrl } from '../site-guard';
 import { createWikiIndex, isGearPage } from '../wiki-index';
 import { openWikiWindow, registerWikiWindowIpc } from '../wiki-window';
 import { placeLink } from '../../../shared/places';
-import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
+import { hasSavedPlace, keepPlace, noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
+import { monitorOf } from '../../../shared/window-places';
+import { besides, freeSlot, roomBeside, telemetryKey } from '../../../shared/telemetry/windows';
 import { getActiveChannelName } from '../channel-manager';
 import { diagnoseGame, getGameDetection, isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
 import { figureBody } from '../body-choice-app';
@@ -70,7 +72,10 @@ let lastShipLive: LastShipLive | null = null;
 let accountChanged = () => {};
 const accountListeners = new Set<() => void>();
 const colourListeners = new Set<() => void>();
-let popout: BrowserWindow | null = null;
+/** The separate windows by their number, oldest first. */
+const popouts = new Map<number, BrowserWindow>();
+/** Who to open first in a window that was just asked for, by its number. */
+const opening = new Map<number, TelemetryPerson>();
 let cfgEnabled: boolean | null = null;
 let hasPassphrase: boolean | null = null;
 /** While a page is up and nothing streams, the game's files are looked at again: they change as the player acts. */
@@ -81,8 +86,17 @@ let pending: TelemetryPerson | null = null;
 /** Pages that have asked: from then on they are told directly. */
 const listening = new Set<number>();
 
+const openPopouts = (): Array<{ slot: number; win: BrowserWindow }> => [...popouts].filter(([, w]) => !w.isDestroyed()).map(([slot, win]) => ({ slot, win }));
+/** Every window that shows the page. */
+const pageWindows = (): BrowserWindow[] => {
+  const main = getWebContentWindow();
+  return [...(main && !main.isDestroyed() ? [main] : []), ...openPopouts().map((p) => p.win)];
+};
+/** The separate window a request comes from; null = the main window. */
+const popoutOf = (webContentsId: number) => openPopouts().find((p) => p.win.webContents.id === webContentsId) ?? null;
+
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent, withFeed = false): boolean {
-  const windows = [getWebContentWindow(), popout, withFeed ? getMainWindow() : null];
+  const windows = [...pageWindows(), withFeed ? getMainWindow() : null];
   const frame = e.senderFrame;
   return isTrustedControlSender(
     { webContentsId: e.sender.id, frameUrl: frame?.url, isMainFrame: !!frame && frame.parent === null },
@@ -182,7 +196,7 @@ export const searchWith = (): string => getWiki().searchWith();
 /** The setting was changed: every window that draws the figure hears of it. */
 export function tellFigureColours(): void {
   const colours = getTelemetrySettings().figureColours;
-  for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
+  for (const w of pageWindows()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
   for (const heard of colourListeners) heard();
 }
 
@@ -217,7 +231,7 @@ function getRoster(): TelemetryRoster {
   return (roster ??= new TelemetryRoster({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: pageApi.get,
+    get: getBoards(),
   }));
 }
 
@@ -229,7 +243,7 @@ function getCams(): BodycamWall {
   return (cams ??= new BodycamWall({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: pageApi.get,
+    get: getBoards(),
     getBytes: pageApi.getBytes,
     socket: () => getFrontendSocket() as any,
     need: (on) => needFrontend('cams', on && getAuthStatus().isAuthenticated),
@@ -238,7 +252,7 @@ function getCams(): BodycamWall {
       const out = new Map<string, CamVitals>();
       const now = Date.now();
       for (const tag of tags) {
-        const r = await pageApi.get(`/telemetry/board/org/${encodeURIComponent(tag)}`);
+        const r = await getBoards()(`/telemetry/board/org/${encodeURIComponent(tag)}`);
         if (r?.status !== 200) continue;
         const timeline: Array<BoardEvent & { userId: string }> = Array.isArray(r.body?.timeline) ? r.body.timeline : [];
         for (const p of Array.isArray(r.body?.players) ? (r.body.players as Live[]) : []) {
@@ -334,7 +348,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
 
 export function registerTelemetryPageIpc(): void {
   startLocal3d((channel, value) => {
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send(channel, value);
+    for (const w of pageWindows()) w.webContents.send(channel, value);
   }, {
     where: () => {
       const now = getTelemetryService()?.local.snapshot(Date.now());
@@ -387,7 +401,12 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:service-answer', (_e, id: unknown, answer: unknown) =>
     typeof id === 'string' && id.length <= 64 ? answerShipService(id, answer === 'yes' || answer === 'no' ? answer : null) : false);
   handle('telemetry-page:take-pending', (e) => {
-    if (popout && e.sender.id === popout.webContents.id) return savedPerson('telemetry');
+    const own = popoutOf(e.sender.id);
+    if (own) {
+      const asked = opening.get(own.slot);
+      opening.delete(own.slot);
+      return asked ?? savedPerson(telemetryKey(own.slot));
+    }
     listening.add(wire(e));
     const p = pending;
     pending = null;
@@ -412,7 +431,7 @@ export function registerTelemetryPageIpc(): void {
     renewFrontend(getAuthStatus().isAuthenticated);
     accountChanged();
     for (const heard of accountListeners) heard();
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
+    for (const w of pageWindows()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
 
@@ -426,7 +445,7 @@ export function registerTelemetryPageIpc(): void {
   // another account or none: the store sees to the file, the page asks again
   accountChanged = () => {
     lastWorn().get(getAuthStatus().userId);
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kitStore.kit);
+    for (const w of pageWindows()) w.webContents.send('telemetry-page:kit-changed', kitStore.kit);
   };
   /** Accounts whose older logs were read this run. */
   const searched = new Map<string | null, Promise<void>>();
@@ -451,7 +470,7 @@ export function registerTelemetryPageIpc(): void {
   });
   kitStore.onChange((kit) => {
     keepWorn();
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);
+    for (const w of pageWindows()) w.webContents.send('telemetry-page:kit-changed', kit);
   });
 
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
@@ -485,14 +504,15 @@ export function registerTelemetryPageIpc(): void {
   // "Not you?": the name is the one the server itself said this account plays under.
   handle('telemetry-page:party-not-me', (_e, name: unknown) => typeof name === 'string' && name.length > 0 && name.length <= 64 && pageApi.post('/telemetry/board/party/not-me', { name }));
 
-  handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
+  /** `resting`: nobody is looking for now (hidden or minimised); who the window shows stays remembered. */
+  handle('telemetry-page:watch', (e, p: TelemetryPerson | null, resting?: unknown) => {
     const wc = e.sender;
     const id = wire(e);
     const person = asPerson(p);
-    const key: WindowKey = popout && wc.id === popout.webContents.id ? 'telemetry' : 'main';
-    const { userId: _u, org: _o, username: _n, ...rest } = shownIn(key);
-    // a party member is not remembered for the next start: the party and its ids do not last
-    noteShowing(key, person?.org ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
+    if (resting !== true) {
+      const own = popoutOf(wc.id);
+      remember(own ? telemetryKey(own.slot) : 'main', person);
+    }
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
   });
@@ -544,25 +564,87 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:wall-emit', (e, event: unknown, payload: unknown) => getWall().emit(e.sender.id, event, payload));
   handle('telemetry-page:wall-self', () => getOwnCamStatus());
 
-  handle('telemetry-page:popout', () => openTelemetryPopout());
-  handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));
-  handle('telemetry-page:on-top', (_e, on: unknown) => {
-    popout?.setAlwaysOnTop(on === true);
-    return popout?.isAlwaysOnTop() ?? false;
+  /** `tab` and `person`: what the page shows where the button was clicked; the new window opens on that. */
+  handle('telemetry-page:popout', (_e, tab: unknown, person: unknown) =>
+    openTelemetryPopout(typeof tab === 'string' && /^[a-z-]{1,16}$/.test(tab) ? { tab, person: asPerson(person) } : {}));
+  handle('telemetry-page:popout-state', (e) => {
+    const own = popoutOf(e.sender.id);
+    return { open: openPopouts().length > 0, onTop: own?.win.isAlwaysOnTop() ?? false };
   });
+  handle('telemetry-page:on-top', (e, on: unknown) => {
+    const win = popoutOf(e.sender.id)?.win;
+    win?.setAlwaysOnTop(on === true);
+    return win?.isAlwaysOnTop() ?? false;
+  });
+}
+
+/** Who a window shows, for the next start. A party member is not kept: the party and its ids do not last. */
+function remember(key: WindowKey, person: TelemetryPerson | null): void {
+  const { userId: _u, org: _o, username: _n, ...rest } = shownIn(key);
+  noteShowing(key, person?.org ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
 }
 
 /** After the service exists: trends are sampled from the first frame, not from the first visit. */
 export const startTelemetryPageFeed = (): void => void getFeed();
 
-export const getTelemetryPopout = (): BrowserWindow | null => (popout && !popout.isDestroyed() ? popout : null);
+/** The separate windows that are open, by their number. */
+export const getTelemetryPopouts = openPopouts;
 
-/** The page in its own window (second monitor). Remembers size and position; one at a time. */
-export function openTelemetryPopout(): boolean {
-  if (popout && !popout.isDestroyed()) {
-    if (popout.isMinimized()) popout.restore();
-    popout.focus();
+function toFront(win: BrowserWindow): void {
+  if (win.isMinimized()) win.restore();
+  win.focus();
+}
+
+/**
+ * A window with a saved place goes there, moved a little only when another one stands exactly there. A new one goes
+ * beside the app's windows where a screen has room, so that they all stay in sight; else a little off the newest one.
+ * true = it was put somewhere, not left where trackWindow had it.
+ */
+function placeNew(win: BrowserWindow, others: BrowserWindow[]): boolean {
+  const open = others.map((w) => w.getNormalBounds());
+  if (hasSavedPlace(win)) {
+    const want = win.getNormalBounds();
+    const at = besides(want, open, monitorOf(want, screen.getAllDisplays()).workArea);
+    if (at === want) return false;
+    win.setBounds(at);
     return true;
+  }
+  const inSight = (w: BrowserWindow | null): w is BrowserWindow => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
+  const big = getWebContentWindow();
+  const main = inSight(big) ? [big.getBounds()] : [];
+  const feed = getMainWindow();
+  const small = inSight(feed) ? [feed.getBounds()] : [];
+  const displays = screen.getAllDisplays();
+  const home = monitorOf(main[0] ?? small[0] ?? win.getNormalBounds(), displays);
+  const areas = [home, ...displays.filter((d) => d !== home)].map((d) => d.workArea);
+  // the feed is kept in sight too where that leaves room, the big window before it
+  const size = win.getNormalBounds();
+  const room = main.length || small.length ? (roomBeside(size, [...main, ...small, ...open], areas) ?? (main.length ? roomBeside(size, [...main, ...open], areas) : null)) : null;
+  const newest = others[others.length - 1];
+  if (!room && !newest) return false;
+  const want = newest?.getNormalBounds();
+  win.setBounds(room ?? besides(want!, open, monitorOf(want!, displays).workArea));
+  return true;
+}
+
+/**
+ * The page in a window of its own, with its own size, position, tab and player, up to four of them. Without a
+ * `slot` the next free number opens; with all open, the newest comes to the front.
+ */
+export function openTelemetryPopout(o: { slot?: number; tab?: string; person?: TelemetryPerson | null } = {}): boolean {
+  const others = openPopouts();
+  const newest = others[others.length - 1]?.win;
+  const slot = o.slot ?? freeSlot(others.map((p) => p.slot));
+  const there = others.find((p) => p.slot === slot)?.win ?? (slot === null ? newest : undefined);
+  if (there || slot === null) {
+    if (there) toFront(there);
+    return true;
+  }
+  const key = telemetryKey(slot);
+  if (o.tab) {
+    remember(key, o.person ?? null);
+    if (o.person) opening.set(slot, o.person);
+    else opening.delete(slot);
   }
   const win = new BrowserWindow({
     width: 1280,
@@ -578,22 +660,30 @@ export function openTelemetryPopout(): boolean {
     backgroundColor: '#0b0b0e',
     webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
-  popout = win;
+  popouts.set(slot, win);
   keepGround(win, '#0b0b0e');
-  const show = trackWindow(win, 'telemetry', { min: { width: 380, height: 600 } });
+  const show = trackWindow(win, key, { min: { width: 380, height: 600 } });
+  const placed = placeNew(win, others.map((p) => p.win));
   attachTitlebarToWindow(win);
   const dev = process.env['VITE_DEV_SERVER_URL'];
-  const load = dev ? win.loadURL(`${dev}/telemetry.html`) : win.loadFile(path.join(app.getAppPath(), 'dist', 'telemetry.html'));
+  const query: Record<string, string> = { ...(slot > 1 ? { w: String(slot) } : {}), ...(o.tab ? { tab: o.tab } : {}) };
+  const search = String(new URLSearchParams(query));
+  const load = dev ? win.loadURL(`${dev}/telemetry.html${search ? `?${search}` : ''}`) : win.loadFile(path.join(app.getAppPath(), 'dist', 'telemetry.html'), { query });
   load.catch((err) => logger.error(MODULE_NAME, `Could not open the telemetry window: ${err}`));
-  win.once('ready-to-show', show);
-  const tell = (open: boolean) => {
+  win.once('ready-to-show', () => {
+    show();
+    // where it was put is kept at once, so that it comes back there also when it is never moved
+    if (placed) keepPlace(win);
+  });
+  const tell = () => {
     const w = getWebContentWindow();
-    if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:popout-changed', open);
+    if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:popout-changed', openPopouts().length > 0);
   };
   win.on('closed', () => {
-    popout = null;
-    tell(false);
+    if (popouts.get(slot) !== win) return;
+    popouts.delete(slot);
+    tell();
   });
-  tell(true);
+  tell();
   return true;
 }

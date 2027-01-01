@@ -7,12 +7,16 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import FigureView from './FigureView.vue';
 import CamsShape from '../cams/CamsShape.vue';
 import { holdsBack, local3d } from './built';
+import { placeLabels } from './labels';
 import type { Zone } from './figure.js';
 import type { KitView } from '../../../shared/telemetry/kit';
 import type { GearBody } from '../../../shared/telemetry/gear-set';
 import type { BodyPart, Injuries } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS, TIER_NOTE } from '../widgets/gear-format';
 
+/** A figure narrower than this is mostly hidden by labels: none are drawn. */
+const LABELS_FROM = 170;
+const emit = defineEmits<{ crowded: [yes: boolean] }>();
 const props = defineProps<{ kit: (KitView & { injuries?: Injuries }) | null; body: GearBody; real?: boolean; now: number; tight?: boolean; mine?: boolean }>();
 
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
@@ -45,23 +49,17 @@ function take(p: Partial<Record<Zone, [number, number]>>): void {
 }
 watch(() => props.body, () => (points.value = {}));
 
-const GAP = 34;
-/** Each label goes to the edge its part is nearer to; two on one side keep apart. */
+/** Each label goes to the edge its part is nearer to. */
 const labels = computed(() => {
   const { w, h } = size.value;
-  const placed = injuryRows(props.kit?.injuries, props.now).flatMap((i) => {
+  const hurt = injuryRows(props.kit?.injuries, props.now).flatMap((i) => {
     const at = points.value[ZONE[i.part]];
-    return at ? [{ ...i, x: at[0], y: at[1], left: at[0] < w / 2, top: at[1] }] : [];
+    return at ? [{ ...i, x: at[0], y: at[1] }] : [];
   });
-  for (const left of [true, false]) {
-    let next = 0;
-    for (const l of placed.filter((p) => p.left === left).sort((a, b) => a.y - b.y)) {
-      l.top = Math.min(Math.max(l.y, next, 16), h - 16);
-      next = l.top + GAP;
-    }
-  }
-  return flat.value ? [] : placed;
+  return flat.value || w < LABELS_FROM ? [] : placeLabels(hurt, w, h);
 });
+/** No labels on it (the drawn person stands there, or it is too narrow): whoever shows it lists the injuries. */
+watch(() => flat.value || (size.value.w > 0 && size.value.w < LABELS_FROM), (yes) => emit('crowded', yes), { immediate: true });
 </script>
 
 <template>
@@ -76,13 +74,13 @@ const labels = computed(() => {
         </g>
       </svg>
       <div v-for="l in labels" :key="l.part" class="lb" :class="{ right: !l.left }" :style="{ top: `${l.top}px`, color: TIER_COLOURS[l.tier] }">
-        <b>{{ l.name }}</b> <span :title="TIER_NOTE">Tier {{ l.tier }}</span>
+        <b>{{ l.name }}</b> <span :title="TIER_NOTE"><i>Tier </i>{{ l.tier }}</span><em v-if="l.more">+{{ l.more }}</em>
       </div>
     </div>
 </template>
 
 <style scoped>
-.fw { position: relative; height: 100%; }
+.fw { position: relative; height: 100%; container-type: inline-size; }
 .model { transition: opacity 0.25s ease-out; }
 .model.behind { opacity: 0; pointer-events: none; }
 .flat { position: absolute; inset: 0; }
@@ -94,4 +92,8 @@ const labels = computed(() => {
 .lb b { color: var(--tl-strong); }
 .lb.right { left: auto; right: 12px; }
 .lb span { font-size: 11px; color: var(--tl-dim); pointer-events: auto; }
+.lb i { font-style: normal; }
+.lb em { margin-left: 6px; font-style: normal; font-weight: 800; }
+/* narrow: two labels side by side still keep apart */
+@container (max-width: 279px) { .lb { left: 3px; padding: 4px 5px; font-size: 11px; } .lb.right { right: 3px; } .lb i { display: none; } }
 </style>

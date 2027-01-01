@@ -86,6 +86,8 @@ const LITTLE: Member = { name: 'Orrin', hp: 100, o2: 97, bpm: 72, water: 71, foo
 /** Shares health and oxygen, nothing else of the body. */
 const BODY: Partial<Member> = { water: null, food: null, bpm: 0 };
 
+/** Hurt everywhere: the worst the gear lists have to hold. */
+const HURT = (m: Member): Member => ({ ...m, gear: { ...m.gear!, injuries: { head: 1, torso: 2, armL: 1, armR: 3, legL: 2, legR: 1 } } });
 const FEW: Record<string, Member[]> = {
   // nobody with a camera (the usual party): two aboard, little shared, and the Org tab (an `o` set is an org)
   f2c: [NOCAM(ONE[0]), NOCAM(ONE[1])], f2h: [{ ...NOCAM(HALDEN), ...BODY }, { ...NOCAM(BRACK), ...BODY, gear: undefined, events: [] }],
@@ -96,7 +98,7 @@ const FEW: Record<string, Member[]> = {
   f1p: [{ ...HALDEN, vehicle: SET_DOWN(true) }], f1g: [{ ...HALDEN, vehicle: SET_DOWN(false) }],
   // all on foot; and one still aboard the set-down ship with somebody standing beside it
   f2o: [QUILLON, BRACK], f3o: [QUILLON, BRACK, DUNMORE], f1b: [{ ...HALDEN, vehicle: SET_DOWN(true) }, { ...TANSY, ship: HALDEN.ship, key: HALDEN.key, hull: HALDEN.hull, faces: HALDEN.faces, vehicle: SET_DOWN(true) }],
-  f3: [HALDEN, QUILLON, VEYRA], f3n: [SYULEN, BRACK, DUNMORE], f3l: [CORVANE, LITTLE, VEYRA], f3c: [ONE[0], ONE[1], QUILLON], f1j: [VEYRA], f4: [HALDEN, QUILLON, VEYRA, BRACK],
+  f3: [HALDEN, QUILLON, VEYRA], f3n: [SYULEN, BRACK, DUNMORE], f3l: [CORVANE, LITTLE, VEYRA], f3c: [ONE[0], ONE[1], QUILLON], f1j: [VEYRA], f4: [HALDEN, QUILLON, VEYRA, BRACK], f1i: [HURT(QUILLON)], f4i: [HALDEN, HURT(QUILLON), VEYRA, HURT(BRACK)],
 };
 
 /** Body cams with a party and two orgs: one in both, one only in the party, two only in orgs, two in one ship. */

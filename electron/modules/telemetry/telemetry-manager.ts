@@ -36,7 +36,8 @@ import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes, isTestB
 import { loadTelemetryRoot } from './telemetry-client';
 import { gameFilesStamp, PassphraseChoice, readGamePassphrases, readGameSetup } from './passphrase';
 import { isGameRunning } from '../game-state';
-import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
+import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag } from './user-cfg';
+import { enableKeyInCfgFile, isWriteProtected, type CfgWrite } from './cfg-write';
 import { kitStore } from '../kit-live';
 import { liveGear } from '../../../shared/telemetry/live-gear';
 import { figureBody } from '../body-choice-app';
@@ -184,6 +185,11 @@ export function initTelemetry(): void {
   });
   // What the missile lamp does over time, state and duration only (shared/telemetry/missile.ts).
   const noteMissile = missileLog((line) => logger.info(MODULE_NAME, line));
+  // The player's own maximum health is the witness for their injuries: only from reports that carry it now.
+  service.on('frame', (frame: any) => {
+    const max = frame?.actor?.vitals?.health?.max;
+    if (max) kitStore.health(Number(max));
+  });
   service.on('frame', () => {
     const now = Date.now();
     noteMissile((service?.state.section('vehicle', now)?.state as any)?.annunciators?.misl, now);
@@ -355,7 +361,7 @@ export function getUserCfgPath(logPath = getCurrentLogPath()): string {
   return path.join(path.dirname(logPath), 'user.cfg');
 }
 
-export type UserCfgStatus = { path: string; exists: boolean; enabled: boolean; triggerEnabled: boolean };
+export type UserCfgStatus = { path: string; exists: boolean; readOnly: boolean; enabled: boolean; triggerEnabled: boolean };
 export type ChannelCfgStatus = UserCfgStatus & { channel: string; active: boolean };
 
 /** user.cfg of the active channel plus every detected channel (`channels`). */
@@ -367,15 +373,16 @@ export async function getUserCfgStatus(): Promise<UserCfgStatus & { channels: Ch
   );
   let own: ChannelCfgStatus | undefined = channels.find((c) => c.active);
   if (!own) own = { channel: channelNow(), active: true, ...(await readUserCfgStatus(getUserCfgPath())) };
-  return { path: own.path, exists: own.exists, enabled: own.enabled, triggerEnabled: own.triggerEnabled, channels: channels.length ? channels : [own] };
+  return { path: own.path, exists: own.exists, readOnly: own.readOnly, enabled: own.enabled, triggerEnabled: own.triggerEnabled, channels: channels.length ? channels : [own] };
 }
 
 export async function readUserCfgStatus(p: string): Promise<UserCfgStatus> {
+  cfgPaths.add(p);
   try {
     const text = await fsp.readFile(p, 'utf8');
-    return { path: p, exists: true, enabled: cfgFlag(text, TELEMETRY_CFG_KEY), triggerEnabled: cfgFlag(text, TRIGGER_CFG_KEY) };
+    return { path: p, exists: true, readOnly: await isWriteProtected(p), enabled: cfgFlag(text, TELEMETRY_CFG_KEY), triggerEnabled: cfgFlag(text, TRIGGER_CFG_KEY) };
   } catch {
-    return { path: p, exists: false, enabled: false, triggerEnabled: false };
+    return { path: p, exists: false, readOnly: false, enabled: false, triggerEnabled: false };
   }
 }
 
@@ -387,7 +394,7 @@ export async function readUserCfgStatus(p: string): Promise<UserCfgStatus> {
 export async function enableTelemetryInUserCfg(
   channel: string | 'all' = 'all',
   key: string = TELEMETRY_CFG_KEY,
-): Promise<{ path: string; changed: boolean; backup?: string; results: Array<{ channel: string; path: string; changed: boolean; backup?: string }> }> {
+): Promise<CfgWrite & { results: Array<CfgWrite & { channel: string }> }> {
   const t = getChannelTracker();
   const list = t?.channels ?? [];
   const targets = list.length
@@ -407,21 +414,31 @@ export async function enableKeyInCfgFiles(targets: Array<{ channel: string; path
   return { changed: results.some((r) => r.changed), results };
 }
 
-async function enableInCfgFile(p: string, channel: string, key: string): Promise<{ path: string; changed: boolean; backup?: string }> {
-  // Only ENOENT means "new file"; any other read error throws (never overwrite without a backup).
-  const { text } = await readCfgForEdit(p, (f) => fsp.readFile(f, 'utf8'));
-  const { text: next, changed } = enableCfgFlag(text, key);
-  if (!changed) return { path: p, changed: false };
-  let backup: string | undefined;
-  if (text) {
-    backup = `${p}.${new Date().toISOString().replace(/[:.]/g, '-')}.bak`;
-    await fsp.writeFile(backup, text);
-  }
-  await fsp.writeFile(p, next);
+async function enableInCfgFile(p: string, channel: string, key: string, unlock = false): Promise<CfgWrite> {
+  cfgPaths.add(p);
+  const r = await enableKeyInCfgFile(p, key, { warn: (m) => logger.warn(MODULE_NAME, m), error: (m) => logger.error(MODULE_NAME, m) }, unlock);
+  if (!r.changed) return r;
   logger.info(MODULE_NAME, `Enabled ${key} in ${p}`);
   const what = key === TELEMETRY_CFG_KEY ? 'Telemetry' : 'Game control';
   pushDebugEvent({ source: 'system', type: 'user_cfg', summary: `${what} enabled in ${channel} user.cfg` });
-  return { path: p, changed: true, backup };
+  return r;
+}
+
+/** The user.cfg files the app has shown: the only ones a page may open the folder of or ask about. */
+const cfgPaths = new Set<string>();
+export const isShownCfgPath = (p: unknown): p is string => typeof p === 'string' && cfgPaths.has(p);
+
+/** What the instructions for doing it by hand show: these files, or those of every channel. Reading only. */
+export async function cfgManual(paths?: unknown): Promise<ChannelCfgStatus[]> {
+  const all = (await getUserCfgStatus()).channels;
+  if (!Array.isArray(paths)) return all;
+  return Promise.all(paths.filter(isShownCfgPath).map(async (p) => all.find((c) => c.path === p) ?? { channel: path.basename(path.dirname(p)), active: false, ...(await readUserCfgStatus(p)) }));
+}
+
+/** "Add it for me": the player asked, so write protection comes off for this one write. */
+export async function addToCfgForMe(p: unknown, control: boolean): Promise<CfgWrite | null> {
+  if (!isShownCfgPath(p)) return null;
+  return enableInCfgFile(p, path.basename(path.dirname(p)), control ? TRIGGER_CFG_KEY : TELEMETRY_CFG_KEY, true);
 }
 
 // --- state for overlay + settings page ----------------------------------------

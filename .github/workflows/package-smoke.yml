@@ -152,7 +152,7 @@ jobs:
       # the built app, with real windows: what is switched off is gone, and each stands on the picked screen
       - name: Overlay windows and the calls that place them
         if: matrix.os == 'windows-latest'
-        run: npm run test:window-calls && npm run test:overlay-windows
+        run: npm run test:window-calls && npm run test:cfg-write && npm run test:overlay-windows
 
       - name: Parser + telemetry tests
         if: matrix.os == 'ubuntu-latest'
@@ -161,6 +161,10 @@ jobs:
       - name: Settings inputs (typing in a real window)
         if: matrix.os == 'ubuntu-latest'
         run: xvfb-run -a npm run test:settings-inputs
+
+      - name: Sign-in window (every state, in a real window)
+        if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a npm run test:sign-in
 
       - name: Telemetry panels (no word cut off at small sizes, in a real window)
         if: matrix.os == 'ubuntu-latest'

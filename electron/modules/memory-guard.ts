@@ -1,11 +1,13 @@
 /**
  * Watches what the app's own processes hold. Past the mark one line goes to the log, saying which process it is, so
- * that the next report names itself. A Telemetry window that stays far too big is loaded again, once in a while.
+ * that the next report names itself. A Telemetry window that stays far too big is loaded again, once in a while;
+ * each separate window counts for itself.
  * Pure: what is read, written and reloaded is injected.
  */
 export type ProcessUse = { pid: number; type: string; kb: number; cpu: number };
 /** `page`: the file of one of our own pages, or what else it is. Never an address. */
-export type PageProcess = { pid: number; page: string; popout: boolean };
+/** `window`: the number of a separate Telemetry window, 0 for any other page. */
+export type PageProcess = { pid: number; page: string; window: number };
 
 export type MemoryGuardDeps = {
   processes(): ProcessUse[];
@@ -15,10 +17,10 @@ export type MemoryGuardDeps = {
   log(line: string): void;
   /** How the app draws now: by the graphics card or in software. */
   drawing(): string;
-  /** The player has a mouse button down or is typing in the popped-out window. */
-  busy(): boolean;
-  /** Load the popped-out Telemetry window again. `shared`: other pages live in its process. */
-  restart(shared: boolean): Promise<void>;
+  /** The player has a mouse button down or is typing in this separate window. */
+  busy(window: number): boolean;
+  /** Load this separate Telemetry window again. `shared`: other pages live in its process. */
+  restart(window: number, shared: boolean): Promise<void>;
   now(): number;
 };
 
@@ -80,6 +82,7 @@ export async function restartWindow(w: RestartIo, shared: boolean): Promise<void
 }
 
 const mb = (kb: number) => `${Math.round(kb / 1024)} MB`;
+const poppedOut = (w: PageProcess) => (w.window > 1 ? `${w.page} (popped out ${w.window})` : w.window ? `${w.page} (popped out)` : w.page);
 
 /** The graphics process can be lost over and over: this many lines of it in one run. */
 export const GONE_LINES = 20;
@@ -87,9 +90,9 @@ export const GONE_LINES = 20;
 export function createMemoryGuard(d: MemoryGuardDeps): { check(): Promise<void>; graphicsGone(reason: string): void } {
   let gone = 0;
   let lineAt = -Infinity;
-  let reloadAt = -Infinity;
-  /** Since when the popped-out window has been too big. */
-  let over: number | null = null;
+  const reloadAt = new Map<number, number>();
+  /** Since when each separate window has been too big. */
+  const over = new Map<number, number>();
 
   return {
     graphicsGone(reason: string): void {
@@ -103,27 +106,31 @@ export function createMemoryGuard(d: MemoryGuardDeps): { check(): Promise<void>;
       const total = processes.reduce((n, p) => n + p.kb, 0);
       const biggest = processes.reduce<ProcessUse | null>((a, p) => (!a || p.kb > a.kb ? p : a), null);
 
-      // only the page's own process: with the graphics process big, loading the page again would not help
-      const popout = pages.find((w) => w.popout);
-      const its = popout && processes.find((p) => p.pid === popout.pid);
-      let reload = false;
-      if (!its || its.kb <= RELOAD_KB) over = null;
-      else if (over === null) over = now;
-      // not under the player's hand: the next check tries again
-      else if (now - over >= CHECK_MS - SLACK_MS && now - reloadAt >= RELOAD_EVERY_MS && !d.busy()) reload = true;
+      // only a page's own process: with the graphics process big, loading the page again would not help
+      const due: Array<{ window: number; pid: number; kb: number }> = [];
+      const windows = pages.filter((w) => w.window);
+      for (const n of over.keys()) if (!windows.some((w) => w.window === n)) over.delete(n);
+      for (const { window, pid } of windows) {
+        const its = processes.find((p) => p.pid === pid);
+        const since = over.get(window);
+        if (!its || its.kb <= RELOAD_KB) over.delete(window);
+        else if (since === undefined) over.set(window, now);
+        // not under the player's hand: the next check tries again
+        else if (now - since >= CHECK_MS - SLACK_MS && now - (reloadAt.get(window) ?? -Infinity) >= RELOAD_EVERY_MS && !d.busy(window)) due.push({ window, pid, kb: its.kb });
+      }
 
       if (biggest && (total > TOTAL_KB || biggest.kb > ONE_KB) && now - lineAt >= LINE_EVERY_MS) {
         lineAt = now;
-        const page = pages.filter((w) => w.pid === biggest.pid).map((w) => (w.popout ? `${w.page} (popped out)` : w.page)).join(' + ');
+        const page = pages.filter((w) => w.pid === biggest.pid).map(poppedOut).join(' + ');
         const about = page ? await d.about(biggest.pid) : '';
         d.log(`Memory high: ${mb(total)} in ${processes.length} processes. Biggest: ${biggest.type}${page ? `, ${page}` : ''}, ${mb(biggest.kb)}, ${Math.round(biggest.cpu)} % CPU${about ? `, ${about}` : ''}. Drawing: ${d.drawing()}`);
       }
 
-      if (reload) {
-        reloadAt = now;
-        over = null;
-        d.log(`The Telemetry window held ${mb(its!.kb)} for ${CHECK_MS / 1000} s: loading it again`);
-        await d.restart(pages.some((w) => !w.popout && w.pid === popout!.pid));
+      for (const { window, pid, kb } of due) {
+        reloadAt.set(window, now);
+        over.delete(window);
+        d.log(`${window > 1 ? `Telemetry window ${window}` : 'The Telemetry window'} held ${mb(kb)} for ${CHECK_MS / 1000} s: loading it again`);
+        await d.restart(window, pages.some((w) => w.window !== window && w.pid === pid));
       }
     },
   };

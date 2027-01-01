@@ -11,6 +11,7 @@
  *   wallet confirms the same amount; otherwise it is an estimate, shown apart and never in the totals.
  */
 import { shopLabel } from './place-label';
+import { armourWeight } from './telemetry/armour-weight';
 import { serviceChanges, serviceTitle, type ServiceRose } from './ship-service-text';
 
 export type Purchase = {
@@ -39,7 +40,9 @@ export type ServiceAnswer = 'yes' | 'no';
 export type ContractDone = { timestamp: string; name?: string };
 export type ClaimFiled = { timestamp: string };
 
-export type SpendGroup = { name: string; total: number; count: number };
+/** Only armour pieces carry their class along. */
+const armourCls = (p: Purchase): { cls?: string } => (armourWeight(p.item) ? { cls: p.item } : {});
+export type SpendGroup = { name: string; total: number; count: number; /** a bought armour piece: for its weight tag */ cls?: string };
 export type PeriodTotals = { today: number; week: number; month: number; all: number; count: number };
 /** Where a ledger line comes from: what the "Where it came from" / "Where it went" panels group by. */
 export type MoneyKind = 'shop' | 'cargo-buy' | 'transfer' | 'claim' | 'service' | 'other-out' | 'contract' | 'cargo-sale' | 'other-in';
@@ -65,6 +68,8 @@ export type MoneyEntry = {
   /** Shop purchases: for "Where it went" / "What cost the most" in a period. */
   shop?: string;
   item?: string;
+  /** The class of a bought armour piece: for its weight tag. */
+  cls?: string;
   /** Ship services: the visit (to answer for it) and how it was decided. */
   serviceId?: string;
   service?: 'detected' | 'possible' | 'confirmed';
@@ -197,12 +202,12 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   const spent: Array<MoneyEntry & { purchase?: Purchase }> = [
     ...uec.filter((p) => !p.commodity || buyOk.has(cargoBuys.indexOf(p))).map((p) => ({
       id: p.id, timestamp: p.timestamp, amount: p.price, purchase: p, kind: (p.commodity ? 'cargo-buy' : 'shop') as MoneyKind,
-      shop: shopName(p.shopName), item: p.itemName,
+      shop: shopName(p.shopName), item: p.itemName, ...armourCls(p),
       label: `${p.action === 'rent' ? 'Rented' : 'Bought'} ${p.quantity > 1 && !p.commodity ? `${p.quantity} × ` : ''}${p.itemName}`,
     })),
     ...(money.transfers ?? []).filter((x) => x.amount > 0).map((x) => ({ id: x.id, timestamp: x.timestamp, amount: x.amount, label: 'Sent to a player', kind: 'transfer' as MoneyKind })),
   ];
-  const spendEst: MoneyEntry[] = cargoBuys.filter((_, i) => !buyOk.has(i)).map((p) => ({ id: p.id, timestamp: p.timestamp, amount: p.price, label: `Bought ${p.itemName}`, estimate: true, kind: 'cargo-buy' as MoneyKind }));
+  const spendEst: MoneyEntry[] = cargoBuys.filter((_, i) => !buyOk.has(i)).map((p) => ({ id: p.id, timestamp: p.timestamp, amount: p.price, label: `Bought ${p.itemName}`, estimate: true, kind: 'cargo-buy' as MoneyKind, ...armourCls(p) }));
 
   // Income: every wallet increase (exact), with the reason when it can be told.
   const contracts = (money.contracts ?? []).filter((c) => Number.isFinite(ms(c.timestamp))).sort((a, b) => ms(b.timestamp) - ms(a.timestamp));
@@ -389,7 +394,7 @@ export function periodView(ledger: MoneyEntry[], period: Period, now = new Date(
     for (const e of list) {
       const name = key(e);
       if (!name) continue;
-      const g = m.get(name) ?? { name, total: 0, count: 0 };
+      const g = m.get(name) ?? { name, total: 0, count: 0, ...(e.cls && name === e.item ? { cls: e.cls } : {}) };
       g.total += e.amount;
       g.count += e.changes ?? 1;
       m.set(name, g);

@@ -50,7 +50,8 @@ export interface VoidlogTelemetryApi {
   live(): Promise<boolean>;
   onLive(cb: (live: boolean) => void): () => void;
   people(): Promise<TelemetryPerson[]>;
-  watch(person: TelemetryPerson | null): Promise<void>;
+  /** `resting`: nobody is looking for now; who the window shows stays remembered. */
+  watch(person: TelemetryPerson | null, resting?: boolean): Promise<void>;
   onPerson(cb: (f: PersonFrame) => void): () => void;
   /** Body cams widget shown / hidden: stills are only fetched while shown. */
   cams?(visible: boolean): void;
@@ -67,7 +68,8 @@ export interface VoidlogTelemetryApi {
   onCrew?(cb: (c: import('../../shared/telemetry/crew').CrewMate[]) => void): () => void;
   roster?(kind: import('../../shared/telemetry/roster-types').RosterKind | null, tag: string): void;
   onRoster?(cb: (r: import('../../shared/telemetry/roster-types').Roster) => void): () => void;
-  popout(): Promise<boolean>;
+  /** Another separate window, opening on the tab and person shown here. */
+  popout(tab?: string, person?: TelemetryPerson | null): Promise<boolean>;
   popoutState(): Promise<{ open: boolean; onTop: boolean }>;
   setOnTop(on: boolean): Promise<boolean>;
   onPopoutChanged(cb: (open: boolean) => void): () => void;

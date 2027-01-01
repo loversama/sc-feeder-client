@@ -13,7 +13,7 @@ import { BOTH_ONCE, type StartSaved } from '../../shared/window-start';
 import { minimumFor, monitorOf, readPlace, resolvePlace, takePlace, type Monitor, type Place, type Rect } from '../../shared/window-places';
 
 const MODULE_NAME = 'WindowPlaces';
-export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails' | 'map' | 'wiki';
+export type WindowKey = 'feed' | 'main' | 'telemetry' | 'telemetry2' | 'telemetry3' | 'telemetry4' | 'settings' | 'eventDetails' | 'map' | 'wiki';
 type Saved = { place?: Place; open?: boolean; showing?: Record<string, string> };
 type File = { version: number; restore: boolean; bothOnce?: number; windows: Partial<Record<WindowKey, Saved>> };
 
@@ -57,6 +57,11 @@ export function noteOpen(key: WindowKey, open: boolean): void {
 export const startSaved = (): StartSaved => ({ once: store.get('bothOnce'), restore: store.get('restore'), feed: read('feed').open, main: read('main').open });
 /** Both windows were offered once: from now on the player's choice counts. */
 export const noteStartDone = (): void => void store.set('bothOnce', BOTH_ONCE);
+/** Remember where a window stands now, also when nobody moves it. */
+export function keepPlace(win: BrowserWindow): void {
+  const t = tracked.get(win.id);
+  if (t) save(t);
+}
 /** It was put where the player had it. */
 export const hasSavedPlace = (win: BrowserWindow): boolean => tracked.get(win.id)?.fromSaved === true;
 
