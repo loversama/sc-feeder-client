@@ -19,7 +19,8 @@ const numbers = (picture: Picture, known: Known | null, at: number) => {
 };
 
 function look({ known, hwnd, cam }: Ask) {
-  if (!hwnd || screen.front() !== hwnd) return 'away';
+  // minimised or gone
+  if (!hwnd || (screen.front() !== hwnd && !screen.shown(hwnd))) return 'away';
   // the body cam's picture, when it is the window at its own size: then no copy of our own is made
   const inside = cam && screen.size(hwnd);
   if (cam && inside && Math.abs(cam.full[0] - inside.width) <= 2 && Math.abs(cam.full[1] - inside.height) <= 2) return numbers(cam, known, cam.at);

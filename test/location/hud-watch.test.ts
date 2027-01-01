@@ -8,7 +8,7 @@ import { ALL_BODIES, spotOn } from '../../shared/location/geo';
 import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, LOOK_AGAIN_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
 import { viewOf, forwardOf } from '../../shared/location/hud-view';
 import { cornerScript } from '../../electron/modules/capture-page';
-import { unreadable } from '../../electron/modules/location/hud-grab';
+import { loadGrab, unreadable } from '../../electron/modules/location/hud-grab';
 import { namesDisplayInfo } from '../../electron/modules/telemetry/user-cfg';
 import { parseHud, readHud, type Picture } from '../../shared/location/hud-read';
 
@@ -304,4 +304,44 @@ test('once a minute the log says how many readings came and how many brought the
   // the picture never changes: every reading after the first is the same point
   assert.ok(reads! > 30 && same === reads! - 1 && looks === reads! + rest.reduce((a, b) => a + b, 0), told[0]);
   assert.ok(!/-?\d+\.\d/.test(told[0]!), 'counts only');
+});
+
+/** The Windows calls, made up: a game window (1) and what lies above it, nearest first. */
+function desk(above: { rect: [number, number, number, number]; style?: number; ours?: boolean; cloaked?: boolean; alpha?: number }[], game: { front?: boolean; minimised?: boolean } = {}) {
+  const win = (w: number) => above[w - 2]!;
+  const calls: Record<string, (...a: any[]) => unknown> = {
+    GetForegroundWindow: () => (game.front ? 1 : 99),
+    IsWindow: () => 1,
+    IsIconic: (w) => (w === 1 && game.minimised ? 1 : 0),
+    IsWindowVisible: () => 1,
+    GetWindow: (w) => (w - 1 < above.length ? w + 1 : 0),
+    GetClientRect: (_w, r) => Object.assign(r, { left: 0, top: 0, right: 1920, bottom: 1080 }),
+    ClientToScreen: () => 1,
+    GetWindowRect: (w, r) => Object.assign(r, { left: win(w).rect[0], top: win(w).rect[1], right: win(w).rect[2], bottom: win(w).rect[3] }),
+    GetWindowLongW: (w) => win(w).style ?? 0,
+    GetWindowThreadProcessId: (w, pid) => (pid[0] = win(w).ours ? process.pid : process.pid + 1),
+    GetLayeredWindowAttributes: (w, _k, alpha, flags) => (win(w).alpha === undefined ? 0 : ((alpha[0] = win(w).alpha), (flags[0] = 2))),
+    DwmGetWindowAttribute: (w, _what, v) => ((v[0] = w > 1 && win(w).cloaked ? 1 : 0), 0),
+    GetDC: () => 5, ReleaseDC: () => 1, CreateCompatibleDC: () => 6, CreateCompatibleBitmap: () => 7, SelectObject: () => 8,
+    BitBlt: () => 1, DeleteObject: () => 1, DeleteDC: () => 1,
+    GetDIBits: (_s, _b, _start, h, bits: Buffer) => (bits.forEach((_, i) => (bits[i] = i % 97)), h),
+  };
+  const koffi = { struct: () => 0, load: () => ({ func: (sig: string) => calls[/(\w+)\(/.exec(sig.replace('__stdcall ', ''))![1]!]! }) };
+  return loadGrab(koffi);
+}
+const answer = (g: unknown) => (typeof g === 'string' ? g : g ? 'picture' : 'nothing');
+
+test('not in front: the corner is read only with nothing over it', () => {
+  const corner: [number, number, number, number] = [1500, 0, 1920, 300];
+  const elsewhere: [number, number, number, number] = [1920, 0, 3840, 1080];
+  assert.equal(answer(desk([]).grab(1)), 'picture');
+  assert.equal(answer(desk([{ rect: elsewhere }]).grab(1)), 'picture', 'a window on the second screen');
+  assert.equal(answer(desk([{ rect: elsewhere }, { rect: corner }]).grab(1)), 'covered', 'any window above, not only the nearest');
+  assert.equal(answer(desk([{ rect: corner, style: 0x80020 }]).grab(1)), 'covered', 'another program\'s click-through overlay');
+  assert.equal(answer(desk([{ rect: corner, ours: true }]).grab(1)), 'covered', 'one of our own real windows');
+  assert.equal(answer(desk([{ rect: corner, ours: true, style: 0x80020 }]).grab(1)), 'picture', 'our own overlay');
+  assert.equal(answer(desk([{ rect: corner, cloaked: true }, { rect: corner, style: 0x80000, alpha: 0 }]).grab(1)), 'picture', 'neither can be seen');
+  assert.equal(answer(desk([], { minimised: true }).grab(1)), 'away');
+  assert.equal(answer(desk([]).whole(1)), 'away', 'the whole window only while in front');
+  assert.equal(answer(desk([{ rect: corner }], { front: true }).grab(1)), 'picture', 'in front: as before');
 });

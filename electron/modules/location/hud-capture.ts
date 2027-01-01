@@ -58,7 +58,7 @@ function start(): Worker {
   return w;
 }
 
-/** One look. `'away'`: the game is not in front. One at a time (HudWatch waits for each). */
+/** One look. `'away'`: the game's window can not be seen; `'covered'`: another lies over its corner. One at a time (HudWatch waits for each). */
 export async function readCorner(known: Known | null): Promise<HudSeen> {
   const hwnd = await gameWindow();
   if (!hwnd) return 'away';
