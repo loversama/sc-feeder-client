@@ -113,7 +113,7 @@ const hud = new HudWatch({
   release: releaseReader,
   motion,
   system: systemOf,
-  take: (p, at, root) => service.take(p, at, root),
+  take: (p, at, root, bare) => service.take(p, at, root, bare),
   log: (line) => logger.info(MODULE_NAME, line),
 });
 let hudTimer: NodeJS.Timeout | null = null;
