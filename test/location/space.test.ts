@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { basisOf, basisOfCourse, elText, planeBearing, say, scaleOf, seenFrom, toward } from '../../shared/location/space';
 import { forwardOf } from '../../shared/location/hud-view';
 import { inSpace, markerFar, ticks } from '../../shared/location/compass';
-import { Course, EASE_MS, SpaceMarks, SpaceView } from '../../electron/modules/location/compass-space';
+import { courseOf, EASE_MS, SpaceMarks, SpaceView } from '../../electron/modules/location/compass-space';
 import { StripGate, compassFrame } from '../../electron/modules/location/compass-state';
 import type { LivePosition } from '../../shared/location/carry';
 import { wrap180, type Vec } from '../../shared/location/geo';
@@ -131,16 +131,16 @@ test('the camera first, else the way of movement, else nothing', () => {
   assert.equal(basisOfCourse({ x: 0, y: 0, z: 5 }), null);
 });
 
-test('a way of movement needs two young readings far enough apart, and a ship that moves', () => {
-  const c = new Course();
-  assert.equal(c.next({ p: from(0, 0, 0), at: 0 }, 150, 0), null);
-  assert.deepEqual(c.next({ p: from(3000, 0, 0), at: 20_000 }, 150, 20_000), { x: 3000, y: 0, z: 0 });
-  assert.ok(c.next(null, 150, 34_000));
-  assert.equal(c.next(null, 150, 36_000), null, 'old');
-  assert.equal(c.next(null, 2, 21_000), null, 'standing');
-  assert.equal(c.next(null, null, 21_000), null, 'out of the ship');
-  assert.equal(c.next({ p: from(3050, 0, 0), at: 25_000 }, 150, 25_000), null, 'hardly moved');
-  assert.equal(c.next({ p: from(9000, 0, 0), at: 100_000 }, 150, 100_000), null, 'too long between');
+test('a way of movement only from a young reading in open space, and a ship that moves', () => {
+  const v = { x: 100, y: 0, z: 0 };
+  const c = { bodyId: null, readAt: 0, ended: null, straight: { v } };
+  assert.deepEqual(courseOf(c, 150, 30_000), v);
+  assert.equal(courseOf(c, 150, 91_000), null, 'old');
+  assert.equal(courseOf(c, 2, 1000), null, 'standing');
+  assert.equal(courseOf(c, null, 1000), null, 'out of the ship');
+  assert.equal(courseOf({ ...c, bodyId: 'daymar' }, 150, 1000), null);
+  assert.equal(courseOf({ ...c, straight: null }, 150, 1000), null);
+  assert.equal(courseOf(null, 150, 1000), null);
 });
 
 const me: LivePosition = { system: 'stanton', bodyId: null, bodyName: '', lat: 0, lon: 0, height: 0, estimate: false, error: 30, fixAt: 0, near: null };

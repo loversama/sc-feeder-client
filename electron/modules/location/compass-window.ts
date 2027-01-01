@@ -25,7 +25,7 @@ import { getCamera, getCarried, getLivePosition, getViewDirection, keysLine, wat
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
 import { getRouteView, routeAim } from './route-manager';
-import { Course, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
+import { courseOf, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
 import { elText, say, seenFrom, type Said } from '../../../shared/location/space';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
@@ -48,7 +48,6 @@ const calm = new Calm();
 const gate = new StripGate();
 const direction = new Heading();
 const nearby = new NearPlaces();
-const course = new Course();
 const spaceView = new SpaceView();
 const spaceMarks = new SpaceMarks();
 /** The view of this look in open space, and what was last said of the route's next step. */
@@ -154,8 +153,7 @@ function ownFor(now: number, routed: string | undefined): OwnMarker[] {
 function spaceState(me: LivePosition, speed: number | null, own: OwnMarker[], now: number) {
   const c = getCarried();
   if (!c) return null;
-  const fix = c.readAt !== null && c.readAt === c.fixAt ? { p: c.point, at: c.readAt } : null;
-  const d = spaceView.next(getCamera(), course.next(fix, speed, now), c.point, now);
+  const d = spaceView.next(getCamera(), courseOf(c, speed, now), c.point, now);
   if (!d) return null;
   spaceNow = { d, point: c.point };
   return spaceMarks.next(d, me, c.point, people(now), missionGoals(), own, now);
@@ -228,7 +226,7 @@ function tick(): void {
   }
   const compass = compassFrame(gate, { on: on && running, now, seen });
   watchCamera(openSpace);
-  if (!openSpace) (spaceView.reset(), spaceMarks.reset(), course.reset(), (aimed = undefined));
+  if (!openSpace) (spaceView.reset(), spaceMarks.reset(), (aimed = undefined));
   // gone softly: the window stays for the fade
   if (stripDrawn && !compass) hideAt = now + GOING_MS;
   stripDrawn = !!compass;

@@ -13,33 +13,18 @@ import { OWN_MAX, type OtherPosition } from './compass-state';
 
 /** The view covers about two thirds of the way to a new reading in this time. It never goes past it. */
 export const EASE_MS = 150;
-/** A way of movement: two real readings at most this far apart, the newer at most this old, moved at least this far. */
-export const COURSE_PAIR_MS = 30_000;
-export const COURSE_FRESH_MS = 15_000;
-const COURSE_M = 200;
+/** A way of movement from a reading older than this is no longer shown: a turn since then would go unnoticed. */
+export const COURSE_FRESH_MS = 90_000;
 /** Slower than this is not really moving, m/s. */
 const COURSE_SPEED = 20;
 
-/** The way of movement from real readings in open space. */
-export class Course {
-  #last: { p: Vec; at: number } | null = null;
-  #way: { d: Vec; at: number } | null = null;
-
-  /** `fix`: the newest real reading. `speed`: the ship's, null out of one. */
-  next(fix: { p: Vec; at: number } | null, speed: number | null, now: number): Vec | null {
-    const last = this.#last;
-    if (fix && (!last || fix.at > last.at)) {
-      const d = last && { x: fix.p.x - last.p.x, y: fix.p.y - last.p.y, z: fix.p.z - last.p.z };
-      this.#way = d && fix.at - last!.at <= COURSE_PAIR_MS && Math.hypot(d.x, d.y, d.z) >= COURSE_M ? { d, at: fix.at } : null;
-      this.#last = fix;
-    }
-    const way = this.#way;
-    return way && (speed ?? 0) >= COURSE_SPEED && now - way.at <= COURSE_FRESH_MS ? way.d : null;
-  }
-
-  reset(): void {
-    this.#last = this.#way = null;
-  }
+/**
+ * The way of movement in open space: the velocity the carried position goes by, which comes from the readings
+ * (shared/location/carry.ts). `speed`: the ship's, null out of one.
+ */
+export function courseOf(carried: { bodyId: string | null; readAt: number | null; ended: unknown; straight: { v?: Vec } | null } | null, speed: number | null, now: number): Vec | null {
+  if (!carried || carried.ended || carried.bodyId || carried.readAt === null) return null;
+  return (speed ?? 0) >= COURSE_SPEED && now - carried.readAt <= COURSE_FRESH_MS ? (carried.straight?.v ?? null) : null;
 }
 
 export type SpaceDirection = { strip: 'space' | 'course'; heading: number; scale: Scale; view: Basis };
