@@ -442,3 +442,22 @@ test('with nothing carried only rows that agree digit for digit count', () => {
   c.forget();
   assert.equal(c.accept(space(1100, false), 6000, 100, body.system), null, 'after a jump as at the start');
 });
+
+test('what only one printing gave counts where the speed says the ship is; further, both must have it', () => {
+  const c = new HudCheck();
+  const y = -2_610_000_100, x = -18_930_923_000;
+  const text = (v: number) => (v / 1000).toFixed(4) + 'km';
+  const row = (a: number, b: number) => `${text(a)} ${text(b)} 7.50m`;
+  const both = (px: number, ms: number) => c.accept({ root: { x: px, y, z: 7.5 }, sure: true, zones: [] }, ms, 100, body.system);
+  both(x, 0);
+  assert.ok(both(x - 100, 1000));
+  /** One printing whole as `px`, the other with the hundreds of metres of x unreadable. */
+  const one = (px: number, ms: number) => {
+    const full = row(px, y), holed = full.slice(0, full.indexOf('km') - 2) + '?' + full.slice(full.indexOf('km') - 1);
+    return c.accept({ root: { x: px, y, z: 7.5 }, sure: true, zones: [], loose: { root: { text: holed, alone: 1, differ: false, rows: [full, holed] } } }, ms, 100, body.system);
+  };
+  // it should be near x - 200: a confident misread 900 m off is within neither
+  assert.equal(one(x - 1100, 2000), null);
+  assert.equal(one(x - 300, 2000), null, 'one step of the digit that only one had');
+  assert.ok(one(x - 200, 2000));
+});

@@ -32,6 +32,8 @@ const DRIFT = 0.3;
 const FILLED_M = 12;
 /** What only one printing gave counts this close to where the speed says the ship is; further, both must have it. */
 const FORESEEN_M = 10;
+/** Unreadable digits of one number that may be made out there. */
+const OPEN_FORESEEN = 4;
 
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -126,7 +128,10 @@ export class HudCheck {
           }
           foreseen = was;
           // the two laid over each other, and each by itself (junk of one does not spoil the other): all must agree
-          const found = [text.text, ...text.rows].map((t) => fill(t, was, on.reach)).filter((f) => !!f);
+          const all = [text.text, ...text.rows];
+          let found = all.map((t) => fill(t, was, on.reach)).filter((f) => !!f);
+          // right where it was expected to be, more that stayed open has only one value
+          if (!found.length) found = all.map((t) => fill(t, was, FORESEEN_M, OPEN_FORESEEN)).filter((f) => !!f);
           const got = found[0];
           // alone it decides (no planet's row) only when the two printings nowhere say different digits
           if (got && found.every((f) => distance(f.p, got.p) < 1) && (!root || distance(got.p, root) < 1)) {

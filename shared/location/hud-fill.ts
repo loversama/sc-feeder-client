@@ -22,7 +22,7 @@ export const printed = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFix
 const isDigit = (c: string) => c >= '0' && c <= '9';
 
 /** One number: `read` laid over `was`, character for character. null: does not fit, or more than one value fits. */
-function one(read: string, was: number, reach: number): { value: number; filled: boolean } | null {
+function one(read: string, was: number, reach: number, most: number): { value: number; filled: boolean } | null {
   const like = printed(was);
   if (read.length !== like.length) return null;
   const km = like.endsWith('km');
@@ -47,7 +47,7 @@ function one(read: string, was: number, reach: number): { value: number; filled:
       else open.push([i, worth]);
     }
   }
-  if (open.length > MOST_OPEN || known * 2 < all) return null;
+  if (open.length > most || known * 2 < all) return null;
   const value = () => Number(digits.slice(0, -unit).join('')) * (km ? 1000 : 1);
   let low = Infinity, high = -Infinity;
   const tryFrom = (n: number) => {
@@ -64,7 +64,7 @@ function one(read: string, was: number, reach: number): { value: number; filled:
 }
 
 /** The three numbers of a row, from its right end, around `was`. */
-export function fill(text: string, was: Vec, reach: number): { p: Vec; filled: boolean } | null {
+export function fill(text: string, was: Vec, reach: number, most = MOST_OPEN): { p: Vec; filled: boolean } | null {
   let end = text.length;
   while (end > 0 && text[end - 1] === ' ') end--;
   const p = { x: 0, y: 0, z: 0 };
@@ -72,7 +72,7 @@ export function fill(text: string, was: Vec, reach: number): { p: Vec; filled: b
   for (const axis of ['z', 'y', 'x'] as const) {
     const length = printed(was[axis]).length;
     if (end < length) return null;
-    const got = one(text.slice(end - length, end), was[axis], reach);
+    const got = one(text.slice(end - length, end), was[axis], reach, most);
     if (!got) return null;
     p[axis] = got.value;
     filled ||= got.filled;
