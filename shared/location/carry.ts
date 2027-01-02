@@ -5,9 +5,9 @@
  * What it cannot know: heading is where the nose points (sliding, strafing and reversing are not seen) and telemetry has
  * nothing at all on foot. So every carried position says how far off it may be, and it ends when that is too loose.
  */
-import { advance, fadedCourse } from './advance';
+import { advance } from './advance';
 import { fitWay, wayAt, type TrackFix, type V3, type Way } from './track';
-import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, straightDistance, mod, wrap180, type Body, type NearPlace, type Site, type Vec } from './geo';
+import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, straightDistance, mod, wrap180, rad, deg, type Body, type NearPlace, type Site, type Vec } from './geo';
 
 /** A reading is this exact: metres. */
 export const FIX_ERROR = 30;
@@ -43,6 +43,14 @@ export const FADE_AFTER_S = 1;
  */
 export const DRIFT_OFF_DEG = 60;
 export const DRIFT_SAME_DEG = 10;
+/** The way the readings showed counts less the longer ago the last of them was; the nose takes over, seconds. */
+export const FADE_S = 5;
+
+/** The compass degrees to move along, `seconds` into going over from the way flown (`course`) to the nose. */
+export function fadedCourse(course: number, nose: number, seconds: number): number {
+  const w = Math.exp(-Math.max(0, seconds) / FADE_S), a = rad(course), b = rad(nose);
+  return mod(deg(Math.atan2(w * Math.sin(a) + (1 - w) * Math.sin(b), w * Math.cos(a) + (1 - w) * Math.cos(b))), 360);
+}
 /** Two readings show the ship flies where its nose points within this: then the ± is tight while nothing changes. */
 export const NOSE_DEG = 15;
 export const TIGHT_PER_METRE = 0.15;

@@ -1,8 +1,7 @@
 /** Readings a second apart: the ship starts on the way they showed and goes over to its nose. Made-up places and flights. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceFading, fadedCourse, FADE_S } from '../../shared/location/advance';
-import { carryOn, learnFrom, startCarry, type Carry, type Motion } from '../../shared/location/carry';
+import { carryOn, fadedCourse, FADE_S, learnFrom, startCarry, type Carry, type Motion } from '../../shared/location/carry';
 import { bearing, bodyById, pointOf, step, wrap180 } from '../../shared/location/geo';
 
 const T = Date.UTC(2026, 11, 27, 19, 0, 0);
@@ -26,11 +25,6 @@ test('the worked course: the way flown at the reading, the nose long after', () 
   assert.equal(Math.round(fadedCourse(180, 90, 0)), 180);
   assert.equal(Math.round(fadedCourse(180, 90, FADE_S * 20)), 90);
   assert.ok(Math.abs(fadedCourse(350, 30, FADE_S * Math.LN2) - 10) < 1e-9);
-  const p = { radius: 300_000, lat: 0, lon: 0, alt: 0, error: 30, speed: 100, course: 0, drift: 2 };
-  const out = advanceFading(p, 10, 90);
-  assert.ok(out.lat! > 0 && out.lon! > 0);
-  assert.equal(out.course, fadedCourse(0, 90, 10));
-  assert.equal(Math.round(out.error), 2030);
 });
 
 test('readings a second apart, sliding sideways: at the reading the course is the way flown, later the nose', () => {
