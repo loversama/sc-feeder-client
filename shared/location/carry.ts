@@ -5,7 +5,7 @@
  * What it cannot know: heading is where the nose points (sliding, strafing and reversing are not seen) and telemetry has
  * nothing at all on foot. So every carried position says how far off it may be, and it ends when that is too loose.
  */
-import { advance } from './advance';
+import { advance, fadedCourse } from './advance';
 import { fitWay, wayAt, type TrackFix, type V3, type Way } from './track';
 import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, straightDistance, mod, wrap180, type Body, type NearPlace, type Site, type Vec } from './geo';
 
@@ -31,6 +31,18 @@ export const TURN_PER_S = 3;
 export const SETTLE_S = 3;
 /** A direction measured between two readings holds while the nose stays this near to where it was, degrees. */
 export const TRACK_HOLD_DEG = 10;
+/** With readings coming in all the time the way flown is measured over about this long, ms; never over more than twice that. */
+export const MOVED_MS = 3000;
+/** Less than this over the ground between the two says nothing about the way, metres. */
+export const MOVED_M = 25;
+/** This long after the last reading the way it showed still counts in full, seconds: readings a second apart change nothing. */
+export const FADE_AFTER_S = 1;
+/**
+ * Decoupled, with the nose this far off the way flown and that way the same (within `DRIFT_SAME_DEG`) for `MOVED_MS`:
+ * the ship is drifting past its nose and does not go over to it.
+ */
+export const DRIFT_OFF_DEG = 60;
+export const DRIFT_SAME_DEG = 10;
 /** Two readings show the ship flies where its nose points within this: then the ± is tight while nothing changes. */
 export const NOSE_DEG = 15;
 export const TIGHT_PER_METRE = 0.15;
@@ -137,6 +149,12 @@ export type Carry = {
   track: { offset: number; heading: number } | null;
   /** The readings before this one that may still tell the way, oldest first. */
   seen?: Seen[];
+  /** The way flown over the last seconds before the reading, compass degrees; only while readings follow each other closely. */
+  moved?: number | null;
+  /** Decoupled with the nose well off: the way flown and since when it has been that way. */
+  slid?: { course: number; since: number } | null;
+  /** Not said to be decoupled at the last frame. */
+  coupled?: boolean;
   /** The upward speed of the last frame. */
   climbed?: number;
   /** For the message: where the point moves along (absent = held), how fast the ± grows with it, and the climb. */
@@ -228,6 +246,14 @@ function wayFrom(seen: Seen[], after: Carry, speed: number): Carry['way'] | unde
   return way && { ...way, s0: after.flown, body: after.bodyId };
 }
 
+/** The way from the newest earlier reading that is about `MOVED_MS` old to this one, over the ground. */
+function movedBy(seen: Seen[], after: Carry): number | null {
+  if (!after.bodyId) return null;
+  const from = seen.filter((r) => after.fixAt - r.at >= MOVED_MS - 400).pop();
+  if (!from || from.bodyId !== after.bodyId || after.fixAt - from.at > 2 * MOVED_MS) return null;
+  return groundDistance(from, after, bodyById(after.bodyId)!.radius) >= MOVED_M ? bearing(from, after) : null;
+}
+
 /** What a new reading keeps of the carry before it: the way the readings show, and where that is against the nose. */
 export function learnFrom(before: Carry, after: Carry): Carry {
   const same = !before.ended && before.system === after.system;
@@ -240,7 +266,14 @@ export function learnFrom(before: Carry, after: Carry): Carry {
   const fitted = wayFrom(seen, next, before.speed);
   // too little flown to say: what was known stands, in the same frame
   const way = fitted !== undefined ? fitted : same && !before.stopped && before.way?.body === next.bodyId ? before.way : null;
-  return { ...next, ...goingOn(before, next, way), seen, track, tight, way };
+  const shown = movedBy(seen, next);
+  const off = shown !== null && before.coupled === false && before.heading !== null && Math.abs(wrap180(shown - before.heading)) > DRIFT_OFF_DEG;
+  const slid = !off ? null : before.slid && Math.abs(wrap180(shown - before.slid.course)) <= DRIFT_SAME_DEG ? before.slid : { course: shown, since: next.fixAt };
+  // drifting past its nose: nothing to go over to
+  const moved = slid && next.fixAt - slid.since >= MOVED_MS ? null : shown;
+  const on = goingOn(before, next, way);
+  // just read, the way flown is the course; the nose takes over from there (`carryOn`)
+  return { ...next, ...on, ...(moved !== null && before.heading !== null && on.speed !== undefined && on.speed >= HOVER_SPEED ? { course: moved } : {}), seen, track, tight, way, moved, slid, coupled: before.coupled };
 }
 
 /**
@@ -285,6 +318,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   n.calm = true;
   if (!m.aboard) {
     n.straight = n.way = null;
+    n.moved = null;
     n.stopped = true;
     n.speed = n.climb = 0;
     n.noClimb = false;
@@ -303,6 +337,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   // the first frame has nothing to compare with: it counts as settled
   // not said is not the same as switched off: only an explicit "decoupled" takes the nose's direction away
   const coupled = m.coupled !== false;
+  n.coupled = coupled;
   n.steadyS = !still || !coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
   n.heading = m.heading;
   const speed0 = c.from.speed ?? n.speed;
@@ -315,7 +350,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   const drifting = !coupled && !m.landed && n.speed >= HOVER_SPEED;
   // high up the game says neither heading nor altitude any more, while the ship flies on
   const unsaid = m.heading === null && m.altitude === null && !m.landed && n.speed >= HOVER_SPEED;
-  if (m.landed || n.speed < HOVER_SPEED) (n.way = null), (n.stopped = true);
+  if (m.landed || n.speed < HOVER_SPEED) (n.way = n.moved = null), (n.stopped = true);
   else if (n.way && now - c.fixAt > STRAIGHT_MS) n.way = null;
   n.flown = c.flown + (m.landed ? 0 : ((c.speed && n.calm ? (c.speed + n.speed) / 2 : n.speed) * dt));
   // what the readings show counts where the nose says nothing: in open space, decoupled, above the heights reported
@@ -356,6 +391,11 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     if (body && n.straight?.course !== undefined) {
       n.course = n.straight.course;
       n.drift = BLIND_PER_METRE;
+    }
+    // Readings a moment ago showed the way: start on it and go over to the nose. Only where the nose is known.
+    if (body && n.moved != null && m.heading !== null && n.course !== undefined) {
+      const nose = coupled && n.straight?.course === undefined ? n.course : m.heading;
+      n.course = fadedCourse(n.moved, nose, (now - c.fixAt) / 1000 - FADE_AFTER_S);
     }
     // the one rule the server and the map carry on with, too
     // over the step the ship went at the mean of the frame before and this one, not at where it has just got to

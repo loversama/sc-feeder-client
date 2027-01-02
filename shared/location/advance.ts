@@ -50,3 +50,22 @@ export function advance<T extends Advanced>(p: T, seconds: number): T {
   }
   return out;
 }
+
+/** The way two readings a few seconds apart showed counts less the longer ago the last of them was; the nose takes over, seconds. */
+export const FADE_S = 5;
+
+/** The compass degrees to move along `seconds` after a reading: from the way flown (`course`) over to the nose. */
+export function fadedCourse(course: number, nose: number, seconds: number): number {
+  const w = Math.exp(-Math.max(0, seconds) / FADE_S), a = rad(course), b = rad(nose);
+  return (deg(Math.atan2(w * Math.sin(a) + (1 - w) * Math.sin(b), w * Math.cos(a) + (1 - w) * Math.cos(b))) + 360) % 360;
+}
+
+/** `advance` with the course going over to `nose` on the way, in steps of a second; the result says the course at the end. */
+export function advanceFading<T extends Advanced>(p: T, seconds: number, nose: number): T {
+  const from = p.course;
+  if (from === undefined) return advance(p, seconds);
+  const dt = Math.max(0, seconds), steps = Math.max(1, Math.ceil(dt));
+  let q = p;
+  for (let i = 0; i < steps; i++) q = advance({ ...q, course: fadedCourse(from, nose, ((i + 0.5) * dt) / steps) }, dt / steps);
+  return { ...q, course: fadedCourse(from, nose, dt) };
+}
