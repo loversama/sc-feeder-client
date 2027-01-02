@@ -59,11 +59,13 @@ for (let run = 0; looks < LOOKS; run++) {
   // the first pictures of half the runs are clean, so that the rows are known and the reader goes straight to them
   const clean = rnd() < 0.5;
   for (let s = 0; s < RUN; s++, looks++) {
-    const at = T0 + run * 100_000 + s * 1000;
-    const angle = (s * speed) / r, lat = lat0 + angle * 0.3, lon = lon0 + angle * 0.9;
+    // every other run: minutes without a look after the clean ones, then one look can be enough
+    const t = s >= 2 && run % 2 ? s + [30, 180, 780][run % 3]! : s;
+    const at = T0 + run * 1_000_000 + t * 1000;
+    const angle = (t * speed) / r, lat = lat0 + angle * 0.3, lon = lon0 + angle * 0.9;
     const local = { x: r * Math.cos(lat) * Math.cos(lon), y: r * Math.cos(lat) * Math.sin(lon), z: r * Math.sin(lat) };
     const spot = { lat: (lat * 180) / Math.PI, lon: (lon * 180) / Math.PI, height: r - body.radius };
-    const root = where === 'space' ? { x: start.x + s * speed, y: start.y, z: start.z } : pointOf(body, spot, where === 'station' ? T0 + run * 100_000 : at);
+    const root = where === 'space' ? { x: start.x + t * speed, y: start.y, z: start.z } : pointOf(body, spot, where === 'station' ? T0 + run * 1_000_000 : at);
     const first = clean && s < 2;
     const pic = draw(background(first ? 'space' : kind, WIDTH, HEIGHT, rnd), WIDTH, HEIGHT, rows(root, where === 'planet' ? local : null, [-117, 38, 104]).slice(0, 8),
       { advance, hinted: run % 2 === 1, text: 232 + rnd() * 23, shadow: 0.6 + rnd() * 0.4 }, random(run));
@@ -71,7 +73,7 @@ for (let run = 0; looks < LOOKS; run++) {
     const hud: Hud = readHud(pic, known);
     if (hud.cells) known = hud.cells;
     if (hud.root && Math.hypot(hud.root.x - root.x, hud.root.y - root.y, hud.root.z - root.z) > 1) wrongRead++;
-    const got = check.accept(hud, at, speed, body.system);
+    const got = check.accept(hud, at, speed, body.system, { altitude: where === 'space' ? null : r - body.radius, climb: 0, fastest: speed });
     if (!got) continue;
     taken++;
     const off = where === 'space' ? Math.hypot(got.p.x - root.x, got.p.y - root.y, got.p.z - root.z) : (() => {

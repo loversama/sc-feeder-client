@@ -18,6 +18,11 @@ const LARGE_M = 50_000;
 /** Between two readings: the speed telemetry gives, with room, and this much on top. */
 const SPEED_ROOM = 1.3;
 const SLACK_M = 150;
+/** A reading alone after a gap: the game's altitude and the height read agree this closely, plus what is climbed in this long. */
+const HEIGHT_M = 50;
+const HEIGHT_S = 2;
+/** And the planet's row stands as far round from the system's as it did at the last reading, to this (the picture's time is not exact). */
+const TURNED_M = 50;
 /** Nobody is further under a body's radius than this: valleys and caves are shallower. */
 const DEPTH = { share: 0.02, least: 5000 };
 /** An older reading says nothing about this one. */
@@ -63,6 +68,25 @@ export type Why = 'no row' | 'one row' | 'contradiction' | 'too far' | 'first';
 /** One reading, as the next is compared with it. `local`: the planet's own row; `own`: our sums from the system's. */
 type Seen = { root: Vec; local: Vec | null; own: Vec | null; body: string; at: number; speed: number };
 
+/** What telemetry says beside a look. `fastest`: the highest speed since the last reading that was taken, m/s. */
+export type Flown = { altitude: number | null; climb: number | null; fastest: number };
+
+/** How far round the planet's row stands from where our own sums put the system's row, radians. */
+const turned = (n: Seen) => Math.atan2(n.local!.y, n.local!.x) - Math.atan2(n.own!.y, n.own!.x);
+
+/**
+ * Whether a reading that came out whole can be taken without a second, however long after `good`. The game's altitude
+ * has to agree with its height, and it has to be reachable. The height and the two rows' own comparison leave the way
+ * round the planet open, so the planet's row also has to stand to the system's as it did before.
+ */
+function alone(good: Seen, n: Seen, height: number, flown: Flown): boolean {
+  if (flown.altitude === null || !n.local || !n.own || !good.local || !good.own || good.body !== n.body || n.at <= good.at) return false;
+  if (Math.abs(flown.altitude - height) > HEIGHT_M + Math.abs(flown.climb ?? 0) * HEIGHT_S) return false;
+  const round = turned(n) - turned(good);
+  if (Math.abs(Math.atan2(Math.sin(round), Math.cos(round))) * Math.hypot(n.local.x, n.local.y) > TURNED_M) return false;
+  return distance(good.local, n.local) <= (Math.max(flown.fastest, n.speed) * SPEED_ROOM * (n.at - good.at)) / 1000 + SLACK_M;
+}
+
 /** Whether `b` can be reached from `a`, judged by what would be taken from `b`. */
 const near = (a: Seen, b: Seen) => {
   if (a.body !== b.body) return false;
@@ -106,7 +130,7 @@ export class HudCheck {
   }
 
   /** What to take, or null (`why` says why). `speed`: from telemetry, metres a second; null on foot. */
-  accept(hud: Pick<Hud, 'root' | 'zones' | 'loose'> & { sure?: boolean }, at: number, speed: number | null, system: string | null): Taken | null {
+  accept(hud: Pick<Hud, 'root' | 'zones' | 'loose'> & { sure?: boolean }, at: number, speed: number | null, system: string | null, flown?: Flown): Taken | null {
     let { root, sure = false, zones } = hud;
     /** Both printings of the system's row came out whole and the same. */
     const exact = sure && !hud.loose?.root;
@@ -186,6 +210,12 @@ export class HudCheck {
     // from the last one taken; away from it only on two whole readings in a row that agree
     const reached = (n: Seen) => (good && near(good, n)) || (exact && before && near(before, n));
     let as = now;
+    // after a gap, one whole reading that telemetry bears out
+    if (!good && exact && !taken.bare && flown && this.#good && alone(this.#good, now, spotOn(body!, root, at).height, flown)) {
+      this.#older = this.#good;
+      this.#good = now;
+      return taken;
+    }
     // a planet's row with no second one to stand beside: the system's rows alone, where they vouch for themselves
     if (!reached(as) && !taken.bare && sure) {
       as = { ...now, local: null };
