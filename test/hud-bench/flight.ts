@@ -75,7 +75,7 @@ async function fly(c: Case, seed: number) {
       return { ...hud, text: hud.lines.length > 0, at: now };
     },
     release: () => undefined,
-    motion: () => ({ speed: c.speed, quantum: false }),
+    motion: () => ({ speed: c.speed, quantum: false, altitude: c.where === 'planet' ? 4000 : null, climb: 0 }),
     system: () => body.system,
     take(p) {
       got = true;

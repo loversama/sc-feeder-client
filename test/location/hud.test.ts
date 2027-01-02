@@ -5,7 +5,10 @@ import { inflateSync } from 'node:zlib';
 import fixture from './hud-pictures.json';
 import { parseHud, readHud, type Picture } from '../../shared/location/hud-read';
 import { fill } from '../../shared/location/hud-fill';
+import { HudCheck } from '../../shared/location/hud-check';
+import { ALL_BODIES, pointOf } from '../../shared/location/geo';
 
+const body = ALL_BODIES[0];
 const picture = (name: string): Picture => {
   const p = fixture.pictures.find((x) => x.name === name)!;
   return { width: p.width, height: p.height, data: new Uint8Array(inflateSync(Buffer.from(p.gray, 'base64'))) };
@@ -95,4 +98,34 @@ test('a few unreadable characters are completed from where one was, never guesse
   assert.equal(fill(text.replace('497.4474', '497.?474'), was, 700), null, 'a digit with more than one value in reach');
   assert.equal(fill(text, { ...was, x: was.x + 5000 }, 700), null, 'read digits that cannot be reached');
   assert.equal(fill(text.replace('4474', '4?74').replace('3795160.3107', '??????????.??07'), was, 700), null, 'too little read');
+});
+
+test('after minutes without one, a single whole reading counts when the game\'s height agrees', () => {
+  /** The system's and the planet's row of a place `dx` on, `s` seconds later; the planet has turned under them. */
+  const rowsAt = (s: number, dx: number) => {
+    const p = { x: dx, y: body.radius, z: 1000 };
+    const spot = { lat: (Math.asin(p.z / Math.hypot(p.x, p.y, p.z)) * 180) / Math.PI, lon: (Math.atan2(p.y, p.x) * 180) / Math.PI, height: Math.hypot(p.x, p.y, p.z) - body.radius };
+    return { root: pointOf(body, spot, s * 1000), local: p, height: spot.height };
+  };
+  const later = 780;
+  const after = (change: Partial<{ altitude: number | null; fastest: number; local: { x: number; y: number; z: number }; sure: boolean; dx: number }> = {}) => {
+    const c = new HudCheck();
+    const look = (s: number, dx: number, over: typeof change = {}) => {
+      const r = rowsAt(s, dx);
+      return c.accept({ root: r.root, sure: over.sure ?? true, zones: [over.local ?? r.local] }, s * 1000, 100, body.system,
+        { altitude: over.altitude === undefined ? r.height + 20 : over.altitude, climb: 0, fastest: over.fastest ?? 100 });
+    };
+    look(0, 0);
+    assert.ok(look(1, 100));
+    return look(later, change.dx ?? 40_000, change);
+  };
+  assert.ok(after());
+  assert.equal(after({ altitude: null }), null, 'no height from the game: two are needed, as before');
+  assert.equal(after({ altitude: 9000 }), null, 'another height');
+  assert.equal(after({ dx: 150_000 }), null, 'further than could have been flown');
+  assert.ok(after({ dx: 150_000, fastest: 250 }), 'flown faster in between');
+  assert.equal(after({ sure: false }), null, 'not read whole');
+  // a digit of the planet's row that changes neither its distance from the centre nor its height
+  const r = rowsAt(later, 40_000);
+  assert.equal(after({ local: { ...r.local, x: r.local.x - 1000, y: Math.sqrt(r.local.x ** 2 + r.local.y ** 2 - (r.local.x - 1000) ** 2) } }), null, 'turned round the planet');
 });

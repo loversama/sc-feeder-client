@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 import fixture from './hud-pictures.json';
 import { HudCheck, planetRow } from '../../shared/location/hud-check';
 import { ALL_BODIES, spotOn } from '../../shared/location/geo';
-import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, LOOK_AGAIN_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
+import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, LOOK_AGAIN_MS, HUD_SLOWER_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
 import { viewOf, forwardOf } from '../../shared/location/hud-view';
 import { cornerScript } from '../../electron/modules/capture-page';
 import { loadGrab, unreadable } from '../../electron/modules/location/hud-grab';
@@ -127,6 +127,34 @@ test('finds the text by itself, reads once a second, and gives way when it goes'
   r.wanted = false;
   await watch.tick();
   assert.equal(r.released, 1);
+});
+
+test('sitting down or getting up is looked at straight away', async () => {
+  let aboard = false;
+  const { r, run } = rig({ motion: () => ({ speed: 0, quantum: false, aboard }) });
+  r.shown = blank;
+  await run(LOOK_MS * 2 + 5000);
+  const before = r.looks.length;
+  await run(1000);
+  assert.equal(r.looks.length, before, 'the next look is a while off');
+  aboard = true;
+  await run(500);
+  assert.equal(r.looks.length, before + 1);
+});
+
+test('flying, with the text read before: looked for every few seconds for twenty minutes', async () => {
+  let speed = 200;
+  const { r, run } = rig({ motion: () => ({ speed, quantum: false }) });
+  await run(3000);
+  r.shown = blank;
+  await run(15 * 60_000);
+  const late = () => r.looks.filter((t) => t > r.now - 60_000).length;
+  assert.equal(late(), 60_000 / HUD_SLOWER_MS);
+  await run(15 * 60_000);
+  assert.equal(late(), 60_000 / LOOK_AGAIN_MS, 'after that still every ten seconds');
+  speed = 0;
+  await run(2 * 60_000);
+  assert.equal(late(), 60_000 / LOOK_MS, 'standing: as before');
 });
 
 test('without the text: a look every minute for five, then every five', async () => {

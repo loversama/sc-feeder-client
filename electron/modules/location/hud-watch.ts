@@ -46,6 +46,8 @@ export const HUD_SLOWER_FOR_MS = 3 * 60_000;
 /** The game's settings file switches the text on and it was not read yet (a bright sky behind it, say): looked for this often. */
 export const HUD_NAMED_MS = 5000;
 const SEARCH_EVERY = 5;
+/** Flying, with a reading earlier in this session: looked for every HUD_SLOWER_MS this long, then every LOOK_AGAIN_MS. */
+export const HUD_FLYING_FOR_MS = 20 * 60_000;
 /** Back in the game after being elsewhere: this long to read again before anything is typed. */
 const BACK_MS = 3000;
 /** The camera's direction is worth this long. */
@@ -69,7 +71,7 @@ export type HudDeps = {
   named(): boolean;
   read(known: Known | null, camera?: boolean): Promise<HudSeen>;
   release(): void;
-  motion(now: number): { speed: number | null; quantum: boolean } | null;
+  motion(now: number): { speed: number | null; quantum: boolean; altitude?: number | null; climb?: number | null; aboard?: boolean } | null;
   system(now: number): string | null;
   /** `root`: the system's row of the same picture. */
   take(p: Vec, at: number, root: Vec, bare: boolean): void;
@@ -108,6 +110,10 @@ export class HudWatch {
   #working = false;
   /** When the text was last read, kept over a stop: telemetry drops out for a while now and then. */
   #lastReadAt = -Infinity;
+  /** The highest speed telemetry gave since the last reading taken, m/s. */
+  #fastest = 0;
+  /** Sitting in a ship, as telemetry last said. */
+  #aboard: boolean | null = null;
   /** Raised by stop(): a look still under way counts for nothing. */
   #round = 0;
 
@@ -162,6 +168,15 @@ export class HudWatch {
     const now = this.#now();
     this.#say();
     this.#tell(now);
+    const motion = this.#d.motion(now);
+    // a jump ends what the readings before it can vouch for, also one no look fell into
+    if (motion?.quantum) this.#check.forget();
+    else this.#fastest = Math.max(this.#fastest, motion?.speed ?? 0);
+    // sat down or got up: another view, and the text may read again; looked for now, not when the next look is due
+    if (motion?.aboard !== undefined) {
+      if (this.#aboard !== null && motion.aboard !== this.#aboard) this.#nextAt = 0;
+      this.#aboard = motion.aboard;
+    }
     if (this.#busy) return;
     // the text on the screen is proof enough: telemetry says nothing of the player for a while when nothing changes
     if (!this.#d.inGame(now) && this.#textAt === null) {
@@ -238,7 +253,8 @@ export class HudWatch {
     // the same picture again, or an older one, proves nothing
     if (at - this.#pictureAt < SAME_PICTURE_MS) return;
     this.#pictureAt = at;
-    const taken = this.#check.accept(seen, at, motion?.speed ?? null, this.#d.system(now));
+    const taken = this.#check.accept(seen, at, motion?.speed ?? null, this.#d.system(now),
+      { altitude: motion?.altitude ?? null, climb: motion?.climb ?? null, fastest: this.#fastest });
     if (!taken) {
       const why = this.#check.why;
       this.#count(now, why === 'one row' || why === 'no row' ? 'row missing' : why === 'first' ? 'waiting for a second' : why === 'too far' ? 'too far from the last' : why);
@@ -247,6 +263,7 @@ export class HudWatch {
       return;
     }
     this.#count(now, null);
+    this.#fastest = motion?.speed ?? 0;
     this.#misses = 0;
     this.#view = seen.camDir ? viewOf(seen.camDir, taken.at) : null;
     this.#viewAt = at;
@@ -269,12 +286,14 @@ export class HudWatch {
     this.#misses++;
     const since = this.#textAt === null ? Infinity : now - this.#textAt;
     if (since < HUD_AGAIN_FOR_MS) return void (this.#nextAt = now + (this.#misses <= SOON_LOOKS ? HUD_SOON_MS : HUD_EVERY_MS));
-    if (since < HUD_SLOWER_FOR_MS) return void (this.#nextAt = now + HUD_SLOWER_MS);
+    // a ship under way with the text switched on: lost in a fight, say, it is looked for closely for much longer
+    const flying = this.#everRead && (this.#d.motion(now)?.speed ?? 0) > FLYING_M;
+    if (since < (flying ? HUD_FLYING_FOR_MS : HUD_SLOWER_FOR_MS)) return void (this.#nextAt = now + HUD_SLOWER_MS);
     this.#known = this.#textAt = null;
     this.#searchSince ??= now;
     const searching = now - this.#searchSince;
     if (this.#named && !this.#everRead && searching < LOOK_EARLY_FOR_MS) return void (this.#nextAt = now + HUD_NAMED_MS);
-    this.#nextAt = now + (this.#everRead ? (searching < LOOK_AGAIN_FOR_MS ? LOOK_AGAIN_MS : LOOK_MS) : searching < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
+    this.#nextAt = now + (this.#everRead ? (flying || searching < LOOK_AGAIN_FOR_MS ? LOOK_AGAIN_MS : LOOK_MS) : searching < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
   }
 
   /** Counts only: no place, name or id goes into the log. */
@@ -302,6 +321,8 @@ export class HudWatch {
     // read moments ago: the text is most likely still switched on, and is looked for again soon
     this.#everRead &&= this.#now() - this.#lastReadAt < LOOK_AGAIN_FOR_MS;
     this.#noRowSince = this.#tally = null;
+    this.#fastest = 0;
+    this.#aboard = null;
     this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();
     this.#d.release();
