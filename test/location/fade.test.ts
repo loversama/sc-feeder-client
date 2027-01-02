@@ -1,8 +1,8 @@
-/** Readings a second apart: the ship starts on the way they showed and goes over to its nose. Made-up places and flights. */
+/** Decoupled with readings a second apart: the way flown is held until thrust shows. Made-up places and flights. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOn, fadedCourse, FADE_S, learnFrom, startCarry, type Carry, type Motion } from '../../shared/location/carry';
-import { bearing, bodyById, pointOf, step, wrap180 } from '../../shared/location/geo';
+import { carryOn, learnFrom, startCarry, type Carry, type Motion } from '../../shared/location/carry';
+import { bodyById, pointOf, step, wrap180 } from '../../shared/location/geo';
 
 const T = Date.UTC(2026, 11, 27, 19, 0, 0);
 const body = bodyById('daymar')!;
@@ -20,41 +20,44 @@ function flown(way: number, seconds: number, every = 1, more: Partial<Motion> = 
   }
   return c;
 }
+/** `seconds` more without a reading; `said` gives each frame. */
+function on(c: Carry, seconds: number, said: (s: number) => Partial<Motion> = () => ({})): Carry {
+  const at = c.at;
+  for (let ms = 250; ms <= seconds * 1000; ms += 250) c = carryOn(c, motion(said(ms / 1000)), at + ms);
+  return c;
+}
+const off = (c: Carry, want: number) => Math.abs(wrap180(c.course! - want));
 
-test('the worked course: the way flown at the reading, the nose long after', () => {
-  assert.equal(Math.round(fadedCourse(180, 90, 0)), 180);
-  assert.equal(Math.round(fadedCourse(180, 90, FADE_S * 20)), 90);
-  assert.ok(Math.abs(fadedCourse(350, 30, FADE_S * Math.LN2) - 10) < 1e-9);
+test('nothing changes: the way is held, however far off the nose', () => {
+  const c = on(flown(150, 10), 40);
+  assert.ok(off(c, 150) < 1, `${c.course}`);
 });
 
-test('readings a second apart, sliding sideways: at the reading the course is the way flown, later the nose', () => {
-  let c = flown(130, 10);
-  assert.ok(Math.abs(wrap180(c.course! - 130)) < 1, `${c.course}`);
-  const from = c;
-  for (let ms = 250; ms <= 40_000; ms += 250) {
-    c = carryOn(c, motion(), from.at + ms);
-    if (ms === 1000) assert.ok(Math.abs(c.course! - 130) < 1, 'a second without a reading changes nothing');
-    if (ms === 5000) assert.ok(c.course! > 95 && c.course! < 125, `${c.course}`);
+test('thrust turns the way to the nose: speeding up, slowing down, climbing harder', () => {
+  const from = flown(150, 10);
+  for (const said of [(s: number) => ({ speed: 200 + 10 * Math.min(s, 10) }), (s: number) => ({ speed: 200 - 10 * Math.min(s, 10) }), (s: number) => ({ climb: 10 * Math.min(s, 10) })]) {
+    const little = on(from, 2, said), much = on(from, 20, said);
+    assert.ok(little.course! < 149 && little.course! > 120, `${little.course}`);
+    assert.ok(off(much, 90) < off(little, 90) && much.course! < 120, `${much.course}`);
   }
-  assert.ok(Math.abs(wrap180(c.course! - 90)) < 1, `${c.course}`);
-  assert.ok(bearing(from, c) > 90 && bearing(from, c) < 115, `${bearing(from, c)}`);
 });
 
-test('no heading, readings far apart, on foot or landed: nothing fades', () => {
-  const dark = flown(130, 10);
-  let c = dark;
-  for (let s = 1; s <= 30; s++) c = carryOn(c, motion({ heading: null }), dark.at + s * 1000);
-  assert.ok(Math.abs(wrap180(c.course! - 130)) < 2, `${c.course}`);
-  assert.equal(flown(130, 60, 20).moved, null);
-  assert.equal(carryOn(dark, motion({ aboard: false }), dark.at + 250).moved, null);
-  assert.equal(carryOn(dark, motion({ landed: true }), dark.at + 250).moved, null);
+test('the nose turning pulls the way along, only part of the turn', () => {
+  const c = on(flown(150, 10), 10, (s) => ({ heading: 90 - 9 * Math.min(s, 10) }));
+  assert.ok(off(c, 150) > 10 && off(c, 0) > 10, `${c.course}`);
 });
 
-test('decoupled and drifting well past the nose: the way is kept; coupled, the ship goes to its nose', () => {
-  for (const [coupled, want] of [[false, 200], [true, 90]] as const) {
-    let c = flown(200, 12, 1, { coupled });
-    const at = c.at;
-    for (let ms = 250; ms <= 30_000; ms += 250) c = carryOn(c, motion({ coupled }), at + ms);
-    assert.ok(Math.abs(wrap180(c.course! - want)) < 2, `${coupled}: ${c.course}`);
-  }
+test('a new reading starts again from the way it shows', () => {
+  let c = on(flown(150, 10), 4, (s) => ({ speed: 200 + 20 * s }));
+  assert.ok(c.course! < 140, `${c.course}`);
+  c = flown(40, 10);
+  assert.ok(off(c, 40) < 1, `${c.course}`);
+});
+
+test('coupled, no heading, readings far apart, on foot or landed: no held way of this kind', () => {
+  assert.equal(flown(150, 10, 1, { coupled: true }).moved, null);
+  assert.equal(flown(150, 60, 20).moved, null);
+  const c = flown(150, 10);
+  assert.ok(c.moved);
+  for (const over of [{ coupled: true }, { heading: null }, { aboard: false }, { landed: true }]) assert.equal(carryOn(c, motion(over), c.at + 250).moved, null, JSON.stringify(over));
 });
