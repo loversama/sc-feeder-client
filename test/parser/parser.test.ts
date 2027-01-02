@@ -157,7 +157,7 @@ test('shop: request + Success in one parse call pairs into one purchase', async 
   const d = shop[0].eventData;
   assert.equal(d.action, 'buy');
   assert.equal(d.shopName, 'SCShop_Centermass_NewBabbage');
-  assert.equal(d.shopDisplayName, 'Centermass New Babbage');
+  assert.equal(d.shopDisplayName, 'CenterMass, New Babbage');
   assert.equal(d.item, 'behr_lmg_ballistic_01_mag');
   assert.equal(d.quantity, 45);
   assert.equal(d.price, 23400);

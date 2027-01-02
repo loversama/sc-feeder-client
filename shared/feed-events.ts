@@ -83,7 +83,7 @@ function mapActivity(type: string, d: Data): Activity | null {
     case 'shop_transaction': {
       const item = str(d.itemDisplayName) ?? (str(d.item) ? tidyItemCode(String(d.item)) : 'an item');
       const qty = (num(d.quantity) ?? 1) > 1 ? `${d.quantity} × ` : '';
-      const shop = str(d.shopDisplayName) ?? str(d.shopName);
+      const shop = str(d.shopName) ?? str(d.shopDisplayName);
       const price = num(d.price);
       return {
         eventType: 'shop_transaction',

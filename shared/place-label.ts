@@ -1,5 +1,6 @@
 /** How a place is written in the feed. Pure. Places themselves come from shared/places (one list, also on the website). */
 import { getPlace, resolvePlace } from './places';
+import { readShop } from './shop-names';
 import type { Place } from './places';
 
 export type PlaceLabel = {
@@ -34,27 +35,11 @@ export function placeLabel(raw: string | undefined | null): PlaceLabel | undefin
   return { name, within, text: near ? `Near ${name}` : within ? `${name}, ${within}` : name, id: hit.place.id };
 }
 
-/** Shop codes: "SCShop_Centermass_NewBabbage" -> { shop: "Centermass", at: "New Babbage" } */
-const SHOP_PLACES: Array<[RegExp, string]> = [
-  [/_?New_?Bab(bage)?(?=_|-|$)/i, 'New Babbage'], [/_?Area_?18/i, 'Area18'], [/_?Lorville/i, 'Lorville'], [/_?Orison/i, 'Orison'], [/_?Levski/i, 'Levski'],
-  [/_?Grim_?HEX/i, 'GrimHEX'], [/_?Pyro_?(RStop|Rest_?Stop|Station)/i, 'Pyro station'], [/_?(RStop|Rest_?Stop)/i, 'rest stop'], [/_?IAE(_Tobin(_ExpoHall(_Lobby)?)?)?/i, 'IAE'],
-];
-const SHOP_WORDS: Record<string, string> = { drlct: 'Derelict', stmnt: 'Settlement', fpsitems: 'FPS Items', kelto: 'Kel-To', cordrys: "Cordry's", teachs: "Teach's", nyxnax: 'Nyx Nax', astroarmada: 'Astro Armada', rund: '', rundown: '',
-  // the expo's booths are named by maker code
-  aegs: 'Aegis', anvl: 'Anvil', aopoa: 'Aopoa', argo: 'Argo', banu: 'Banu', cnou: 'C.O.', crus: 'Crusader', drak: 'Drake', espr: 'Esperia', gama: 'Gatac', grin: 'Greycat', krig: 'Kruger', misc: 'MISC', mrai: 'Mirai', orig: 'Origin', rsi: 'RSI', tmbl: 'Tumbril' };
-
+/** Shop codes: "SCShop_Centermass_NewBabbage" -> { shop: "CenterMass", at: "New Babbage" } (shop-names.ts) */
 export function shopLabel(raw: string | undefined | null): { shop: string; at?: string; text: string } {
-  let s = (raw ?? '').trim().replace(/^SCShop_/i, '').replace(/[-_]\d+$/, '');
-  let at: string | undefined;
-  for (const [re, name] of SHOP_PLACES) {
-    if (re.test(s)) { s = s.replace(re, ''); at = name; break; }
-  }
-  const shop = s
-    .split('_')
-    .filter((w) => w && !/^\d+$/.test(w) && !/^(s|h|a|lt|sm|lobby|interior)$/i.test(w))
-    .map((w) => SHOP_WORDS[w.toLowerCase()] ?? w.replace(/([a-z])([A-Z])/g, '$1 $2'))
-    .filter(Boolean)
-    .join(' ')
-    .trim() || 'Shop';
+  const s = (raw ?? '').trim();
+  // words already (a display name): not read again
+  if (s && !/^SCShop|_/i.test(s)) return { shop: s, text: s };
+  const { name: shop, where: at } = readShop(s);
   return { shop, at, text: at ? `${shop}, ${at}` : shop };
 }

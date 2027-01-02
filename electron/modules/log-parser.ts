@@ -1,3 +1,4 @@
+import { shopText } from '../../shared/shop-names';
 import { store, getLastLoggedInUser, setLastLoggedInUser, getFetchProfileData } from './config-manager.ts'; // Add .ts
 import { showNotification } from './notification-manager.ts'; // Add .ts
 import { getMainWindow } from './window-manager.ts'; // Add .ts
@@ -535,11 +536,6 @@ function logDetectionStats() {
 
 // --- SC 4.10 helpers ---
 
-// "SCShop_Centermass_NewBabbage" -> "Centermass New Babbage"
-function prettifyShopName(raw: string): string {
-    return raw.replace(/^SCShop_/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s{2,}/g, ' ').trim();
-}
-
 // "RSI Galaxy : Handle" -> { shipName: "RSI Galaxy", shipOwner: "Handle" }
 function parseChannelName(channel: string): { shipName?: string; shipOwner?: string } {
     const idx = channel.lastIndexOf(' : ');
@@ -736,7 +732,7 @@ async function flushCommodity(nowMs: number, silentMode: boolean): Promise<void>
             `${verb} cargo${scu ? ` (${scu} SCU)` : ''} at ${shopLabel(c.shopName).text} for ${Math.round(c.amount).toLocaleString('en-US')} UEC (not confirmed by the game)`,
             {
                 eventData: {
-                    action: c.kind, commodity: true, confirmed: false, shopName: c.shopName, shopDisplayName: prettifyShopName(c.shopName),
+                    action: c.kind, commodity: true, confirmed: false, shopName: c.shopName, shopDisplayName: shopText(c.shopName),
                     item: 'cargo', itemName: 'Cargo', quantity: scu, unit: 'SCU', price: c.amount, currency: 'UEC',
                 },
             }, silentMode);
@@ -1751,7 +1747,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 if (idx >= 0) {
                     const req = pendingShopRequests.splice(idx, 1)[0];
                     if (result === 'Success' && isLocalPlayerId(req.playerId)) {
-                        const shopDisplayName = prettifyShopName(req.shopName);
+                        const shopDisplayName = shopText(req.shopName);
                         const itemName = nameOfItem(req.item);
                         const verb = req.action === 'buy' ? 'Bought' : 'Rented';
                         const qty = req.action === 'buy' && (req.quantity ?? 1) > 1 ? `${req.quantity} × ` : '';
