@@ -33,14 +33,14 @@ test('an item nobody knows yet is tidied, never blank and never a raw code', () 
 
 test('a purchase row: item, quantity, shop, price, price each', () => {
   const e = withItemName(ev('shop_transaction', { eventData: { action: 'buy', item: 'klwe_rifle_energy_01_mag', quantity: 60, price: 14880, currency: 'UEC', shopName: 'SCShop_Centermass_NewBabbage' } }));
-  assert.deepEqual(feedRow(e), { kind: 'purchase', title: 'Bought 60 × Gallant Rifle Battery (45 cap)', detail: 'Centermass, New Babbage · 248 each', amount: '14,880 aUEC', tone: 'neutral', places: [{ text: 'New Babbage', id: 'new-babbage' }], names: [{ text: 'Gallant Rifle Battery (45 cap)', kind: 'item', id: 'klwe_rifle_energy_01_mag' }] });
+  assert.deepEqual(feedRow(e), { kind: 'purchase', title: 'Bought 60 × Gallant Rifle Battery (45 cap)', detail: 'CenterMass, New Babbage · 248 each', amount: '14,880 aUEC', tone: 'neutral', places: [{ text: 'New Babbage', id: 'new-babbage' }], names: [{ text: 'Gallant Rifle Battery (45 cap)', kind: 'item', id: 'klwe_rifle_energy_01_mag' }] });
 });
 
 test('shops and places read as names', () => {
-  assert.equal(shopLabel('SCShop_Hospital_Pharmacy_NewBab_01').text, 'Hospital Pharmacy, New Babbage');
+  assert.equal(shopLabel('SCShop_Hospital_Pharmacy_NewBab_01').text, 'Hospital pharmacy, New Babbage');
   assert.equal(shopLabel('SCShop_NewBabbage_KelTo').text, 'Kel-To, New Babbage');
   assert.equal(shopLabel('SCShop_S_Levski_NyxNax').text, 'Nyx Nax, Levski');
-  assert.equal(shopLabel('SCShop_CargoOfficePyroStation').text, 'Cargo Office, Pyro station');
+  assert.equal(shopLabel('SCShop_CargoOfficePyroStation').text, 'Cargo office, stations in Pyro');
   assert.equal(shopLabel(undefined).text, 'Shop');
   assert.equal(placeLabel('Stanton4_NewBabbage')?.text, 'New Babbage, microTech');
   assert.equal(placeLabel('RR_MIC_L1')?.text, 'MIC-L1 Shallow Frontier Station');
@@ -69,14 +69,14 @@ test('a run of zone changes is one row; other rows and long gaps end it', () => 
 test('purchases at one shop fold into a total; another shop or a rental does not join', () => {
   const at = (shopName: string, price: number, ms: number, action = 'buy') => ev('shop_transaction', { timestamp: new Date(1e12 + ms).toISOString(), eventData: { action, item: 'x', price, quantity: 2, currency: 'UEC', shopName } });
   const items = feedItems([at('SCShop_Centermass_NewBabbage', 100, 3000), at('SCShop_Centermass_NewBabbage', 50, 2000), at('SCShop_KelTo_Orison', 7, 1000), at('SCShop_KelTo_Orison', 9, 500, 'rent')]);
-  assert.deepEqual(items.map((i) => (i.type === 'group' ? [i.title, i.amount, i.items.length] : i.row!.title)), [['2 purchases at Centermass, New Babbage', '150 aUEC', 2], 'Bought 2 × x', 'Rented 2 × x']);
+  assert.deepEqual(items.map((i) => (i.type === 'group' ? [i.title, i.amount, i.items.length] : i.row!.title)), [['2 purchases at CenterMass, New Babbage', '150 aUEC', 2], 'Bought 2 × x', 'Rented 2 × x']);
 });
 
 test("somebody else's folded rows still say whose they are", () => {
   const theirs = (type: string, ms: number, eventData: any) => ev(type, { timestamp: new Date(1e12 + ms).toISOString(), playerHandle: 'Org_Mate', metadata: { sharedVia: 'TESTORG' }, eventData, ...(type === 'location_change' ? { destination: 'Armistice Zone' } : {}) });
   const one = (events: any[]) => { const [g] = feedItems(events, 'TestPilot'); return g.type === 'group' ? [g.title, g.detail] : []; };
   const buy = { action: 'buy', item: 'x', price: 5, shopName: 'SCShop_Centermass_NewBabbage' };
-  assert.deepEqual(one([theirs('shop_transaction', 2, buy), theirs('shop_transaction', 1, buy)]), ['2 purchases at Centermass, New Babbage', 'Org_Mate (TESTORG)']);
+  assert.deepEqual(one([theirs('shop_transaction', 2, buy), theirs('shop_transaction', 1, buy)]), ['2 purchases at CenterMass, New Babbage', 'Org_Mate (TESTORG)']);
   const zone = (action: string) => ({ zoneType: 'armistice', action });
   assert.deepEqual(one([theirs('location_change', 2, zone('leave')), theirs('location_change', 1, zone('enter'))]), ['Armistice zone', 'Org_Mate (TESTORG) · In and out ×2 · now outside']);
 });
@@ -297,7 +297,7 @@ test('spending ledger: every line in and out, newest first; the totals are made 
   const counted = (dir: 'in' | 'out') => s.ledger.filter((e) => e.dir === dir && !e.estimate).reduce((n, e) => n + e.amount, 0);
   assert.equal(counted('in'), s.income.all);
   assert.equal(counted('out'), s.all);
-  assert.equal(s.ledger.find((e) => e.kind === 'shop')?.shop, 'Centermass, New Babbage');
+  assert.equal(s.ledger.find((e) => e.kind === 'shop')?.shop, 'CenterMass, New Babbage');
 });
 
 test('spending period view: lists, income sources and shop groups for the chosen period only', () => {

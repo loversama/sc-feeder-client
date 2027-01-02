@@ -38,7 +38,7 @@ test('a quantum target id is named by its kind, or left out', () => {
 });
 
 test('expo booths read as makers, not codes', () => {
-  assert.equal(shopLabel('SCShop_CRUS_TMBL_IAE').text, 'Crusader Tumbril, IAE');
+  assert.equal(shopLabel('SCShop_CRUS_TMBL_IAE').text, 'Crusader and Tumbril stand, Intergalactic Aerospace Expo');
 });
 
 test('food and water read like the panels', () => {
