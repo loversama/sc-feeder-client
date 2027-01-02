@@ -5,7 +5,7 @@
  */
 import './route.css';
 import { wrap180 } from '../../shared/location/geo';
-import { cardinal, headingText, joinMarkers, KIND_RANK, markerFar, markerName, ticks, type CompassMarker, type CompassState } from '../../shared/location/compass';
+import { cardinal, headingText, inSpace, joinMarkers, KIND_RANK, markerFar, markerName, ticks, type CompassMarker, type CompassState } from '../../shared/location/compass';
 import { cutMiddle, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
 
 const OUT = 'cubic-bezier(.2,.8,.2,1)';
@@ -42,6 +42,22 @@ const HTML = `
 <div class="mid"><div class="steps" style="opacity:0"><div class="words"></div><div class="segs"></div></div><div class="title" style="opacity:0"></div><div class="detail" style="opacity:0"></div><div class="then" style="opacity:0"></div></div>
 <div class="num greyable" style="opacity:0"><div class="big"></div><div class="small"></div></div></div>`;
 
+const SUN = '<svg class="sun" viewBox="-8 -8 16 16"><circle r="3.2"/><path d="M0-7.4V-5M0 5V7.4M-7.4 0H-5M5 0H7.4M-5.2-5.2L-3.6-3.6M3.6 3.6L5.2 5.2M-5.2 5.2L-3.6 3.6M3.6-3.6L5.2-5.2"/></svg>';
+
+/**
+ * The strip's whole tape, drawn once from -180 to 540 degrees: passing 0 jumps by a full turn, which looks the same.
+ * `space`: numbers only, counted the way they run (1, -1), none when the view lies on its side (0).
+ */
+function tape(space?: number): string {
+  return Array.from({ length: 145 }, (_, i) => i * 5 - 180)
+    .map((d) => {
+      const a = (d + 360) % 360;
+      const label = space === 0 ? '' : ((space === undefined ? NAMES[a] : undefined) ?? (a % 15 ? '' : String(a)));
+      return `<div class="tick ${label ? 'named' : ''} ${a % 45 ? '' : 'major'}" style="left:${d * PX * (space || 1)}px"><i></i>${label}</div>`;
+    })
+    .join('');
+}
+
 type Pin = { el: HTMLElement; marker: CompassMarker; x: number; on: boolean; side: number; level: number; push: number; w?: [number, number]; text: string };
 
 export class RouteBox {
@@ -66,15 +82,7 @@ export class RouteBox {
     this.#root.className = 'rt';
     this.#root.innerHTML = HTML;
     host.append(this.#root);
-    const reel = this.#$('.reel');
-    // drawn once from -180 to 540 degrees: passing north jumps by a full turn, which looks the same
-    reel.innerHTML = Array.from({ length: 145 }, (_, i) => i * 5 - 180)
-      .map((d) => {
-        const a = (d + 360) % 360;
-        const label = NAMES[a] ?? (a % 15 ? '' : String(a));
-        return `<div class="tick ${label ? 'named' : ''} ${a % 45 ? '' : 'major'}" style="left:${d * PX}px"><i></i>${label}</div>`;
-      })
-      .join('');
+    this.#$('.reel').innerHTML = tape();
     void document.fonts.ready.then(() => {
       this.#pins.forEach((p) => (p.w = undefined));
       this.#width = 0;
@@ -108,6 +116,9 @@ export class RouteBox {
   #kind: CompassState['strip'] = 'nose';
   #held = false;
 
+  /** What the tape is drawn for: `undefined` = N, E, S, W; else the way the numbers run in space. */
+  #scale: number | undefined;
+
   /** The strip above the box (null = the compass is switched off): its direction and the other marks. */
   compass(state: CompassState | null): void {
     this.#setSpace(state === null);
@@ -122,17 +133,36 @@ export class RouteBox {
     // with no direction the marks are in the list under the box
     const markers = state.strip === 'none' ? [] : state.markers;
     const reel = this.#$('.reel');
-    const wrapped = Math.abs(heading - this.#heading) > 180;
+    const space = inSpace(state.strip);
+    const scale = space ? (state.scale ?? 1) : undefined;
+    const redrawn = scale !== this.#scale;
+    if (redrawn) {
+      // the other scale fades in, it does not slide there
+      if (!this.#less) reel.animate([{ opacity: 0 }, { opacity: 1 }], 450);
+      reel.innerHTML = tape(scale) + (space ? SUN : '');
+      this.#scale = scale;
+    }
+    this.#root.classList.toggle('open', space);
+    this.#root.classList.toggle('course', state.strip === 'course');
+    const wrapped = redrawn || Math.abs(heading - this.#heading) > 180;
     this.#heading = heading;
+    const sun = reel.querySelector<SVGElement>('.sun');
+    if (sun) {
+      // the sun is on the tape: where it is seen, counted the way the tape runs
+      const d = state.sun ? wrap180(state.sun.bearing - heading) : 180;
+      sun.style.display = Math.abs(d) <= 60 ? '' : 'none';
+      sun.style.left = `${(heading * (scale || 1) + d) * PX}px`;
+      for (const t of reel.querySelectorAll<HTMLElement>('.tick')) t.classList.toggle('under', !!state.sun && t.textContent === '0' && Math.abs(d + heading * (scale || 1) - parseFloat(t.style.left) / PX) < 9);
+    }
     // back from a held direction the strip is just there: it does not turn across to it
     reel.style.transition = wrapped || was !== this.#held ? 'none' : '';
-    reel.style.transform = `translateX(${-heading * PX}px)`;
+    reel.style.transform = `translateX(${-heading * PX * (scale || 1)}px)`;
     const chip = this.#$('.chip');
     if (this.#kind === 'walked' && state.ship) chip.textContent = `Ship faced ${cardinal(heading)}`;
     else if (this.#kind === 'walked') {
       chip.innerHTML = WALKER;
       chip.append(`Walking ${cardinal(heading)}`);
-    } else chip.textContent = headingText(heading);
+    } else chip.textContent = state.strip === 'course' ? `~${headingText(heading)}` : headingText(heading);
     this.#marks(joinMarkers(heading, markers));
   }
 
@@ -234,13 +264,33 @@ export class RouteBox {
       p.el.classList.toggle('flip', p.side < 0);
       p.el.classList.toggle('bare', !level);
       p.el.classList.toggle('short', level < 2);
+      p.el.classList.remove('out-l', 'out-r');
+    }
+    // people out of the strip's view wait at their edge, as on the strip alone: where that covers nothing
+    for (const edge of [-1, 1]) {
+      const p = pins.find((o) => !o.on && (o.marker.kind === 'party' || o.marker.kind === 'org') && Math.sign(o.x) === edge);
+      if (!p) continue;
+      // past the route's own arrow, where it points to this side
+      p.x = edge * (ENDS - (this.#side === edge ? 26 : 2) - 2);
+      p.push = 0;
+      const others = [...names, ...ring, ...dots(p, pins)];
+      const level = [2, 1].find((l) => clear(box(p, -edge, l), others, 2));
+      if (!level) continue;
+      names.push(box(p, -edge, level));
+      p.el.querySelector('span')!.style.transform = '';
+      p.el.style.transform = `translateX(${p.x}px)`;
+      p.el.style.opacity = '1';
+      p.el.classList.add(edge < 0 ? 'out-l' : 'out-r');
+      p.el.classList.toggle('flip', edge > 0);
+      p.el.classList.remove('bare');
+      p.el.classList.toggle('short', level < 2);
     }
   }
 
   /** The target's ring on the strip, and the dial's arrow. */
   #aim(bearing: number | null): void {
     const mark = this.#$('.mark');
-    const d = bearing === null || this.#space || this.#held || this.#kind !== 'nose' ? null : wrap180(bearing - this.#heading);
+    const d = bearing === null || this.#space || this.#held || (this.#kind !== 'nose' && !inSpace(this.#kind)) ? null : wrap180(bearing - this.#heading);
     mark.style.opacity = d === null ? '0' : '';
     // no heading: the dial has no arrow either ("straight up" would read as "straight ahead"), it shows the target's sign
     const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');

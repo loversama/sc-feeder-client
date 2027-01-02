@@ -8,6 +8,8 @@ import { viewOf, type View } from '../../../shared/location/hud-view';
 import type { Vec } from '../../../shared/location/geo';
 
 export const HUD_EVERY_MS = 1000;
+/** A timer fires a few ms early or late: a look due within this is due now, not half a second later. */
+const EARLY_MS = 100;
 /** How often the log says how the readings went, and above which speed (m/s) the same point twice is odd. */
 const TELL_MS = 60_000;
 const FLYING_M = 20;
@@ -30,8 +32,20 @@ export const LOOK_EARLY_FOR_MS = 5 * 60_000;
 /** Once read in this game session, the text is most likely still switched on: looked for this often, for this long. */
 export const LOOK_AGAIN_MS = 10_000;
 export const LOOK_AGAIN_FOR_MS = 10 * 60_000;
-/** After the text goes away (a menu over it, mostly) it is looked for a few times soon, before the rare looks. */
-const AFTER_LOSS_MS = [1000, 1000, 1000, 1000, 1000, 10_000, 10_000, 10_000];
+/**
+ * After a look that gave no position (bright ground behind the text, a menu over it) the next one is a second later
+ * for this long, then less often for a while, before the rare looks. Between two searches of the whole corner the
+ * known rows alone are read (processor).
+ */
+export const HUD_AGAIN_FOR_MS = 60_000;
+export const HUD_SLOWER_MS = 3000;
+/** The first few looks after a miss come this soon: the ground behind the text has moved on by then. */
+export const HUD_SOON_MS = 500;
+const SOON_LOOKS = 6;
+export const HUD_SLOWER_FOR_MS = 3 * 60_000;
+/** The game's settings file switches the text on and it was not read yet (a bright sky behind it, say): looked for this often. */
+export const HUD_NAMED_MS = 5000;
+const SEARCH_EVERY = 5;
 /** Back in the game after being elsewhere: this long to read again before anything is typed. */
 const BACK_MS = 3000;
 /** The camera's direction is worth this long. */
@@ -40,8 +54,11 @@ const VIEW_MS = 4000;
 /** Two pictures closer in time than this are one and the same (the body cam's, read twice). */
 const SAME_PICTURE_MS = 200;
 
-/** What one look gave; `'away'`: the game is not in front; null: nothing could be looked at. `at`: when the picture was taken. */
-export type HudSeen = (Pick<Hud, 'root' | 'zones' | 'camDir' | 'cells'> & { at?: number }) | 'away' | 'unreadable' | null;
+/**
+ * What one look gave; `'away'`: the game's window can not be seen; `'covered'`: another window lies over its corner;
+ * null: nothing could be looked at. `at`: when the picture was taken. `text`: rows of the game's text were there.
+ */
+export type HudSeen = (Pick<Hud, 'root' | 'zones' | 'camDir' | 'cells' | 'loose'> & { sure?: boolean; text?: boolean; at?: number }) | 'away' | 'covered' | 'unreadable' | null;
 
 export type HudDeps = {
   /** The player's switch, the game running and telemetry live. */
@@ -50,12 +67,12 @@ export type HudDeps = {
   inGame(now: number): boolean;
   /** The game's own settings file switches the text on. */
   named(): boolean;
-  read(known: Known | null): Promise<HudSeen>;
+  read(known: Known | null, camera?: boolean): Promise<HudSeen>;
   release(): void;
   motion(now: number): { speed: number | null; quantum: boolean } | null;
   system(now: number): string | null;
   /** `root`: the system's row of the same picture. */
-  take(p: Vec, at: number, root: Vec): void;
+  take(p: Vec, at: number, root: Vec, bare: boolean): void;
   log(line: string): void;
   now?(): number;
 };
@@ -67,24 +84,30 @@ export class HudWatch {
   #readAt: number | null = null;
   #view: View | null = null;
   #stoodAt: Vec | null = null;
-  /** Readings since `from`, and how many of them brought exactly the same point while flying. */
-  #tally: { from: number; reads: number; same: number } | null = null;
+  /** Looks since `from`: how many were taken, brought the same point while flying, and why the others gave none. */
+  #tally: { from: number; looks: number; reads: number; same: number; lost: Map<string, number> } | null = null;
   #unreadable = 0;
   #unreadableAt = -Infinity;
   #everRead = false;
   #viewAt = 0;
+  /** The camera's direction as last read, and the quick look for it that is under way. */
+  #camera: { camDir: [number, number, number]; at: number } | null = null;
+  #quick: Promise<void> | null = null;
   /** When the last picture looked at was taken. */
   #pictureAt = -Infinity;
   /** Since when the text is read with no position to take from it. */
   #noRowSince: number | null = null;
-  /** Misses since the text was last there; null: not seen since the search began. */
-  #misses: number | null = null;
+  /** Looks without a position since the last with one, and when that was; null: none since the search began. */
+  #misses = 0;
+  #textAt: number | null = null;
   #searchSince: number | null = null;
   #nextAt = 0;
   #named = false;
   #leftWhileReading = false;
   #busy = false;
   #working = false;
+  /** When the text was last read, kept over a stop: telemetry drops out for a while now and then. */
+  #lastReadAt = -Infinity;
   /** Raised by stop(): a look still under way counts for nothing. */
   #round = 0;
 
@@ -106,28 +129,61 @@ export class HudWatch {
     return this.#view && this.#now() - this.#viewAt < VIEW_MS ? this.#view : null;
   }
 
+  /** The camera's direction as the game wrote it, moments ago; null when that is not being read. */
+  get camera(): [number, number, number] | null {
+    return this.#camera && this.#now() - this.#camera.at < VIEW_MS ? this.#camera.camDir : null;
+  }
+
+  /** Between the full looks, for a compass in open space: the camera's row alone. Never holds one of them up. */
+  async lookCamera(): Promise<void> {
+    const known = this.#known, now = this.#now();
+    if (this.#busy || !known || this.#textAt === null || this.#misses || now >= this.#nextAt - EARLY_MS || !this.#d.wanted()) return;
+    this.#busy = true;
+    const round = this.#round;
+    this.#quick = (async () => {
+      try {
+        const seen = await this.#d.read(known, true);
+        if (round === this.#round && typeof seen === 'object' && seen?.camDir) this.#camera = { camDir: seen.camDir, at: seen.at ?? now };
+      } catch {
+        // the full look says what is wrong
+      } finally {
+        this.#busy = false;
+        this.#quick = null;
+      }
+    })();
+    return this.#quick;
+  }
+
   async tick(): Promise<void> {
+    // a quick look is short: the full one waits for it rather than lose its turn
+    if (this.#quick) await this.#quick;
     if (!this.#d.wanted()) return this.stop();
     if (this.#unreadable >= UNREADABLE_LOOKS) return;
     const now = this.#now();
     this.#say();
     this.#tell(now);
     if (this.#busy) return;
-    if (!this.#d.inGame(now)) {
+    // the text on the screen is proof enough: telemetry says nothing of the player for a while when nothing changes
+    if (!this.#d.inGame(now) && this.#textAt === null) {
       // a loading screen or the menu: the search starts again afterwards, at once
-      if (!this.working) (this.#searchSince = this.#misses = null), (this.#nextAt = 0);
+      if (!this.working) (this.#searchSince = this.#textAt = null), (this.#nextAt = 0);
       return;
     }
     const named = this.#d.named();
     if (named && !this.#named) (this.#searchSince = null), (this.#nextAt = 0);
     this.#named = named;
-    if (now < this.#nextAt) return;
+    if (now < this.#nextAt - EARLY_MS) return;
     this.#busy = true;
     const round = this.#round;
     try {
-      const seen = await this.#d.read(this.#known);
+      // after a miss the known rows alone; every few looks they are searched for again (without `tops`: one row may
+      // still read while another that is needed has moved or was never made out)
+      const search = this.#misses % SEARCH_EVERY === SEARCH_EVERY - 1;
+      const limited = this.#known && this.#textAt !== null && this.#misses ? (search ? { ...this.#known, tops: undefined } : { ...this.#known, only: true }) : this.#known;
+      const seen = await this.#d.read(limited);
       if (round !== this.#round) return;
-      if (seen === 'away') {
+      if (seen === 'away' || seen === 'covered') {
+        if (this.#everRead) this.#count(now, seen === 'away' ? 'not in front' : 'covered');
         this.#leftWhileReading ||= this.working;
         this.#nextAt = now + HUD_EVERY_MS;
         return;
@@ -141,11 +197,17 @@ export class HudWatch {
           this.#unreadableAt = now;
           if (++this.#unreadable === UNREADABLE_LOOKS) this.#d.log('display: unreadable');
         }
+        if (this.#everRead) this.#count(now, 'unreadable background');
         return this.#missed(now);
       }
       if (seen) this.#unreadable = 0;
-      if (seen?.root) (this.#everRead = true), this.#found(seen, now);
-      else this.#missed(now);
+      if (seen?.camDir) this.#camera = { camDir: seen.camDir, at: seen.at ?? now };
+      // a row that did not come out whole can still be completed from the reading before
+      if (seen?.root || (seen?.loose?.root && this.#textAt !== null)) (this.#everRead = true), this.#found(seen, now);
+      else {
+        if (this.#everRead) this.#count(now, seen?.text ? 'row missing' : 'no text');
+        this.#missed(now);
+      }
     } catch (err) {
       if (round !== this.#round) return;
       this.#d.log(`reading the display: ${(err as Error).message}`);
@@ -155,60 +217,73 @@ export class HudWatch {
     }
   }
 
-  #found(seen: Exclude<HudSeen, 'away' | 'unreadable' | null>, now: number): void {
-    this.#known = seen.cells;
-    this.#misses = 0;
+  /** One look for the log: `why` it gave no position, or null. */
+  #count(now: number, why: string | null): void {
+    const t = (this.#tally ??= { from: now, looks: 0, reads: 0, same: 0, lost: new Map() });
+    t.looks++;
+    if (why) t.lost.set(why, (t.lost.get(why) ?? 0) + 1);
+    else t.reads++;
+  }
+
+  #found(seen: Exclude<HudSeen, 'away' | 'covered' | 'unreadable' | null>, now: number): void {
+    this.#lastReadAt = now;
+    // whatever this look was limited to, the next decides for itself
+    this.#known = seen.cells && { ...seen.cells, only: false };
+    this.#textAt = now;
     this.#nextAt = now + HUD_EVERY_MS;
     const motion = this.#d.motion(now);
     // in a jump the line may stand still: nothing is taken, and the next reading starts a new pair
-    if (motion?.quantum) return this.#check.forget();
+    if (motion?.quantum) return this.#count(now, 'jump'), this.#check.forget();
     const at = seen.at ?? now;
     // the same picture again, or an older one, proves nothing
     if (at - this.#pictureAt < SAME_PICTURE_MS) return;
     this.#pictureAt = at;
     const taken = this.#check.accept(seen, at, motion?.speed ?? null, this.#d.system(now));
-    if (!taken) return;
+    if (!taken) {
+      const why = this.#check.why;
+      this.#count(now, why === 'one row' || why === 'no row' ? 'row missing' : why === 'first' ? 'waiting for a second' : why === 'too far' ? 'too far from the last' : why);
+      // the row is there and could not be read or used: the same as a miss, looked at again soon
+      if (why !== 'first' && ++this.#misses <= SOON_LOOKS) this.#nextAt = now + HUD_SOON_MS;
+      return;
+    }
+    this.#count(now, null);
+    this.#misses = 0;
     this.#view = seen.camDir ? viewOf(seen.camDir, taken.at) : null;
     this.#viewAt = at;
     // on the ground, or with no row for that where the system's own has it (a station stands still there)
-    const where = (taken.p ? taken.at?.local : taken.at?.fromCentre) ?? taken.p!, before = this.#stoodAt;
+    const where = (taken.bare ? taken.at?.fromCentre : taken.at?.local) ?? taken.p, before = this.#stoodAt;
     this.#stoodAt = where;
-    if (taken.p) {
-      this.#tally ??= { from: now, reads: 0, same: 0 };
-      this.#tally.reads++;
-      if ((motion?.speed ?? 0) > FLYING_M && before && before.x === where.x && before.y === where.y && before.z === where.z) this.#tally.same++;
-    }
+    if ((motion?.speed ?? 0) > FLYING_M && before && before.x === where.x && before.y === where.y && before.z === where.z) this.#tally!.same++;
     const speed = motion?.speed ?? (before ? Math.hypot(where.x - before.x, where.y - before.y, where.z - before.z) : Infinity);
     if (speed < STILL_M) this.#nextAt = now + HUD_STANDING_MS;
-    if (!taken.p) {
-      // the planet's row may only have been covered when the rows were last searched: searched again, rarely
+    // near a body with no row of its own: it may only have been covered when the rows were last searched
+    if (taken.bare && taken.at) {
       this.#noRowSince ??= now;
       if (now - this.#noRowSince >= LOOK_MS) this.#known = this.#noRowSince = null;
-      return;
-    }
-    this.#noRowSince = null;
-    this.#d.take(taken.p, at, seen.root!);
+    } else this.#noRowSince = null;
+    this.#d.take(taken.p, at, taken.root, taken.bare);
     this.#readAt = at;
   }
 
   #missed(now: number): void {
-    if (this.#misses !== null && this.#misses < AFTER_LOSS_MS.length) {
-      this.#nextAt = now + AFTER_LOSS_MS[this.#misses++];
-      if (this.#misses === AFTER_LOSS_MS.length) this.#searchSince = now;
-      return;
-    }
-    this.#known = null;
+    this.#misses++;
+    const since = this.#textAt === null ? Infinity : now - this.#textAt;
+    if (since < HUD_AGAIN_FOR_MS) return void (this.#nextAt = now + (this.#misses <= SOON_LOOKS ? HUD_SOON_MS : HUD_EVERY_MS));
+    if (since < HUD_SLOWER_FOR_MS) return void (this.#nextAt = now + HUD_SLOWER_MS);
+    this.#known = this.#textAt = null;
     this.#searchSince ??= now;
-    const since = now - this.#searchSince;
-    this.#nextAt = now + (this.#everRead ? (since < LOOK_AGAIN_FOR_MS ? LOOK_AGAIN_MS : LOOK_MS) : since < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
+    const searching = now - this.#searchSince;
+    if (this.#named && !this.#everRead && searching < LOOK_EARLY_FOR_MS) return void (this.#nextAt = now + HUD_NAMED_MS);
+    this.#nextAt = now + (this.#everRead ? (searching < LOOK_AGAIN_FOR_MS ? LOOK_AGAIN_MS : LOOK_MS) : searching < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
   }
 
-  /** Counts only: no place goes into the log. */
+  /** Counts only: no place, name or id goes into the log. */
   #tell(now: number): void {
     const t = this.#tally;
     if (!t || now - t.from < TELL_MS) return;
     this.#tally = null;
-    this.#d.log(`display readings in the last minute: ${t.reads}, the same point while flying: ${t.same}`);
+    const lost = [...t.lost].map(([why, n]) => `, ${why}: ${n}`).join('');
+    this.#d.log(`display in the last minute: ${t.looks} looks, ${t.reads} taken, the same point while flying: ${t.same}${lost}`);
   }
 
   #say(): void {
@@ -220,11 +295,12 @@ export class HudWatch {
   stop(): void {
     if (this.#readAt === null && !this.#known && !this.#nextAt && !this.#busy) return;
     this.#round++;
-    this.#readAt = this.#known = this.#view = this.#misses = this.#searchSince = this.#stoodAt = null;
-    this.#nextAt = 0;
+    this.#readAt = this.#known = this.#view = this.#camera = this.#textAt = this.#searchSince = this.#stoodAt = null;
+    this.#nextAt = this.#misses = 0;
     this.#pictureAt = this.#unreadableAt = -Infinity;
     this.#unreadable = 0;
-    this.#everRead = false;
+    // read moments ago: the text is most likely still switched on, and is looked for again soon
+    this.#everRead &&= this.#now() - this.#lastReadAt < LOOK_AGAIN_FOR_MS;
     this.#noRowSince = this.#tally = null;
     this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();

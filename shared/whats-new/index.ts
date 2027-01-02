@@ -4,11 +4,12 @@ import { V050 } from './0.5.0';
 import { V051 } from './0.5.1';
 import { V053 } from './0.5.3';
 import { V054 } from './0.5.4';
+import { V055 } from './0.5.5';
 
 export * from './types';
 
 /** Newest first. A version without a file here has no page; Settings then lists what GitHub has. */
-export const RELEASES: readonly Release[] = [V054, V053, V051, V050];
+export const RELEASES: readonly Release[] = [V055, V054, V053, V051, V050];
 
 /** "0.5.0-alpha" and "v0.5.0" are 0.5.0. Null for anything that is not a version. */
 const parts = (v: string): number[] | null => /^v?(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number) ?? null;

@@ -198,9 +198,10 @@ export class LocationService {
 
   /**
    * A real reading: the position starts again from here. `root`: it was read off the screen (once a second, not
-   * logged), this is the system's row of that picture, and on a body `p` carries the game's own longitude.
+   * logged), this is the system's row of that picture, and on a body `p` carries the game's own longitude. `bare`:
+   * there was no planet's row, `p` is the system's row itself, and our turn of the body counts as for a typed one.
    */
-  take(p: Vec, at: number, root?: Vec): void {
+  take(p: Vec, at: number, root?: Vec, bare = false): void {
     const display = !!root;
     if (!display) this.#line = p;
     const fresh = startCarry(p, at, this.#systemNow(at));
@@ -208,7 +209,7 @@ export class LocationService {
     if (!display) this.#checkTurn(c, at);
     if (c.bodyId && this.#confirmed.has(c.bodyId)) c.checked = true;
     const turn = c.bodyId ? this.#kept.get(c.bodyId) ?? this.#turn.get(c.bodyId) : undefined;
-    if (root && c.bodyId) {
+    if (root && !bare && c.bodyId) {
       // the game's own longitude: nothing of our turn goes on top
       c.checked = true;
       this.#learnTurn(c, root, at);

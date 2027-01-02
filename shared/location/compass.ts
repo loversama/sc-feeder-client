@@ -1,6 +1,7 @@
 /** The compass strip: what stands where for a given heading. Pure, no imports beyond the sums. */
 import { mod, wrap180 } from './geo';
 import { farText } from './route-words';
+import { elText, type Scale } from './space';
 
 /** Degrees of the circle the strip shows. */
 export const VIEW_DEG = 120;
@@ -12,8 +13,8 @@ export type CompassMarker = {
   bearing: number;
   /** Metres. */
   distance: number;
-  /** `route` and `marker` are not on the strip yet: room for the map's own markers. */
-  kind: 'party' | 'org' | 'mission' | 'place' | 'route' | 'marker';
+  /** `planet`, `moon` and `gate` are the background: what is in the sky. */
+  kind: 'party' | 'org' | 'mission' | 'place' | 'route' | 'marker' | 'planet' | 'moon' | 'gate';
   /** One of the two positions is an estimate. */
   approx?: boolean;
   /** No news for a while: drawn grey. */
@@ -22,13 +23,20 @@ export type CompassMarker = {
   more?: number;
   /** In the list: the compass direction to it, where there is a north. */
   dir?: string;
+  /** In open space: degrees above or below the view, only where that is much; and behind the view. */
+  el?: number;
+  behind?: boolean;
 };
 
 /**
  * What the strip's heading is: where the nose points, the way walked (from position readings), or nothing: then the
  * strip rests with N in the middle and the people stand in a list under it.
+ * In open space: where the camera looks, or, as an estimate, the way of movement. No N, E, S, W there: numbers
+ * counted from the star. A mark's `bearing` is then `heading` plus how far right of the middle it is seen.
  */
-export type StripKind = 'nose' | 'walked' | 'none';
+export type StripKind = 'nose' | 'walked' | 'space' | 'course' | 'none';
+
+export const inSpace = (strip: StripKind | undefined) => strip === 'space' || strip === 'course';
 
 /** What the window is sent. `more`: people left out. */
 /** `ship`: a `walked` strip before the first walked direction shows where the ship faced. */
@@ -36,19 +44,28 @@ export type StripKind = 'nose' | 'walked' | 'none';
 export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number; ship?: boolean; seen?: boolean;
   /** On foot between two readings of the screen: the direction shown is the last one, not the present one. */
   held?: boolean;
+  /** Names and distances alone, with no strip: open space with no view and no way of movement. */
+  list?: boolean;
+  /** In open space: which way the numbers run, and where the star is seen (`bearing` as a mark's). */
+  scale?: Scale;
+  sun?: { bearing: number; el: number } | null;
+  /** So near that its rounded position says no way there: how far, and nothing about where. */
+  here?: { key: string; label: string; kind: CompassMarker['kind']; distance: number }[];
 };
 
 export const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const cardinal = (deg: number) => CARDINALS[Math.round(mod(deg, 360) / 45) % 8];
 
-/** At most this many people at once. */
-export const PEOPLE_MAX = 6;
-/** And in the list. */
-export const LIST_MAX = 4;
+/** Everybody of the party has a mark; of the org and of your map markers at most the nearest this many. */
+export const ORG_MAX = 5;
+export const OWN_MAX = 5;
+/** Rows of the list that stands where there is no strip. */
+export const LIST_MAX = 7;
 /** Mission goals at once, nearest first; people and the route's target come before them. */
 export const GOALS_MAX = 3;
 /** Who gets room first. */
-export const KIND_RANK: Record<CompassMarker['kind'], number> = { route: 0, party: 1, org: 2, mission: 3, marker: 4, place: 5 };
+export const KIND_RANK: Record<CompassMarker['kind'], number> = { route: 0, party: 1, org: 2, mission: 3, marker: 4, planet: 5, moon: 5, gate: 5, place: 6 };
+export const isBackground = (kind: CompassMarker['kind']) => kind === 'planet' || kind === 'moon' || kind === 'gate';
 
 export type Tick = { deg: number; x: number; label: string; major: boolean };
 /**
@@ -60,21 +77,22 @@ export type Placed = CompassMarker & { x: number; off: -1 | 0 | 1; text: string;
 const NAMES: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
 
 /** x: 0 = left edge, 1 = right edge, 0.5 = straight ahead. */
-export function ticks(heading: number, view = VIEW_DEG): Tick[] {
+export function ticks(heading: number, view = VIEW_DEG, space?: Scale): Tick[] {
   const out: Tick[] = [];
   const from = Math.ceil((heading - view / 2) / 5) * 5;
   for (let d = from; d <= heading + view / 2; d += 5) {
     const at = mod(d, 360);
-    const label = NAMES[at] ?? (at % 15 === 0 ? String(at) : '');
-    out.push({ deg: at, x: 0.5 + (d - heading) / view, label, major: at % 45 === 0 });
+    // in space: numbers only, counted the way they run; none beside the middle when the view lies on its side
+    const label = space === 0 ? '' : ((space === undefined ? NAMES[at] : undefined) ?? (at % 15 === 0 ? String(at) : ''));
+    out.push({ deg: at, x: 0.5 + ((d - heading) * (space || 1)) / view, label, major: at % 45 === 0 });
   }
   return out;
 }
 
 export const distanceText = farText;
 
-/** The distance as it is written: "~" when one of the positions is an estimate or old. */
-export const markerFar = (m: CompassMarker) => `${m.approx || m.stale ? '~' : ''}${farText(m.distance)}`;
+/** The distance as it is written: "~" when one of the positions is an estimate or old. In space with up, down, behind. */
+export const markerFar = (m: CompassMarker) => [`${m.approx || m.stale ? '~' : ''}${farText(m.distance)}`, m.behind ? 'behind' : '', elText(m.el)].filter(Boolean).join(' ');
 
 /** The strip is this wide in pixels, and a letter of its small type about this. */
 export const STRIP_PX = 520;
@@ -113,7 +131,7 @@ const x = (heading: number, bearing: number, view: number) => {
   return { x: off === 0 ? 0.5 + d / view : off < 0 ? 0 : 1, off };
 };
 
-const countsWith = (m: CompassMarker, on: CompassMarker) => m.kind !== 'place' && (m.kind === 'mission') === (on.kind === 'mission');
+const countsWith = (m: CompassMarker, on: CompassMarker) => m.kind !== 'place' && (m.kind === 'mission') === (on.kind === 'mission') && isBackground(m.kind) === isBackground(on.kind);
 
 /**
  * Markers that would lie on each other (also the ones waiting at the same edge) become one: the first in rank and
@@ -142,18 +160,25 @@ export const markerName = (m: CompassMarker, name = m.kind === 'mission' ? cutNa
 export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG): Placed[] {
   const taken: [number, number][][] = Array.from({ length: ROWS }, () => []);
   const out: Placed[] = [];
+  const spans = new Map<Placed, [number, number]>();
+  /** Where a mark's words lie, as the strip draws them: under the diamond, leaning inwards the nearer to an end. */
+  const span = (m: Placed, name: string): [number, number] => {
+    const width = ((name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
+    const left = m.x * (1 - width);
+    return [left, left + width];
+  };
+  const free = (row: number, [a, b]: [number, number], not?: [number, number]) => taken[row].every((s) => s === not || b + WORD_GAP <= s[0] || a >= s[1] + WORD_GAP);
   /** The room for a mark's words: the whole name if there is room for it, else shorter ones. */
   const words = (m: Placed, label: string): boolean => {
-    const person = m.kind !== 'place';
+    const person = m.kind !== 'place' && !isBackground(m.kind);
     const short = person ? cutName(label, NAME_MAX) : shortName(label);
     for (const cut of [...(label.length <= (m.kind === 'mission' ? GOAL_NAME_MAX : WHOLE_NAME_MAX) ? [label] : []), short, ...(person ? [cutName(label, NAME_MIN)] : [])]) {
       const name = markerName(m, cut);
-      const width = ((name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
-      // the words stand centred under the diamond, pushed inwards at the ends
-      const left = Math.max(0, Math.min(1 - width, m.x - width / 2));
-      const row = taken.findIndex((r) => r.every(([a, b]) => left + width + WORD_GAP <= a || left >= b + WORD_GAP));
+      const at = span(m, name);
+      const row = taken.findIndex((_, r) => free(r, at));
       if (row < 0) continue;
-      taken[row].push([left, left + width]);
+      taken[row].push(at);
+      spans.set(m, at);
       m.row = row;
       m.name = name;
       return true;
@@ -162,6 +187,8 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
   };
   // joined markers come in rank order: that is the order they get room in
   for (const marker of joinMarkers(heading, markers, view)) {
+    // the background waits for the view to turn to it: no arrow at an edge
+    if (isBackground(marker.kind) && x(heading, marker.bearing, view).off) continue;
     const m: Placed = { ...marker, ...x(heading, marker.bearing, view), text: markerFar(marker), name: markerName(marker), row: -1 };
     if (words(m, marker.label)) {
       out.push(m);
@@ -171,9 +198,17 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
     const near = out.filter((o) => o.row >= 0 && Math.abs(o.x - m.x) * STRIP_PX < CROWD_PX).sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0];
     if (!near) out.push(m);
     else if (countsWith(m, near)) {
-      // the count makes the words wider by a few letters at most; they keep their row
-      near.more = (near.more ?? 0) + 1 + (m.more ?? 0);
-      near.name = `${near.name.replace(/ \+\d+$/, '')} +${near.more}`;
+      // the count widens the words: where that would run into others, the diamond stands alone instead
+      const more = (near.more ?? 0) + 1 + (m.more ?? 0);
+      const name = `${near.name.replace(/ \+\d+$/, '')} +${more}`;
+      const was = spans.get(near)!, at = span(near, name);
+      if (!free(near.row, at, was)) out.push(m);
+      else {
+        taken[near.row][taken[near.row].indexOf(was)] = at;
+        spans.set(near, at);
+        near.more = more;
+        near.name = name;
+      }
     }
   }
   return out;

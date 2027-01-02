@@ -153,6 +153,22 @@ export function runCompassOffMigration(kv: Kv): boolean {
   return true;
 }
 
+export const COMPASS_ORG_TOUCHED_KEY = 'compassOrgTouched';
+export const COMPASS_ORG_DEFAULT_KEY = 'compassOrgDefaultOnDone';
+
+/**
+ * Org members on the compass are on by default, once also for those from before. The stored file holds the old default
+ * for everybody, so a switch never touched cannot be told from one switched on and off again; from now on a use of
+ * the switch is remembered. True = switched on.
+ */
+export function runCompassOrgDefault(kv: Kv): boolean {
+  if (kv.get(COMPASS_ORG_DEFAULT_KEY) === true) return false;
+  kv.set(COMPASS_ORG_DEFAULT_KEY, true);
+  if (kv.get(COMPASS_ORG_TOUCHED_KEY) === true || kv.get('compassOrg') === true) return false;
+  kv.set('compassOrg', true);
+  return true;
+}
+
 /** Window geometry on a display: right edge, `MARGIN` px in, top at offsetY %, height capped. */
 export const PARTY_OVERLAY_BASE_WIDTH = 300;
 export function partyOverlayBounds(display: { x: number; y: number; width: number; height: number }, s: Pick<PartyOverlaySettings, 'partyOverlayScale' | 'partyOverlayOffsetY'>, margin = 16) {

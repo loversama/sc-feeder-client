@@ -6,7 +6,7 @@ defineProps<{ state: CompassState; under: boolean }>();
 </script>
 
 <template>
-  <div class="list" :class="{ under }">
+  <div class="list" :class="{ under, alone: state.list }">
     <div class="rows">
       <div v-for="m in state.markers" :key="m.key" class="row" :class="[m.kind, { stale: m.stale }]">
         <b />
@@ -35,6 +35,10 @@ defineProps<{ state: CompassState; under: boolean }>();
   line-height: 18px;
   color: #ececf1;
   user-select: none;
+}
+/* no strip above it */
+.list.alone {
+  margin-top: 0;
 }
 /* under the route box */
 .list.under {
@@ -75,6 +79,41 @@ defineProps<{ state: CompassState; under: boolean }>();
 }
 .row.org b {
   background: #60a5fa;
+}
+.row.planet b {
+  width: 4px;
+  height: 4px;
+  transform: none;
+  border: 2px solid #9fb0c8;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  margin: 0 -1px;
+}
+.row.moon b {
+  width: 8px;
+  height: 8px;
+  margin: 0 -1px;
+  transform: none;
+  border-radius: 50%;
+  background: none;
+  box-shadow: inset -3px 1px 0 0 #9fb0c8;
+}
+.row.gate b {
+  width: 3px;
+  height: 9px;
+  margin: 0 -0.5px;
+  transform: none;
+  border: solid #9fb0c8;
+  border-width: 0 2px;
+  background: none;
+  box-shadow: none;
+}
+.row.planet .name,
+.row.moon .name,
+.row.gate .name {
+  font-weight: 500;
+  color: #aab4c6;
 }
 .row.stale b {
   background: #8b8b96;

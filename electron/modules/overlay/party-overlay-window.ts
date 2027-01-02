@@ -320,6 +320,7 @@ export function initPartyOverlay(): void {
   const migrated = migratePartyOverlayDefaults();
   if (migrated.switchedOn) logger.info(MODULE_NAME, 'Overlay switched on by default (0.3.7 upgrade; the Settings switch turns it off)');
   if (migrated.orgOff) logger.info(MODULE_NAME, 'Party was chosen before: party overlay on, org overlay off');
+  if (migrated.compassOrg) logger.info(MODULE_NAME, 'Org members are on the compass by default now (the Settings switch turns it off)');
   if (migrated.compassOff) logger.info(MODULE_NAME, 'Both overlays are off: the compass is off too now (the Settings switch turns it on)');
   if (!feed) {
     const link = getServerLink();

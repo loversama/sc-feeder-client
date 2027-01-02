@@ -17,14 +17,17 @@ import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
 import { Calm, NearPlaces, StripGate, compassFrame, compassMay, compassState, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
 import { myMarkers } from './own-markers';
 import type { OwnMarker } from '../../../shared/location/own-markers';
-import { bodyById, placesNear, type NearPlace } from '../../../shared/location/geo';
+import { bodyById, placesNear, type NearPlace, type Vec } from '../../../shared/location/geo';
 import type { LivePosition } from '../../../shared/location/carry';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
-import { getCarried, getLivePosition, getViewDirection, keysLine } from './location-manager';
+import { getCamera, getCarried, getLivePosition, getViewDirection, keysLine, watchCamera } from './location-manager';
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
-import { getRouteView } from './route-manager';
+import { getRouteView, routeAim } from './route-manager';
+import { aimBox, courseOf, LIST_FRESH_MS, skyMarks, SpaceMarks, SpaceView, type SpaceDirection } from './compass-space';
+import type { Said } from '../../../shared/location/space';
+import { defaultPlaces, highUp, nearPlanet, placesFrom, planetOf, spacePlaces, type SpacePlace } from '../../../shared/location/space-places';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
 
@@ -46,6 +49,15 @@ const calm = new Calm();
 const gate = new StripGate();
 const direction = new Heading();
 const nearby = new NearPlaces();
+const spaceView = new SpaceView();
+const spaceMarks = new SpaceMarks();
+const spaceNear = new NearPlaces();
+/** The planet one is near out in space, and whether one is high over a planet or moon: both held a little. */
+let planetNear: string | null = null;
+let high = false;
+/** The view of this look in open space, and what was last said of the route's next step. */
+let spaceNow: { d: SpaceDirection; point: Vec } | null = null;
+let aimed: Said | undefined;
 /** The screen reading has given a direction since the game started. */
 let screenRead = false;
 /** The strip was drawn at the last look. */
@@ -142,6 +154,47 @@ function ownFor(now: number, routed: string | undefined): OwnMarker[] {
   return myMarkers(now).filter((m) => m.name.toLowerCase() !== routed?.toLowerCase());
 }
 
+/** The nearest stations, as many as the player's choice says; not the route's own. */
+function stationList(point: Vec, places: SpacePlace[], routed: string | undefined) {
+  const all = placesFrom(point, places.filter((p) => p.kind === 'station')).filter((p) => p.name.toLowerCase() !== routed?.toLowerCase());
+  // the same rule that keeps two of about one distance from taking turns on a planet
+  const kept = spaceNear.next(all.map((p) => ({ id: p.id, name: p.name, distance: p.distance, bearing: 0 })), getTelemetrySettings().compassPlaces);
+  return kept.flatMap((k) => all.find((p) => p.id === k.id) ?? []);
+}
+
+/**
+ * In open space: the marks as the camera sees them, or on the way of movement; with neither, names and distances alone
+ * while the position is young. Null where there is nothing of that.
+ */
+function spaceState(me: LivePosition, speed: number | null, routed: string | undefined, now: number) {
+  const c = getCarried();
+  if (!c) return null;
+  const d = spaceView.next(getCamera(), courseOf(c, speed, now), c.point, now);
+  if (d) spaceNow = { d, point: c.point };
+  else if (c.readAt === null || now - c.readAt > LIST_FRESH_MS) return null;
+  const places = spacePlaces(me.system, now);
+  planetNear = nearPlanet(places, c.point, planetNear);
+  return spaceMarks.next(d, me, c.point, people(now), missionGoals(), ownFor(now, routed), now, stationList(c.point, places, routed), defaultPlaces(places, planetNear, null, routed));
+}
+
+/** High over a planet or moon: its moons and the gates, and the nearest stations, in place of what is on the ground. */
+function skyFor(me: LivePosition | null, point: Vec | null, routed: string | undefined, now: number) {
+  high = !!me?.bodyId && highUp(me.bodyId, me.height, high);
+  if (!high || !point) return null;
+  const places = spacePlaces(me!.system, now);
+  const sky = defaultPlaces(places, planetOf(me!.bodyId!), me!.bodyId, routed);
+  return skyMarks(me!, point, [...sky, ...stationList(point, places, routed)], now);
+}
+
+/** The route's box in open space. */
+function aimRoute(route: ReturnType<typeof boxState>, now: number) {
+  const to = spaceNow && routeAim(now);
+  if (!to) return route;
+  const aim = aimBox(route, spaceNow!.d, spaceNow!.point, to, aimed);
+  aimed = aim.said;
+  return aim.route;
+}
+
 function tick(): void {
   const on = getTelemetrySettings().compassOverlay;
   const running = isGameRunning();
@@ -167,6 +220,8 @@ function tick(): void {
   // minimised or not to be seen: nothing on the screen. Behind another window it stays.
   const game = running ? gameWindow(now) : null;
   let may = false;
+  spaceNow = null;
+  let openSpace = false;
   let seen: Parameters<typeof compassFrame>[1]['seen'] = null;
   if (on && streaming) {
     const snap = s.local.snapshot(now);
@@ -186,18 +241,26 @@ function tick(): void {
           // the person the route box already names with a distance is not listed again
           const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
           const me = getLivePosition();
-          const state = compassState(way, me, getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), placesFor(me));
+          openSpace = !!me && !me.bodyId && !motion.quantum;
+          const inOpen = openSpace ? spaceState(me!, motion.speed, view?.target, now) : null;
+          if (inOpen) return calm.next(inOpen, now);
+          const point = getCarried()?.point ?? null;
+          const sky = skyFor(me, point, view?.target, now);
+          const state = compassState(way, me, point, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target), sky ? [] : placesFor(me), sky ?? []);
           return calm.next(way.seen ? { ...state, seen: true } : state, now);
         },
       };
     }
   }
   const compass = compassFrame(gate, { on: on && running, now, seen });
+  watchCamera(openSpace);
+  if (!openSpace) (spaceView.reset(), spaceMarks.reset(), (aimed = undefined));
   // gone softly: the window stays for the fade
   if (stripDrawn && !compass) hideAt = now + GOING_MS;
   stripDrawn = !!compass;
   const settings = getTelemetrySettings();
-  const route = view ? boxState(view, heading ?? looking, keyName(settings.routeNextKey), settings.locationFromClipboard ? keyName(settings.locationAskKey) : '') : null;
+  const box = view ? boxState(view, heading ?? looking, keyName(settings.routeNextKey), settings.locationFromClipboard ? keyName(settings.locationAskKey) : '') : null;
+  const route = box && aimRoute(box, now);
   if (!route && routed) {
     routed = false;
     // the game is gone: no show of leaving, just gone

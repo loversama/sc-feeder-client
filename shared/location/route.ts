@@ -173,7 +173,7 @@ const BY_HAND = 'Type /showlocation';
 
 /** Metres above the body's radius; undefined when nobody knows (height 0 is not the ground). */
 const heightOf = (s: RouteSpot) => s.alt ?? placeHeight(s.place);
-const pointAt = (s: RouteSpot, now: number): Vec => (s.space ? s.space : pointOf(bodyById(s.body!)!, { lat: s.lat!, lon: s.lon!, height: heightOf(s) ?? 0 }, now));
+export const pointAt = (s: RouteSpot, now: number): Vec => (s.space ? s.space : pointOf(bodyById(s.body!)!, { lat: s.lat!, lon: s.lon!, height: heightOf(s) ?? 0 }, now));
 /** Over the ground at the height of the spot, for the arrival limits: on Delamar the radius is far off the ground. */
 const atGround = (me: { lat: number; lon: number; height: number }, to: RouteSpot) =>
   groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius + (heightOf(to) ?? me.height));

@@ -113,13 +113,23 @@ const hud = new HudWatch({
   release: releaseReader,
   motion,
   system: systemOf,
-  take: (p, at, root) => service.take(p, at, root),
+  take: (p, at, root, bare) => service.take(p, at, root, bare),
   log: (line) => logger.info(MODULE_NAME, line),
 });
 let hudTimer: NodeJS.Timeout | null = null;
 
 /** Where the camera looks, while the game's text is being read; null otherwise. Stays on this PC. */
 export const getViewDirection = (): View | null => hud.view;
+/** The camera's direction in the system's frame, for the compass in open space. Stays on this PC. */
+export const getCamera = (): [number, number, number] | null => hud.camera;
+
+/** How often the camera's row alone is read while the compass in space wants it. */
+const CAMERA_MS = 250;
+let cameraTimer: NodeJS.Timeout | null = null;
+export function watchCamera(on: boolean): void {
+  if (on) cameraTimer ??= setInterval(() => void hud.lookCamera(), CAMERA_MS);
+  else if (cameraTimer) (clearInterval(cameraTimer), (cameraTimer = null));
+}
 
 let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
@@ -419,6 +429,7 @@ export function stopLocation(): void {
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
   auto = null;
+  watchCamera(false);
   if (hudTimer) clearInterval(hudTimer);
   hudTimer = null;
   hud.stop();

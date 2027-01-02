@@ -8,7 +8,7 @@ import { ALL_BODIES, spotOn } from '../../shared/location/geo';
 import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, LOOK_AGAIN_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
 import { viewOf, forwardOf } from '../../shared/location/hud-view';
 import { cornerScript } from '../../electron/modules/capture-page';
-import { unreadable } from '../../electron/modules/location/hud-grab';
+import { loadGrab, unreadable } from '../../electron/modules/location/hud-grab';
 import { namesDisplayInfo } from '../../electron/modules/telemetry/user-cfg';
 import { parseHud, readHud, type Picture } from '../../shared/location/hud-read';
 
@@ -28,16 +28,18 @@ test('the planet\'s row is known by where it is, whatever it is called', () => {
 
 test('a reading is taken only when the one before supports it', () => {
   const c = new HudCheck();
-  const read = (dx: number, ms: number, speed: number | null) => c.accept({ root: at(dx), zones: [local(dx)] }, ms, speed, body.system);
+  const read = (dx: number, ms: number, speed: number | null) => c.accept({ root: at(dx), sure: true, zones: [local(dx)] }, ms, speed, body.system);
   assert.equal(read(0, 0, 0), null, 'the first alone proves nothing');
   const taken = read(10, 1000, 10)!;
   assert.ok(taken.at && Math.abs(spotOn(body, taken.p, 1000).lon - (Math.atan2(local(10).y, local(10).x) * 180) / Math.PI) < 1e-6, 'the spot is the planet row\'s, by no sum of ours');
   assert.equal(read(5000, 2000, 10), null, 'further than the speed allows');
-  assert.equal(read(20, 3000, 10), null, 'the pair starts again');
+  assert.equal(c.why, 'too far');
+  assert.ok(read(20, 3000, 10), 'one that can be reached from the last one taken needs no second');
   assert.ok(read(30, 4000, 10));
-  assert.equal(read(40, 20_000, 10), null, 'too long ago');
-  // open space: one row, the speed decides
-  const space = (x: number) => ({ root: { x, y: 9e11, z: 0 }, zones: [] });
+  assert.equal(read(40, 40_000, 10), null, 'too long ago');
+  assert.equal(c.why, 'first');
+  // open space: the system's row, printed twice, and the speed decide
+  const space = (x: number) => ({ root: { x, y: 9e11, z: 0 }, sure: true, zones: [] });
   assert.equal(c.accept(space(1000), 21_000, 1000, body.system), null);
   assert.ok(c.accept(space(2000), 22_000, 1000, body.system));
 });
@@ -47,7 +49,7 @@ test('a ship standing on a turning planet: the system\'s row races, the reading 
   const read = (ms: number, turn: number) => {
     const a = (turn * Math.PI) / 180, p = local(0, 0);
     const root = { x: body.centre.x + p.x * Math.cos(a) - p.y * Math.sin(a), y: body.centre.y + p.x * Math.sin(a) + p.y * Math.cos(a), z: body.centre.z + p.z };
-    return c.accept({ root, zones: [p] }, ms, 0, body.system);
+    return c.accept({ root, sure: true, zones: [p] }, ms, 0, body.system);
   };
   assert.equal(read(0, 0), null);
   assert.ok(read(1000, 0.04 * 20), 'kilometres on in the system, nowhere on the ground');
@@ -55,18 +57,23 @@ test('a ship standing on a turning planet: the system\'s row races, the reading 
 
 test('far under the ground is a misread, however steady', () => {
   const c = new HudCheck();
-  const under = (depth: number, ms: number) => c.accept({ root: { x: body.centre.x, y: body.centre.y + body.radius - depth, z: body.centre.z }, zones: [{ x: body.radius - depth, y: 0, z: 0 }] }, ms, 0, body.system);
+  const under = (depth: number, ms: number) => c.accept({ sure: true, root: { x: body.centre.x, y: body.centre.y + body.radius - depth, z: body.centre.z }, zones: [{ x: body.radius - depth, y: 0, z: 0 }] }, ms, 0, body.system);
   assert.equal(under(100_000, 0), null);
   assert.equal(under(100_000, 1000), null, 'twice the same wrong value is still wrong');
   assert.equal(under(1000, 2000), null, 'and no pair for the next');
   assert.ok(under(1000, 3000), 'a cave or a valley is fine');
 });
 
-test('near a body without its own row: no position, only which way north is', () => {
+test('near a body without its own row (a station in orbit): the system\'s two rows give the position', () => {
+  const zones = [{ x: 1, y: 2, z: 3 }];
   const c = new HudCheck();
-  const seen = c.accept({ root: at(0), zones: [{ x: 1, y: 2, z: 3 }] }, 0, 0, body.system)!;
-  assert.equal(seen.p, null);
-  assert.ok(seen.at);
+  const read = (dx: number, ms: number, sure: boolean) => c.accept({ root: at(dx), sure, zones }, ms, 0, body.system);
+  assert.equal(read(0, 0, false), null, 'one printing alone proves nothing');
+  assert.equal(c.why, 'one row');
+  assert.equal(read(0, 1000, true), null, 'the first');
+  const taken = read(0, 2000, true)!;
+  assert.deepEqual(taken.p, at(0), 'the system row itself, as /showlocation says it');
+  assert.ok(taken.bare && taken.at);
 });
 
 test('the age of the picture counts, and the same picture twice proves nothing', async () => {
@@ -269,6 +276,7 @@ test('a row that contradicts the system\'s: nothing is taken, however steady', (
   for (const [what, root, row] of [
     ['one wrong digit in the system row', { ...at(0), y: at(0).y + 100_000 }, zone],
     ['one wrong digit in the planet\'s row', at(0), { ...zone, y: zone.y + 10_000 }],
+    ['a few metres off in the planet\'s row', at(0), { ...zone, y: zone.y + 20 }],
     ['a digit that throws the system row out of the planet\'s space', { ...at(0), y: at(0).y + 9e8 }, zone],
   ] as const) {
     const c = new HudCheck();
@@ -276,8 +284,13 @@ test('a row that contradicts the system\'s: nothing is taken, however steady', (
   }
   const space = { x: 9e11, y: 0, z: 0 };
   const c = new HudCheck();
-  c.accept({ root: space, zones: [space] }, 0, 0, body.system);
-  assert.ok(c.accept({ root: space, zones: [space] }, 1000, 0, body.system), 'the system\'s own row twice is no contradiction');
+  c.accept({ root: space, sure: true, zones: [space] }, 0, 0, body.system);
+  assert.ok(c.accept({ root: space, sure: true, zones: [space] }, 1000, 0, body.system), 'the system\'s own row twice is no contradiction');
+  // the planet's row misread while the system's two rows agree: the system's are taken, not the planet's
+  const d = new HudCheck();
+  const off = { root: at(0), sure: true, zones: [{ ...zone, y: zone.y + 10_000 }] };
+  d.accept(off, 0, 0, body.system);
+  assert.deepEqual(d.accept(off, 1000, 0, body.system)?.p, at(0));
   assert.deepEqual(parseHud(['Zone: sector_1 Pos: 90.0km 90.0km 0.0km', 'Zone: cluster_2 Pos: 90.0km 90.0km 0.0km']).zones, []);
 });
 
@@ -285,9 +298,190 @@ test('once a minute the log says how many readings came and how many brought the
   const lines: string[] = [];
   const { run } = rig({ motion: () => ({ speed: 400, quantum: false }), log: (l) => lines.push(l) });
   await run(65_000);
-  const told = lines.filter((l) => l.startsWith('display readings'));
+  const told = lines.filter((l) => l.startsWith('display in the last minute'));
   assert.equal(told.length, 1);
-  const [reads, same] = told[0]!.match(/\d+/g)!.map(Number);
+  const [looks, reads, same, ...rest] = told[0]!.match(/\d+/g)!.map(Number);
   // the picture never changes: every reading after the first is the same point
-  assert.ok(reads! > 30 && same === reads! - 1, told[0]);
+  assert.ok(reads! > 30 && same === reads! - 1 && looks === reads! + rest.reduce((a, b) => a + b, 0), told[0]);
+  assert.ok(!/-?\d+\.\d/.test(told[0]!), 'counts only');
+});
+
+/** The Windows calls, made up: a game window (1) and what lies above it, nearest first. */
+function desk(above: { rect: [number, number, number, number]; style?: number; ours?: boolean; cloaked?: boolean; alpha?: number }[], game: { front?: boolean; minimised?: boolean } = {}) {
+  const win = (w: number) => above[w - 2]!;
+  const calls: Record<string, (...a: any[]) => unknown> = {
+    GetForegroundWindow: () => (game.front ? 1 : 99),
+    IsWindow: () => 1,
+    IsIconic: (w) => (w === 1 && game.minimised ? 1 : 0),
+    IsWindowVisible: () => 1,
+    GetWindow: (w) => (w - 1 < above.length ? w + 1 : 0),
+    GetClientRect: (_w, r) => Object.assign(r, { left: 0, top: 0, right: 1920, bottom: 1080 }),
+    ClientToScreen: () => 1,
+    GetWindowRect: (w, r) => Object.assign(r, { left: win(w).rect[0], top: win(w).rect[1], right: win(w).rect[2], bottom: win(w).rect[3] }),
+    GetWindowLongW: (w) => win(w).style ?? 0,
+    GetWindowThreadProcessId: (w, pid) => (pid[0] = win(w).ours ? process.pid : process.pid + 1),
+    GetLayeredWindowAttributes: (w, _k, alpha, flags) => (win(w).alpha === undefined ? 0 : ((alpha[0] = win(w).alpha), (flags[0] = 2))),
+    DwmGetWindowAttribute: (w, _what, v) => ((v[0] = w > 1 && win(w).cloaked ? 1 : 0), 0),
+    GetDC: () => 5, ReleaseDC: () => 1, CreateCompatibleDC: () => 6, CreateCompatibleBitmap: () => 7, SelectObject: () => 8,
+    BitBlt: () => 1, DeleteObject: () => 1, DeleteDC: () => 1,
+    GetDIBits: (_s, _b, _start, h, bits: Buffer) => (bits.forEach((_, i) => (bits[i] = i % 97)), h),
+  };
+  const koffi = { struct: () => 0, load: () => ({ func: (sig: string) => calls[/(\w+)\(/.exec(sig.replace('__stdcall ', ''))![1]!]! }) };
+  return loadGrab(koffi);
+}
+const answer = (g: unknown) => (typeof g === 'string' ? g : g ? 'picture' : 'nothing');
+
+test('not in front: the corner is read only with nothing over it', () => {
+  const corner: [number, number, number, number] = [1500, 0, 1920, 300];
+  const elsewhere: [number, number, number, number] = [1920, 0, 3840, 1080];
+  assert.equal(answer(desk([]).grab(1)), 'picture');
+  assert.equal(answer(desk([{ rect: elsewhere }]).grab(1)), 'picture', 'a window on the second screen');
+  assert.equal(answer(desk([{ rect: elsewhere }, { rect: corner }]).grab(1)), 'covered', 'any window above, not only the nearest');
+  assert.equal(answer(desk([{ rect: corner, style: 0x80020 }]).grab(1)), 'covered', 'another program\'s click-through overlay');
+  assert.equal(answer(desk([{ rect: corner, ours: true }]).grab(1)), 'covered', 'one of our own real windows');
+  assert.equal(answer(desk([{ rect: corner, ours: true, style: 0x80020 }]).grab(1)), 'picture', 'our own overlay');
+  assert.equal(answer(desk([{ rect: corner, cloaked: true }, { rect: corner, style: 0x80000, alpha: 0 }]).grab(1)), 'picture', 'neither can be seen');
+  assert.equal(answer(desk([], { minimised: true }).grab(1)), 'away');
+  assert.equal(answer(desk([]).whole(1)), 'away', 'the whole window only while in front');
+  assert.equal(answer(desk([{ rect: corner }], { front: true }).grab(1)), 'picture', 'in front: as before');
+});
+
+test('after a miss the next look is a second later, mostly at the known rows alone; a whole search every few', async () => {
+  const asked: { at: number; only: boolean }[] = [];
+  let shown: Picture = picture;
+  let now = 0;
+  const { run, r } = rig({
+    read: async (known) => (asked.push({ at: now, only: !!known?.only }), readHud(shown, known)),
+    now: () => now,
+  });
+  const go = async (ms: number) => {
+    for (let i = 0; i < ms / 500; i++, now += 500) await run(500);
+  };
+  void r;
+  await go(3000);
+  shown = blank;
+  asked.length = 0;
+  await go(20_000);
+  assert.ok(asked.length >= 19, `a look a second: ${asked.length} in 20 s`);
+  const whole = asked.filter((a) => !a.only).length;
+  assert.ok(whole >= 3 && whole <= 6, `${whole} searches`);
+  shown = picture;
+  asked.length = 0;
+  await go(3000);
+  assert.ok(asked.slice(3).every((a) => !a.only), 'read again: nothing stays limited');
+});
+
+test('a timer a few ms early still looks once a second', async () => {
+  const { r, watch } = rig();
+  for (let i = 0; i < 20; i++) {
+    // the half-second timer, as timers are: a little early or late
+    r.now = i * 500 - (i % 2 ? 0 : 3) + (i === 0 ? 3 : 0);
+    await watch.tick();
+  }
+  const gaps = r.looks.slice(1).map((at, i) => at - r.looks[i]!);
+  assert.ok(gaps.every((g) => g <= HUD_STANDING_MS + 10), `${gaps}`);
+  assert.ok(gaps.filter((g) => g > 1100 && g < 1900).length === 0, `${gaps}`);
+});
+
+test('telemetry silent about the player: the text that was just read is still read', async () => {
+  const { r, run } = rig();
+  await run(5000);
+  r.inGame = false;
+  r.looks.length = 0;
+  await run(30_000);
+  assert.ok(r.looks.length >= 9, `${r.looks.length} looks in 30 s, standing`);
+});
+
+test('the row is there but not enough to go by: the rows are searched for again every few looks', async () => {
+  const searches: boolean[] = [];
+  let bare = false;
+  const { r, run } = rig({
+    system: () => 'stanton',
+    read: async (known) => {
+      searches.push(!!known && !known.tops);
+      // a station: nothing but one printing of the system's row, which is not enough
+      const hud = readHud(picture, known?.tops ? known : null);
+      return bare ? { ...hud, root: { x: body.centre.x, y: body.centre.y + body.radius + 100_000, z: 0 }, sure: false, zones: [] } : hud;
+    },
+  });
+  await run(3000);
+  bare = true;
+  searches.length = 0;
+  await run(20_000);
+  assert.ok(searches.filter(Boolean).length >= 2, `${searches.filter(Boolean).length} searches in ${searches.length} looks`);
+  void r;
+});
+
+test('the planet\'s row is printed once: a wrong sign or digit that keeps its distance from the centre is never taken', () => {
+  const round = (p: { x: number; y: number; z: number }, deg: number) => {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+    return { x: c * p.x - s * p.y, y: s * p.x + c * p.y, z: p.z };
+  };
+  // as the game would print it: the planet's row here is our own sums' place, turned
+  const c = new HudCheck();
+  const s = spotOn(body, at(0), 0), r = body.radius + s.height, flat = r * Math.cos((s.lat * Math.PI) / 180);
+  const here = { x: flat * Math.cos((s.lon * Math.PI) / 180), y: flat * Math.sin((s.lon * Math.PI) / 180), z: r * Math.sin((s.lat * Math.PI) / 180) };
+  const read = (zones: typeof here[], ms: number, sure = true) => c.accept({ root: at(0), sure, zones }, ms, 0, body.system);
+  // taken from the system's rows alone, then a planet's row a long way round the circle
+  read([], 0, true);
+  assert.ok(read([], 1000, true));
+  assert.deepEqual(read([round(here, 60)], 2000)?.p, at(0), 'far round: the system\'s row is taken instead');
+  assert.deepEqual(read([round(here, 1)], 3000)?.p, at(0), 'a few kilometres round, on its own');
+  assert.ok(read([here], 4000)!.bare, 'the first of the planet\'s rows waits for a second');
+  assert.ok(!read([here], 5000)!.bare);
+  assert.equal(read([round(here, 1)], 6000, false), null, 'out of reach of the last one');
+});
+
+test('with nothing carried only rows that agree digit for digit count', () => {
+  const c = new HudCheck();
+  const space = (x: number, sure: boolean) => ({ root: { x, y: 9e11, z: 0 }, sure, zones: [] });
+  for (const ms of [0, 1000, 2000]) assert.equal(c.accept(space(1000, false), ms, 100, body.system), null);
+  assert.equal(c.accept({ ...space(1000, true), loose: { root: { text: '', alone: 1, differ: false, rows: [] } } }, 3000, 100, body.system), null, 'made up of two');
+  assert.equal(c.accept(space(1000, true), 4000, 100, body.system), null);
+  assert.ok(c.accept(space(1050, true), 5000, 100, body.system));
+  c.forget();
+  assert.equal(c.accept(space(1100, false), 6000, 100, body.system), null, 'after a jump as at the start');
+});
+
+test('the camera\'s row alone is looked at between the full looks, and only with its row known', async () => {
+  let now = 0;
+  const asked: boolean[] = [];
+  const cells = { cap: 8, advance: 7, tops: [] };
+  const watch = new HudWatch({
+    wanted: () => true, inGame: () => true, named: () => true, release: () => undefined, log: () => undefined, take: () => undefined,
+    motion: () => ({ speed: 100, quantum: false }), system: () => body.system, now: () => now,
+    read: async (_, camera = false) => (asked.push(camera), { root: { x: 1000, y: 9e11, z: 0 }, sure: true, zones: [], camDir: [camera ? 5 : 1, 2, 3], cells, at: now }),
+  });
+  await watch.lookCamera();
+  assert.deepEqual(asked, [], 'no row known yet');
+  await watch.tick();
+  assert.deepEqual(watch.camera, [1, 2, 3], 'a full look brings it even before its position is taken');
+  now = 300;
+  await watch.lookCamera();
+  assert.deepEqual(watch.camera, [5, 2, 3]);
+  now = 950;
+  await watch.lookCamera();
+  assert.deepEqual(asked, [false, true], 'not in the way of the full look that is due');
+  now = 10_000;
+  assert.equal(watch.camera, null, 'old');
+});
+
+test('what only one printing gave counts where the speed says the ship is; further, both must have it', () => {
+  const c = new HudCheck();
+  const y = -2_610_000_100, x = -18_930_923_000;
+  const text = (v: number) => (v / 1000).toFixed(4) + 'km';
+  const row = (a: number, b: number) => `${text(a)} ${text(b)} 7.50m`;
+  const both = (px: number, ms: number) => c.accept({ root: { x: px, y, z: 7.5 }, sure: true, zones: [] }, ms, 100, body.system);
+  both(x, 0);
+  assert.ok(both(x - 100, 1000));
+  assert.ok(both(x - 200, 2000));
+  /** One printing whole as `px`, the other with the hundreds of metres of x unreadable. */
+  const one = (px: number, ms: number) => {
+    const full = row(px, y), holed = full.slice(0, full.indexOf('.') + 1) + '?' + full.slice(full.indexOf('.') + 2);
+    return c.accept({ root: { x: px, y, z: 7.5 }, sure: true, zones: [], loose: { root: { text: holed, alone: 1, differ: false, rows: [full, holed] } } }, ms, 100, body.system);
+  };
+  // it should be near x - 300: a confident misread 900 m off is not
+  assert.equal(one(x - 1200, 3000), null);
+  assert.equal(one(x - 400, 3000), null, 'one step of the digit that only one had');
+  assert.ok(one(x - 300, 3000));
 });

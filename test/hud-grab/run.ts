@@ -91,7 +91,41 @@ async function main() {
       check(!!hud.root && !!hud.camDir, 'the drawn position is read off the screen', `${hud.lines.length} rows`);
     }
   }
-  check(screen.grab(own + 1) === 'away', 'another window than the one in front is not copied');
+  check(screen.grab(own + 1) === 'away', 'a window that is not there is not copied');
+
+  // the window behind another: read while nothing lies over its corner, never through what does
+  let ahead = own + 1;
+  const behind = loadGrab(koffi, () => ahead);
+  const over = new BrowserWindow({ x: 0, y: CORNER.height + 20, width: 300, height: 200, frame: false, show: false });
+  over.setAlwaysOnTop(true, 'screen-saver');
+  over.showInactive();
+  over.moveTop();
+  await new Promise((r) => setTimeout(r, 500));
+  // the build machine's own windows above ours, also those nothing is seen of: put away, only there
+  const next = desk.func('uintptr_t __stdcall GetWindow(uintptr_t hWnd, uint32_t which)');
+  const overAt = Number(over.getNativeWindowHandle().readBigUInt64LE());
+  for (let w = Number(next(own, 3)), i = 0; process.env.CI && w && i < 1000; i++) {
+    const up = Number(next(w, 3));
+    if (w !== overAt) show(w, 0);
+    w = up;
+  }
+  await new Promise((r) => setTimeout(r, 500));
+  if (visible) {
+    const free = behind.grab(own);
+    check(typeof free === 'object' && !!free, 'not in front, another window clear of the corner: copied', typeof free === 'object' ? '' : `${free}, the other at ${JSON.stringify(over.getBounds())}`);
+    check(behind.whole(own) === 'away', 'not in front: the whole window is never copied');
+    over.setBounds({ x: 700, y: 0, width: 200, height: 100 });
+    over.moveTop();
+    await new Promise((r) => setTimeout(r, 500));
+    check(behind.grab(own) === 'covered', 'another window over the corner: nothing is copied');
+    over.hide();
+    win.minimize();
+    await new Promise((r) => setTimeout(r, 500));
+    check(behind.grab(own) === 'away', 'minimised');
+    win.restore();
+  }
+  ahead = own;
+  over.destroy();
 
   // a thousand copies: every handle is given back
   const user32 = koffi.load('user32.dll'), kernel32 = koffi.load('kernel32.dll');
